@@ -66,6 +66,11 @@ pub struct GenerateOptions {
     #[clap(long, conflicts_with = "rustc")]
     pub rustc_version: Option<String>,
 
+    /// Resolve and write the lockfile but render nothing. Used when crates are
+    /// pooled across hubs and rendered by `cargo-bazel pool`.
+    #[clap(long)]
+    pub skip_render: bool,
+
     /// The path to a Cargo metadata `json` file. This file must be next to a `Cargo.toml` and `Cargo.lock` file.
     #[clap(long)]
     pub metadata: Option<PathBuf>,
@@ -155,19 +160,21 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
             )?;
 
             // Render build files
-            let renderer = Renderer::new(
-                Arc::new(config.rendering),
-                Arc::new(config.supported_platform_triples),
-            );
-            render_and_write_outputs(
-                &renderer,
-                &context,
-                opt.generator.clone(),
-                &opt.repository_dir,
-                &opt.hub_packages_output_path,
-                opt.rendered_context_output_path.as_deref(),
-                opt.dry_run,
-            )?;
+            if !opt.skip_render {
+                let renderer = Renderer::new(
+                    Arc::new(config.rendering),
+                    Arc::new(config.supported_platform_triples),
+                );
+                render_and_write_outputs(
+                    &renderer,
+                    &context,
+                    opt.generator.clone(),
+                    &opt.repository_dir,
+                    &opt.hub_packages_output_path,
+                    opt.rendered_context_output_path.as_deref(),
+                    opt.dry_run,
+                )?;
+            }
 
             let splicing_manifest = SplicingManifest::try_from_path(&opt.splicing_manifest)?;
 
@@ -239,25 +246,27 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
         opt.unused_annotations_output_path.as_deref(),
         &context.unused_annotations(&config),
     )?;
-    let render_context = context
-        .clone()
-        .for_rendering(&config)?
-        .apply_label_injection_mapping(&config.label_injection_mapping)?;
 
     // Render build files
-    let renderer = Renderer::new(
-        Arc::new(config.rendering.clone()),
-        Arc::new(config.supported_platform_triples.clone()),
-    );
-    render_and_write_outputs(
-        &renderer,
-        &render_context,
-        opt.generator.clone(),
-        &opt.repository_dir,
-        &opt.hub_packages_output_path,
-        opt.rendered_context_output_path.as_deref(),
-        opt.dry_run,
-    )?;
+    if !opt.skip_render {
+        let render_context = context
+            .clone()
+            .for_rendering(&config)?
+            .apply_label_injection_mapping(&config.label_injection_mapping)?;
+        let renderer = Renderer::new(
+            Arc::new(config.rendering.clone()),
+            Arc::new(config.supported_platform_triples.clone()),
+        );
+        render_and_write_outputs(
+            &renderer,
+            &render_context,
+            opt.generator.clone(),
+            &opt.repository_dir,
+            &opt.hub_packages_output_path,
+            opt.rendered_context_output_path.as_deref(),
+            opt.dry_run,
+        )?;
+    }
 
     // The `Cargo.lock` as it will be on disk after this run is what the digest
     // covers, so the next check reads back what is recorded here. A lockfile

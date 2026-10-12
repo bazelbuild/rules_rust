@@ -47,5 +47,9 @@ fn main() -> cli::Result<()> {
             cli::init_logging("CrateInfo", level);
             cli::crate_info(opt)
         }
+        cli::Options::Pool(opt) => {
+            cli::init_logging("Pool", level);
+            cli::pool(opt)
+        }
     }
 }
