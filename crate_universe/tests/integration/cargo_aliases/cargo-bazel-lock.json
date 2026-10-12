@@ -1,5 +1,5 @@
 {
-  "checksum": "3f6d3c68c308ad5534441ce0d450e855a32718f86708f7ff9686cdb4cbee2360",
+  "checksum": "d784bcffd5aa3b6549690ebad25caecdbc9cada544cfd20229cba65f91c12fa1",
   "crates": {
     "aho-corasick 0.7.20": {
       "common_attrs": {
@@ -775,7 +775,100 @@
             "aarch64-apple-darwin": [
               {"id": "libc 0.2.139", "target": "libc"}
             ],
+            "aarch64-apple-ios": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-apple-ios-macabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-apple-ios-sim": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
             "aarch64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-nixos-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-nto-qnx710": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "arm-unknown-linux-gnueabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "arm-unknown-linux-musleabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "armv7-linux-androideabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "armv7-unknown-linux-gnueabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-apple-darwin": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-unknown-freebsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "loongarch64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "mips-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "powerpc-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "riscv64gc-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "riscv64gc-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "s390x-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-netbsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-openbsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "wasm32-unknown-emscripten": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-darwin": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-ios": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-ios-macabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-unknown-freebsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-unknown-fuchsia": [
               {"id": "libc 0.2.139", "target": "libc"}
             ],
             "x86_64-unknown-linux-gnu": [
@@ -1293,11 +1386,11 @@
     "cargo_lock": "sha256:23c401bb364fd7603cb618630062c591e3c9fa3a61de1b171d0f38e1efd734b8",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "manifests": "sha256:65f74e0ec523351dba5fe0e04b6b6230610fd746d22715c8af23f6af638dcce0",
-    "resolution": "sha256:6ad0c7d9f9421121f5140e4fbdfb43c20651befa3dd146202f81f1c638f52b21",
+    "resolution": "sha256:e31c9f755d714bcabcf3a26186018e5049e9e400ba09b4895178f3c8ad612385",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
     "rustc_release": "1.100.1",
-    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"aliases 0.1.0": ""}
 }
