@@ -14,6 +14,52 @@ REPIN = "REPIN"
 
 CARGO_BAZEL_REPIN_ONLY = "CARGO_BAZEL_REPIN_ONLY"
 
+# Overrides every repository's `lockfile_mode`; how CI enforces `error`.
+CARGO_BAZEL_LOCKFILE_MODE = "CARGO_BAZEL_LOCKFILE_MODE"
+
+# What to do when a `lockfile` no longer matches its inputs. `error` fails and
+# `update` regenerates it in place, as Bazel's own `--lockfile_mode` does for
+# `MODULE.bazel.lock`. `auto` is `update` where `--lockfile_mode=error` can
+# tell that happened, and `error` elsewhere.
+LOCKFILE_MODES = ["auto", "error", "update"]
+
+LOCKFILE_MODE_DOC = (
+    "What to do when `lockfile` no longer matches its inputs. `error` fails with instructions " +
+    "to repin. `update` regenerates it in place, but only when the lockfile's recorded `inputs` " +
+    "say what changed: a manifest, the `Cargo.lock`, an annotation. A lockfile which is out of " +
+    "date for no recorded reason, was edited by hand, or predates recorded inputs is an error " +
+    "in either mode. `auto` (the default) is `update` where Bazel records the lockfile's " +
+    "checksum among the extension's facts in `MODULE.bazel.lock`, so that " +
+    "`--lockfile_mode=error` fails a build which had to regenerate it, and `error` elsewhere: " +
+    "under `WORKSPACE` and in a Bazel without facts. `" + CARGO_BAZEL_LOCKFILE_MODE + "` " +
+    "overrides this for every repository, for a CI which keeps no `MODULE.bazel.lock`. " +
+    "Repositories of other modules are never regenerated."
+)
+
+def resolve_lockfile_mode(ctx, lockfile_mode):
+    """Decide what to do with a lockfile which is out of date.
+
+    Args:
+        ctx (repository_ctx or module_ctx): The context of the rule or extension.
+        lockfile_mode (str): The repository's `lockfile_mode`, one of `LOCKFILE_MODES`.
+
+    Returns:
+        str: `error` or `update`.
+    """
+
+    # `getenv` tells Bazel the result depends on the variable. Bazel 7.0 has none.
+    getenv = getattr(ctx, "getenv", None)
+    if getenv:
+        mode = getenv(CARGO_BAZEL_LOCKFILE_MODE, lockfile_mode)
+    else:
+        mode = ctx.os.environ.get(CARGO_BAZEL_LOCKFILE_MODE, lockfile_mode)
+    if mode not in LOCKFILE_MODES:
+        fail("`{}` must be one of {}, got `{}`".format(CARGO_BAZEL_LOCKFILE_MODE, LOCKFILE_MODES, mode))
+    if mode == "auto":
+        # Only an extension has facts, and only in a Bazel which checks them.
+        return "update" if hasattr(ctx, "facts") else "error"
+    return mode
+
 REPIN_ENV_VARS = [
     CARGO_BAZEL_REPIN,
     REPIN,
