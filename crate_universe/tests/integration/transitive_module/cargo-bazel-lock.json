@@ -1,0 +1,51 @@
+{
+  "checksum": "cf6382a93ff54ad4db1a59c1e628fe730720adb103695c1ba06b4fbe8b1c47b0",
+  "crates": {
+    "direct-cargo-bazel-deps 0.0.1": {
+      "common_attrs": {
+        "deps": [
+          {"id": "lazy_static 1.5.0", "target": "lazy_static"}
+        ],
+        "edition": "2018"
+      },
+      "repository": null,
+      "targets": [
+        {
+          "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
+        }
+      ]
+    },
+    "lazy_static 1.5.0": {
+      "common_attrs": {"edition": "2015"},
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "package_url": "https://github.com/rust-lang-nursery/lazy-static.rs",
+      "repository": {
+        "Http": {
+          "sha256": "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe",
+          "url": "https://static.crates.io/crates/lazy_static/1.5.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {"crate_name": "lazy_static", "crate_root": "src/lib.rs"}
+        }
+      ]
+    }
+  },
+  "direct_deps": ["lazy_static 1.5.0"],
+  "direct_dev_deps": [],
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:4236bf74e37bb316c39ac4c36eaf725b1990f2b2c81b9e01ccf5c200aeb808d6",
+    "direct_packages": "sha256:476ee4db121b7092bd996bc394ab2bcb951d7aa28cb693f5ca6061f24e436a4a",
+    "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "resolution": "sha256:5461cb22a507668d077cfde39777359e876b8be975c00fd4fc3173a302dcc56a",
+    "resolver_version": "2",
+    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+  },
+  "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
+}

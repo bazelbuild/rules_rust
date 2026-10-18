@@ -7,6 +7,10 @@ load("//rust/private:channel_manifest.bzl", "CHANNEL_MANIFEST_FACTS_KEY", "resol
 load(
     "//rust/private:repositories.bzl",
     "DEFAULT_TOOLCHAIN_TRIPLES",
+    "RUST_VERSIONS_REPOSITORY_NAME",
+    "declare_host_cargo_repositories",
+    "host_cargo_aliases",
+    "host_cargo_repository_name",
     "rust_register_toolchains",
     "rust_repository_set",
     "rust_toolchain_tools_repository",
@@ -18,6 +22,7 @@ load(
     "DEFAULT_STATIC_RUST_URL_TEMPLATES",
 )
 load("//rust/private:toolchain_file.bzl", "TOOLCHAIN_CHANNEL_FACTS_KEY", "toolchain_file_settings")
+load("//rust/private:versions_repository.bzl", "rust_versions_repository")
 
 _RUST_TOOLCHAIN_VERSIONS = [
     rust_common.default_version,
@@ -157,6 +162,18 @@ def _rust_impl(module_ctx):
         if toolchain_triples.get(repository_set["exec_triple"]) == repository_set["name"]:
             toolchain_triples.pop(repository_set["exec_triple"], None)
 
+    # The `<name>__stable__cargo` repositories the repository sets above
+    # created, so the host Cargo repositories below are declared once.
+    stable_cargo_repositories = {}
+    for repository_set in grouped_repository_sets.values():
+        if any([not version.startswith(("nightly", "beta")) for version in repository_set["versions"]]):
+            stable_cargo_repositories["{}__stable__cargo".format(repository_set["name"])] = True
+
+    # The stable Rust version `crate_universe` resolves against: the first one
+    # the toolchain tags register, else rules_rust's default. Declared below,
+    # once the tags are known.
+    stable_version = None
+
     toolchains = root.tags.toolchain or rules_rust.tags.toolchain
 
     for toolchain in toolchains:
@@ -189,6 +206,19 @@ def _rust_impl(module_ctx):
             # valid.
             _empty_repository(name = "rust_toolchains")
 
+            # `crate_universe` resolves with the host's Cargo alone, which must
+            # exist whether or not toolchains are registered.
+            declare_host_cargo_repositories(
+                exec_triples = [triple for triple in DEFAULT_TOOLCHAIN_TRIPLES if host_cargo_repository_name(triple) not in stable_cargo_repositories],
+                sha256s = resolve_sha256s(
+                    module_ctx,
+                    requests = [struct(version = rust_common.default_version, targets = DEFAULT_TOOLCHAIN_TRIPLES.keys())],
+                    urls = toolchain.urls,
+                    sha256s = toolchain.sha256s,
+                    facts = facts,
+                ),
+                urls = toolchain.urls,
+            )
         else:
             extra_rustc_flags = toolchain.extra_rustc_flags if toolchain.extra_rustc_flags else toolchain.extra_rustc_flags_triples
             extra_exec_rustc_flags = toolchain.extra_exec_rustc_flags if toolchain.extra_exec_rustc_flags else toolchain.extra_exec_rustc_flags_triples
@@ -213,6 +243,16 @@ def _rust_impl(module_ctx):
                 manifests = manifests,
             )
 
+            # `crate_universe` reads the stable Cargo repositories of the host
+            # platforms by name: keep the ones this registration creates at
+            # their plain names, and declare the rest afterwards.
+            has_stable = any([not version.startswith(("nightly", "beta")) for version in versions])
+            if has_stable and stable_version == None:
+                stable_version = [version for version in versions if not version.startswith(("nightly", "beta"))][0]
+            host_aliases = host_cargo_aliases(
+                [triple for triple in toolchain_triples if triple in DEFAULT_TOOLCHAIN_TRIPLES],
+            ) if has_stable else {}
+
             rust_register_toolchains(
                 hub_name = "rust_toolchains",
                 dev_components = toolchain.dev_components,
@@ -231,12 +271,26 @@ def _rust_impl(module_ctx):
                 urls = toolchain.urls,
                 versions = versions,
                 compact_windows_names = True,
-                aliases = toolchain.aliases,
+                aliases = host_aliases | toolchain.aliases,
                 toolchain_triples = toolchain_triples,
                 rustfmt_toolchain_triples = toolchain.rustfmt_toolchain_triples if toolchain.rustfmt_toolchain_triples else DEFAULT_TOOLCHAIN_TRIPLES,
                 target_settings = [str(v) for v in toolchain.target_settings],
                 extra_toolchain_infos = extra_toolchain_infos,
             )
+            if has_stable:
+                for triple in toolchain_triples:
+                    if triple in DEFAULT_TOOLCHAIN_TRIPLES:
+                        stable_cargo_repositories[host_cargo_repository_name(triple)] = True
+            declare_host_cargo_repositories(
+                exec_triples = [triple for triple in DEFAULT_TOOLCHAIN_TRIPLES if host_cargo_repository_name(triple) not in stable_cargo_repositories],
+                sha256s = sha256s,
+                urls = toolchain.urls,
+            )
+
+    rust_versions_repository(
+        name = RUST_VERSIONS_REPOSITORY_NAME,
+        rust = stable_version or rust_common.default_version,
+    )
     return _extension_metadata(module_ctx, facts, channels)
 
 _COMMON_TAG_DEFAULTS = {

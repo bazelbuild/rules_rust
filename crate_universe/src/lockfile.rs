@@ -1,25 +1,30 @@
 //! Utility module for interacting with the cargo-bazel lockfile.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
-use anyhow::{bail, Context as AnyhowContext, Result};
+use anyhow::{Context as AnyhowContext, Result};
 use hex::ToHex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
 use crate::context::Context;
-use crate::metadata::Cargo;
+use crate::metadata::rustc_cfgs::{self, RustcCfgSource};
 use crate::splicing::{LockfileProjection, SplicingManifest, SplicingMetadata};
 use crate::utils::target_triple::TargetTriple;
 
-/// What produced a lockfile: the inputs to resolution which are neither in the
-/// Cargo workspace nor in the splicing manifest. Hashed into the digest so a
-/// change in any of them requires a repin; the lockfile records a fingerprint
-/// of each, see [Inputs], so the change can be named.
+/// What produced a lockfile: the inputs to resolution outside the Cargo
+/// workspace and the splicing manifest. Hashed into the digest so a change in
+/// any of them requires a repin; the lockfile records a fingerprint of each,
+/// see [Inputs], so the change can be named.
+///
+/// The version of `cargo` is left out: as with a `Cargo.lock`, a Cargo upgrade
+/// does not change the resolution. What rustc prints for `--print=cfg` is an
+/// input, since `cfg(...)` dependencies are evaluated against it: the release
+/// whose values were used is an input and the values are covered by their
+/// digest, so a toolchain upgrade repins only when they changed, which they do
+/// every few releases.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Provenance {
     /// The version of `cargo-bazel`.
@@ -28,26 +33,30 @@ pub(crate) struct Provenance {
     /// The platforms resolved for.
     pub(crate) supported_platform_triples: BTreeSet<TargetTriple>,
 
-    /// The output of `cargo --version`.
-    pub(crate) cargo_version: String,
+    /// The stable release whose `rustc --print=cfg` tables the platforms' cfg
+    /// values came from, or the `rustc --version` of the rustc asked instead.
+    pub(crate) rustc_release: String,
 
-    /// The output of `rustc --version`.
-    pub(crate) rustc_version: String,
+    /// The digest of the `rustc --print=cfg` values of the platforms, see
+    /// [rustc_cfgs::digest].
+    pub(crate) rustc_cfgs: String,
 }
 
 impl Provenance {
     /// The provenance of a resolution performed now, with the given inputs.
+    /// `rustc_cfgs` are the cfg values of the platforms, by Cargo triple, and
+    /// `rustc_release` says where they came from.
     pub(crate) fn current(
         supported_platform_triples: &BTreeSet<TargetTriple>,
-        cargo_bin: &Cargo,
-        rustc_bin: &Path,
-    ) -> Result<Self> {
-        Ok(Self {
+        rustc_release: String,
+        rustc_cfgs: &BTreeMap<String, String>,
+    ) -> Self {
+        Self {
             cargo_bazel_version: env!("CARGO_PKG_VERSION").to_owned(),
             supported_platform_triples: supported_platform_triples.clone(),
-            cargo_version: cargo_bin.full_version()?,
-            rustc_version: Digest::bin_version(rustc_bin)?,
-        })
+            rustc_release,
+            rustc_cfgs: rustc_cfgs::digest(rustc_cfgs),
+        }
     }
 }
 
@@ -125,6 +134,12 @@ impl Inputs {
     /// and find words in a shortened one.
     fn fingerprint(value: &serde_json::Value) -> String {
         match value {
+            // A digest is recorded like a hash made here.
+            serde_json::Value::String(text)
+                if text.len() == 64 && text.chars().all(|c| c.is_ascii_hexdigit()) =>
+            {
+                format!("sha256:{text}")
+            }
             serde_json::Value::String(text) if text.len() <= 64 && !text.contains('\n') => {
                 text.clone()
             }
@@ -198,16 +213,19 @@ impl Inputs {
 pub(crate) fn lock_context(
     mut context: Context,
     supported_platform_triples: &BTreeSet<TargetTriple>,
+    rustc_cfgs: &RustcCfgSource,
     splicing_manifest: &SplicingManifest,
-    cargo_bin: &Cargo,
-    rustc_bin: &Path,
     cargo_lockfile: Option<&cargo_lock::Lockfile>,
 ) -> Result<Context> {
     // Ensure there is no existing checksum or inputs which could impact the lockfile results
     context.checksum = None;
     context.inputs = None;
 
-    let provenance = Provenance::current(supported_platform_triples, cargo_bin, rustc_bin)?;
+    let provenance = Provenance::current(
+        supported_platform_triples,
+        rustc_cfgs.describe()?,
+        &rustc_cfgs.texts_for(supported_platform_triples)?,
+    );
     let checksum = Digest::new(&context, &provenance, splicing_manifest, cargo_lockfile)
         .context("Failed to generate context digest")?;
     let inputs = Inputs::new(&context, &provenance, splicing_manifest, cargo_lockfile)
@@ -488,56 +506,6 @@ impl Digest {
 
         Self(hash)
     }
-
-    pub(crate) fn bin_version(binary: &Path) -> Result<String> {
-        let safe_vars = [
-            OsStr::new("HOME"),
-            OsStr::new("HOMEDRIVE"),
-            OsStr::new("PATHEXT"),
-            OsStr::new("NIX_LD"),
-            OsStr::new("NIX_LD_LIBRARY_PATH"),
-        ];
-        let env = std::env::vars_os().filter(|(var, _)| safe_vars.contains(&var.as_os_str()));
-
-        let output = Command::new(binary)
-            .arg("--version")
-            .env_clear()
-            .envs(env)
-            .output()
-            .with_context(|| format!("Failed to run {} to get its version", binary.display()))?;
-
-        if !output.status.success() {
-            eprintln!("{}", String::from_utf8_lossy(&output.stdout));
-            eprintln!("{}", String::from_utf8_lossy(&output.stderr));
-            bail!("Failed to query cargo version")
-        }
-
-        let version = String::from_utf8(output.stdout)?.trim().to_owned();
-
-        // TODO: There is a bug in the linux binary for Cargo 1.60.0 where
-        // the commit hash reported by the version is shorter than what's
-        // reported on other platforms. This conditional here is a hack to
-        // correct for this difference and ensure lockfile hashes can be
-        // computed consistently. If a new binary is released then this
-        // condition should be removed
-        // https://github.com/rust-lang/cargo/issues/10547
-        let corrections = BTreeMap::from([
-            (
-                "cargo 1.60.0 (d1fd9fe 2022-03-01)",
-                "cargo 1.60.0 (d1fd9fe2c 2022-03-01)",
-            ),
-            (
-                "cargo 1.61.0 (a028ae4 2022-04-29)",
-                "cargo 1.61.0 (a028ae42f 2022-04-29)",
-            ),
-        ]);
-
-        if corrections.contains_key(version.as_str()) {
-            Ok(corrections[version.as_str()].to_string())
-        } else {
-            Ok(version)
-        }
-    }
 }
 
 impl PartialEq<str> for Digest {
@@ -554,6 +522,8 @@ impl PartialEq<String> for Digest {
 
 #[cfg(test)]
 mod test {
+    use std::collections::BTreeMap;
+
     use crate::splicing::cargo_config::{AdditionalRegistry, CargoConfig, Registry};
     use crate::utils::target_triple::TargetTriple;
 
@@ -566,8 +536,8 @@ mod test {
                 TargetTriple::from_bazel("aarch64-apple-darwin".to_owned()),
                 TargetTriple::from_bazel("x86_64-unknown-linux-gnu".to_owned()),
             ]),
-            cargo_version: "cargo 1.57.0 (b2e52d7ca 2021-10-21)".to_owned(),
-            rustc_version: "rustc 1.57.0 (f1edd0429 2021-11-29)".to_owned(),
+            rustc_release: "1.100.1".to_owned(),
+            rustc_cfgs: "d41d8cd98f00b204e9800998ecf8427e".to_owned(),
         }
     }
 
@@ -580,7 +550,7 @@ mod test {
         );
 
         assert_eq!(
-            Digest("8a22835a6d23fd038a25fe5e18c40aaff079577ef5eb1e1d623590288d084d90".to_owned()),
+            Digest("1b95c7efde125fa12c461b8a8585da231b161ab39938a1e1d5a0e9daa5cd6036".to_owned()),
             digest,
         );
     }
@@ -605,11 +575,11 @@ mod test {
                 ..provenance()
             },
             Provenance {
-                cargo_version: "cargo 1.58.0".to_owned(),
+                rustc_release: "1.99.1".to_owned(),
                 ..provenance()
             },
             Provenance {
-                rustc_version: "rustc 1.58.0".to_owned(),
+                rustc_cfgs: "0".repeat(32),
                 ..provenance()
             },
         ] {
@@ -640,7 +610,7 @@ mod test {
         let digest = Digest::compute(&Context::default(), &provenance(), &splicing_metadata);
 
         assert_eq!(
-            Digest("5d6df71d3850b0d791784fc2835c667b4a592397a11068dd9bcc529b174b997f".to_owned()),
+            Digest("98f002c6cbc69545e7898be52ff76cb6bd425c0382d2177b0be35c928242de87".to_owned()),
             digest,
         );
 
@@ -702,7 +672,7 @@ mod test {
         let digest = Digest::compute(&Context::default(), &provenance(), &splicing_metadata);
 
         assert_eq!(
-            Digest("132ca640980590ac0822dd33a702f158d7309e0730b0b14ed214ea4c6b939be5".to_owned()),
+            Digest("79fc0e9f9c7940808c41bca4a0066356104fd0498d9b3366012af96c30c9d718".to_owned()),
             digest,
         );
     }
@@ -745,10 +715,7 @@ mod test {
 
         // Short values are recorded as they are, the platform list as a hash.
         assert_eq!(recorded.0["cargo_bazel_version"], "0.1.0");
-        assert_eq!(
-            recorded.0["rustc_version"],
-            "rustc 1.57.0 (f1edd0429 2021-11-29)"
-        );
+        assert_eq!(recorded.0["rustc_release"], "1.100.1");
         assert!(
             recorded.0["supported_platform_triples"].starts_with("sha256:"),
             "{recorded:?}"
@@ -762,7 +729,10 @@ mod test {
 
         let now = fingerprints(
             &Provenance {
-                rustc_version: "rustc 1.58.0".to_owned(),
+                rustc_release: "1.101.0".to_owned(),
+                // A digest is reported by name.
+                rustc_cfgs: "956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3"
+                    .to_owned(),
                 supported_platform_triples: BTreeSet::from([TargetTriple::from_bazel(
                     "aarch64-apple-darwin".to_owned(),
                 )]),
@@ -771,9 +741,14 @@ mod test {
             &SplicingMetadata::default(),
         );
         assert_eq!(
+            now.0["rustc_cfgs"],
+            "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3"
+        );
+        assert_eq!(
             recorded.changed_since(&now),
             [
-                "`rustc_version` (`rustc 1.57.0 (f1edd0429 2021-11-29)` -> `rustc 1.58.0`)",
+                "`rustc_cfgs`",
+                "`rustc_release` (`1.100.1` -> `1.101.0`)",
                 "`supported_platform_triples`",
             ]
         );

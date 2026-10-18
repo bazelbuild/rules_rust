@@ -1,5 +1,5 @@
 {
-  "checksum": "c8cd466e78e4190d3654c230ec6f918c7993b6f850ece22d494a2e841e765d22",
+  "checksum": "9b4e5b102f7e3ae3c49260ab7dce0ddc8c82676bf4f97690d820950ff0f4e9c8",
   "crates": {
     "ansi_term 0.12.1": {
       "common_attrs": {
@@ -687,12 +687,12 @@
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:64c0bb50b43098e9a2b813e6b3ef77b60225facd52a2fa7e29b0c5de10bda584",
     "cargo_lock": "sha256:cae4df4346b78ca0475a257c0a31349bd907db8b5a3fea6353b84991abcb7ed7",
-    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "manifests": "sha256:eb9b0525b866ce32870c8def393d6917cde2839cfdb1a9ca8a9db9a955c64f2e",
     "resolution": "sha256:996825d4a905a0200dbb744bd36351e38facc8267fcfb7be4ff27de54ec46353",
     "resolver_version": "2",
-    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_release": "1.100.1",
     "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
   },
   "workspace_members": {"num_printer 0.1.0": "num_printer", "printer 0.1.0": "printer", "rng 0.1.0": "rng"}

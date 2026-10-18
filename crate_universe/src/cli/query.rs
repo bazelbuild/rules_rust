@@ -9,7 +9,7 @@ use clap::Parser;
 use crate::config::Config;
 use crate::context::Context;
 use crate::lockfile::{parse_lockfile, Digest, Inputs, Provenance};
-use crate::metadata::Cargo;
+use crate::metadata::rustc_cfgs::RustcCfgSource;
 use crate::splicing::SplicingManifest;
 
 /// Command line options for the `query` subcommand
@@ -28,13 +28,22 @@ pub struct QueryOptions {
     #[clap(long)]
     pub splicing_manifest: PathBuf,
 
-    /// The path to a Cargo binary to use for gathering metadata
-    #[clap(long, env = "CARGO")]
-    pub cargo: PathBuf,
+    /// Only check that this version of `cargo-bazel` can read the lockfile;
+    /// its digest is not compared.
+    #[clap(long)]
+    pub load_only: bool,
 
-    /// The path to a rustc binary for use with Cargo
+    /// A rustc to ask for the `rustc --print=cfg` values of the platforms, in
+    /// place of the `rustc-cfgs` tables. Checking a digest reads them.
     #[clap(long, env = "RUSTC")]
-    pub rustc: PathBuf,
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it; the lockfile
+    /// records it and the digest of the values. Required unless
+    /// `--rustc` is given.
+    #[clap(long)]
+    pub rustc_version: Option<String>,
 }
 
 /// Printed for a lockfile which is out of date for a reason its recorded
@@ -92,8 +101,16 @@ fn check(opt: QueryOptions) -> Result<std::result::Result<(), Stale>> {
     // Deserialize it so we can easily compare it with
     let lockfile: Context = match parse_lockfile(&content) {
         Ok(ctx) => ctx,
-        Err(_) => bail!("Could not load lockfile"),
+        Err(e) => bail!(
+            "Could not load lockfile `{}`: {}",
+            opt.lockfile.display(),
+            e
+        ),
     };
+
+    if opt.load_only {
+        return Ok(Ok(()));
+    }
 
     // Check to see if a digest has been set
     let digest = match &lockfile.checksum {
@@ -111,11 +128,15 @@ fn check(opt: QueryOptions) -> Result<std::result::Result<(), Stale>> {
     let splicing_manifest = SplicingManifest::try_from_path(&opt.splicing_manifest)?;
 
     // Generate a new digest so we can compare it with the one in the lockfile
+    let rustc_cfgs = RustcCfgSource::new(opt.rustc.clone(), opt.rustc_version.as_deref())?
+        .ok_or_else(|| {
+            anyhow::anyhow!("Checking a lockfile needs `--rustc-version` or `--rustc`")
+        })?;
     let provenance = Provenance::current(
         &config.supported_platform_triples,
-        &Cargo::new(opt.cargo, opt.rustc.clone()),
-        &opt.rustc,
-    )?;
+        rustc_cfgs.describe()?,
+        &rustc_cfgs.texts_for(&config.supported_platform_triples)?,
+    );
     let expected = Digest::new(&lockfile, &provenance, &splicing_manifest, None)?;
 
     if digest != expected {

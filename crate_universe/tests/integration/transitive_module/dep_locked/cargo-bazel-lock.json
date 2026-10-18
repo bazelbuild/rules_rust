@@ -1,0 +1,51 @@
+{
+  "checksum": "a9f670576449d25a2ab9d8c28c3e4755784dfe532298c5184afeb0aef4f7b9ac",
+  "crates": {
+    "cfg-if 1.0.0": {
+      "common_attrs": {"edition": "2018"},
+      "license": "MIT/Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "package_url": "https://github.com/alexcrichton/cfg-if",
+      "repository": {
+        "Http": {
+          "sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
+          "url": "https://static.crates.io/crates/cfg-if/1.0.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {"crate_name": "cfg_if", "crate_root": "src/lib.rs"}
+        }
+      ]
+    },
+    "direct-cargo-bazel-deps 0.0.1": {
+      "common_attrs": {
+        "deps": [
+          {"id": "cfg-if 1.0.0", "target": "cfg_if"}
+        ],
+        "edition": "2018"
+      },
+      "repository": null,
+      "targets": [
+        {
+          "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
+        }
+      ]
+    }
+  },
+  "direct_deps": ["cfg-if 1.0.0"],
+  "direct_dev_deps": [],
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:80a03fbe3c9470c56badaec5746acca2a8bdd7efde0c9180e01702e0d7e0c8b9",
+    "direct_packages": "sha256:f51066e67c433a98559d94f95d486e3c2c418834fa6b800fb1204f25837ef69c",
+    "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "resolution": "sha256:99f16a6b826e5c6721a50ab9bf60dec22f7031ef4a28bf36079a84df9db00ec4",
+    "resolver_version": "2",
+    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+  },
+  "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
+}

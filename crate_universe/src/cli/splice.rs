@@ -55,9 +55,18 @@ pub struct SpliceOptions {
     #[clap(long, env = "CARGO")]
     pub cargo: PathBuf,
 
-    /// The path to a rustc binary for use with Cargo
+    /// The path to a rustc binary for use with Cargo. Without one, cargo-bazel
+    /// stands in for rustc, which is all resolving needs, and `cfg(...)`
+    /// dependencies are evaluated against the `rustc-cfgs` tables; with one,
+    /// that rustc is asked for every platform.
     #[clap(long, env = "RUSTC")]
-    pub rustc: PathBuf,
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it. Defaults to the
+    /// release of the Cargo in use.
+    #[clap(long)]
+    pub rustc_version: Option<String>,
 
     /// The name of the repository being generated.
     #[clap(long)]
@@ -98,7 +107,8 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
     let splicer = Splicer::new(splicing_dir.clone(), splicing_manifest)?;
     let prepared_splicer = splicer.prepare()?;
 
-    let cargo = Cargo::new(opt.cargo, opt.rustc.clone());
+    let cargo =
+        Cargo::new(opt.cargo, opt.rustc.clone()).with_rustc_version(opt.rustc_version.as_deref());
 
     // Splice together the manifest
     let manifest_path = prepared_splicer

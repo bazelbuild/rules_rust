@@ -26,6 +26,10 @@ pub use self::vendor::VendorOptions;
 pub use generate::generate;
 pub use query::query;
 pub use render::render;
+
+/// Answers as `rustc` when Cargo, run by cargo-bazel, asks; see
+/// [crate::metadata::rustc_shim].
+pub use crate::metadata::rustc_shim::run as rustc_shim;
 pub use splice::splice;
 pub use vendor::vendor;
 

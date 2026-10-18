@@ -755,10 +755,10 @@ mod test {
     }
 
     fn should_skip_network_test() -> bool {
-        // Some test cases require network access to build pull crate metadata
-        // so that we can actually run `cargo tree`. However, RBE (and perhaps
-        // other environments) disallow or don't support this. In those cases,
-        // we just skip this test case.
+        // Some test cases require network access to pull crate metadata so
+        // that the workspace can be resolved. However, RBE (and perhaps other
+        // environments) disallow or don't support this. In those cases, we
+        // just skip this test case.
         use std::net::ToSocketAddrs;
         if "github.com:443".to_socket_addrs().is_err() {
             eprintln!("This test case requires network access.");
@@ -768,25 +768,19 @@ mod test {
         }
     }
 
-    /// Get cargo and rustc binaries the Bazel way
+    /// Get the cargo binary the Bazel way. No rustc: cargo-bazel stands in,
+    /// answering from the `rustc-cfgs` tables of this cargo's release.
     #[cfg(not(feature = "cargo"))]
-    fn get_cargo_and_rustc_paths() -> (std::path::PathBuf, std::path::PathBuf) {
-        let r = runfiles::Runfiles::current().unwrap();
-        let cargo_path = runfiles::rlocation!(r, concat!("rules_rust/", env!("CARGO"))).unwrap();
-        let rustc_path = runfiles::rlocation!(r, concat!("rules_rust/", env!("RUSTC"))).unwrap();
-
-        (cargo_path, rustc_path)
-    }
-
-    /// Get cargo and rustc binaries the Cargo way
-    #[cfg(feature = "cargo")]
-    fn get_cargo_and_rustc_paths() -> (PathBuf, PathBuf) {
-        (PathBuf::from("cargo"), PathBuf::from("rustc"))
-    }
-
     fn cargo() -> Cargo {
-        let (cargo, rustc) = get_cargo_and_rustc_paths();
-        Cargo::new(cargo, rustc)
+        let r = runfiles::Runfiles::current().unwrap();
+        let cargo = runfiles::rlocation!(r, concat!("rules_rust/", env!("CARGO"))).unwrap();
+        Cargo::new(cargo, None)
+    }
+
+    /// Get the cargo binary the Cargo way, with the rustc beside it.
+    #[cfg(feature = "cargo")]
+    fn cargo() -> Cargo {
+        Cargo::new(PathBuf::from("cargo"), Some(PathBuf::from("rustc")))
     }
 
     fn generate_metadata<P: AsRef<Path>>(manifest_path: P) -> cargo_metadata::Metadata {

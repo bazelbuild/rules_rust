@@ -1,5 +1,5 @@
 {
-  "checksum": "e1c43b7d5a57c60e37d71e61b99c42ce5cbe36a90996de8c9c77c233fc0a21c7",
+  "checksum": "6b91374678f30e41a9e80e61238f048dc991035e93ecac1d5c2605e7798414c0",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
@@ -45,12 +45,12 @@
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
     "cargo_lock": "sha256:c03a20dbc57228cf8f1810a3332e4a94123380c6117da6c300c719fa308ce525",
-    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:18a00e6b85c773837cd46ab86b63b2ed933e5ddc7ebc3140cf6046898f106f7f",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "resolution": "sha256:4fbdba46abb5417d80d079272da77b45a86b80de9d9b5e25dec125bdce0b4629",
     "resolver_version": "2",
-    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_release": "1.100.1",
     "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
   },
   "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}

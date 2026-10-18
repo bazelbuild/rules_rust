@@ -32,9 +32,18 @@ pub struct VendorOptions {
     #[clap(long, env = "CARGO")]
     pub cargo: PathBuf,
 
-    /// The path to a rustc binary for use with Cargo
+    /// The path to a rustc binary for use with Cargo. Without one, cargo-bazel
+    /// stands in for rustc, which is all resolving needs, and `cfg(...)`
+    /// dependencies are evaluated against the `rustc-cfgs` tables; with one,
+    /// that rustc is asked for every platform.
     #[clap(long, env = "RUSTC")]
-    pub rustc: PathBuf,
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it. Defaults to the
+    /// release of the Cargo in use.
+    #[clap(long)]
+    pub rustc_version: Option<String>,
 
     /// The path to a buildifier binary for formatting generated BUILD files
     #[clap(long)]
@@ -251,7 +260,8 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     let splicer = Splicer::new(temp_dir_path, splicing_manifest.clone())
         .context("Failed to create splicer")?;
 
-    let cargo = Cargo::new(opt.cargo, opt.rustc.clone());
+    let cargo =
+        Cargo::new(opt.cargo, opt.rustc.clone()).with_rustc_version(opt.rustc_version.as_deref());
 
     // Splice together the manifest
     let manifest_path = splicer
@@ -346,7 +356,7 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     }
 
     if matches!(config.rendering.vendor_mode, Some(VendorMode::Local)) {
-        VendorGenerator::new(cargo.clone(), opt.rustc.clone())
+        VendorGenerator::new(cargo.clone())
             .generate(manifest_path.as_path_buf(), &vendor_dir)
             .context("Failed to vendor dependencies")?;
     }
@@ -386,9 +396,8 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
         let lock_content = lock_context(
             context,
             &config.supported_platform_triples,
+            &cargo.cfg_source()?,
             &splicing_manifest,
-            &cargo,
-            &opt.rustc,
             Some(&cargo_lockfile),
         )?;
 

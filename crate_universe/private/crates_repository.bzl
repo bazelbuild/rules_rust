@@ -59,15 +59,20 @@ def _crates_repository_impl(repository_ctx):
     for m in repository_ctx.attr.manifests:
         repository_ctx.watch(repository_ctx.path(m))
 
-    # Locate Rust tools (cargo, rustc)
-    tools = get_rust_tools(repository_ctx, host_triple)
-    cargo_path = repository_ctx.path(tools.cargo)
-    rustc_path = repository_ctx.path(tools.rustc)
+    # The `rustc --print=cfg` values come from the tables of `rust_version`,
+    # or from the rustc the template names, for every platform. A lockfile's
+    # digest covers them, so checking one needs them too.
+    rustc_path = None
+    rustc_version = repository_ctx.attr.rust_version
+    if repository_ctx.attr.rust_toolchain_rustc_template:
+        tools = get_rust_tools(repository_ctx, host_triple)
+        rustc_path = repository_ctx.path(tools.rustc)
+        rustc_version = None
     cargo_bazel_fn = new_cargo_bazel_fn(
         repository_ctx = repository_ctx,
         cargo_bazel_path = generator,
-        cargo_path = cargo_path,
         rustc_path = rustc_path,
+        rustc_version = rustc_version,
         isolated = repository_ctx.attr.isolated,
         quiet = repository_ctx.attr.quiet,
     )
@@ -101,12 +106,25 @@ def _crates_repository_impl(repository_ctx):
     # If re-pinning is enabled, gather additional inputs for the generator
     kwargs = dict()
     if repin:
+        # Locate Cargo. Resolving is the only step that needs it, so the
+        # repository is only fetched here.
+        tools = get_rust_tools(repository_ctx, host_triple)
+        resolving_cargo_bazel_fn = new_cargo_bazel_fn(
+            repository_ctx = repository_ctx,
+            cargo_bazel_path = generator,
+            cargo_path = repository_ctx.path(tools.cargo),
+            rustc_path = rustc_path,
+            rustc_version = rustc_version,
+            isolated = repository_ctx.attr.isolated,
+            quiet = repository_ctx.attr.quiet,
+        )
+
         repository_ctx.report_progress("Splicing Cargo workspace.")
 
         # Generate a top level Cargo workspace and manifest for use in generation
         splice_outputs = splice_workspace_manifest(
             repository_ctx = repository_ctx,
-            cargo_bazel_fn = cargo_bazel_fn,
+            cargo_bazel_fn = resolving_cargo_bazel_fn,
             cargo_lockfile = lockfiles.cargo,
             splicing_manifest = splicing_manifest,
             config_path = config_path,
@@ -398,18 +416,18 @@ What `Cargo.lock`, `cargo-bazel-lock.json` and `MODULE.bazel.lock` are each for 
                 "The template to use for finding the host `cargo` binary. `{version}` (eg. '1.53.0'), " +
                 "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
                 "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
-                "'rustc.exe') will be replaced in the string if present."
+                "'cargo.exe') will be replaced in the string if present. The default is the repository holding " +
+                "the Cargo of the host's toolchain for `{channel}`, and nothing else of it."
             ),
             default = "@rust_{system}_{arch}__{channel}__cargo//:bin/{tool}",
         ),
         "rust_toolchain_rustc_template": attr.string(
             doc = (
-                "The template to use for finding the host `rustc` binary. `{version}` (eg. '1.53.0'), " +
-                "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
-                "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
-                "'cargo.exe') will be replaced in the string if present."
+                "The template to use for finding a host `rustc` binary to pair with Cargo; the placeholders " +
+                "of `rust_toolchain_cargo_template` apply. Resolving needs none: `cargo-bazel` stands in for " +
+                "rustc and evaluates `cfg(...)` dependencies against the `rustc-cfgs` tables of `rust_version`. " +
+                "A rustc named here is asked instead, for every platform."
             ),
-            default = "@rust_{system}_{arch}__{channel}__rustc//:bin/{tool}",
         ),
         "rust_version": attr.string(
             doc = "The version of Rust the currently registered toolchain is using. Eg. `1.56.0`, or `nightly/2021-09-08`",

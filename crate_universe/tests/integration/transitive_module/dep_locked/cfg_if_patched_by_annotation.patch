@@ -1,0 +1,12 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -174,3 +174,9 @@
+         }
+     }
+ }
++
++/// Added by the `patches` of a `crate.annotation` of `dep_locked`, whose label must resolve
++/// in that module whichever module is root.
++pub fn patched_by_annotation() -> bool {
++    true
++}

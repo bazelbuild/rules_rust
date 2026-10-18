@@ -129,16 +129,21 @@ rust_test(
     compile_data = glob(["test_data/**"]),
     crate = ":cargo_bazel",
     data = glob(["test_data/**"]) + [
+        ":cargo_bazel_bin",
         "//crate_universe/test_data/serialized_configs",
         "@rules_rust//cargo:current_cargo_toolchain",
-        "@rules_rust//rust/toolchain:current_rustc_files",
     ],
+    # The tests run Cargo the way resolving does, with cargo-bazel standing in
+    # for rustc. A test binary has its own `main`, so the real cargo-bazel is
+    # named for that.
+    env = {
+        "CARGO_BAZEL_RUSTC_SHIM_EXECUTABLE": "$(rootpath :cargo_bazel_bin)",
+    },
     proc_macro_deps = all_crate_deps(
         proc_macro_dev = True,
     ),
     rustc_env = {
         "CARGO": "$(rootpath @rules_rust//cargo:current_cargo_toolchain)",
-        "RUSTC": "$(rootpath @rules_rust//rust/toolchain:current_rustc_files)",
     },
     # Passed through so `RUSTC_TRIPLES_WITH_HOST_TOOLS` is checked against the
     # `host_tools` bits `rules_rust` tracks.
@@ -163,13 +168,13 @@ rust_test(
     srcs = ["tests/cargo_integration_test.rs"],
     aliases = aliases(),
     data = glob(["test_data/**"]) + [
+        ":cargo_bazel_bin",
         "@rules_rust//cargo:current_cargo_toolchain",
-        "@rules_rust//rust/toolchain:current_rustc_files",
     ],
     edition = "2021",
     env = {
         "CARGO": "$(rlocationpath @rules_rust//cargo:current_cargo_toolchain)",
-        "RUSTC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustc_files)",
+        "CARGO_BAZEL_RUSTC_SHIM_EXECUTABLE": "$(rootpath :cargo_bazel_bin)",
     },
     proc_macro_deps = all_crate_deps(
         proc_macro_dev = True,
