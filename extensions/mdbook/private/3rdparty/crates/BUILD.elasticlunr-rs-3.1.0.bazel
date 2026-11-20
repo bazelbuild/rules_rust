@@ -37,7 +37,7 @@ rust_library(
     crate_root = "src/lib.rs",
     edition = "2018",
     proc_macro_deps = [
-        "@rmdbi__serde_derive-1.0.229//:serde_derive",
+        "@rmdbi__serde_derive-1.0.230//:serde_derive",
     ],
     rustc_env_files = [
         ":cargo_toml_env_vars",
@@ -113,7 +113,7 @@ rust_library(
     version = "3.1.0",
     deps = [
         "@rmdbi__regex-1.13.2//:regex",
-        "@rmdbi__serde-1.0.229//:serde",
-        "@rmdbi__serde_json-1.0.154//:serde_json",
+        "@rmdbi__serde-1.0.230//:serde",
+        "@rmdbi__serde_json-1.0.157//:serde_json",
     ],
 )
