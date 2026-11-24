@@ -204,8 +204,10 @@ pub(crate) fn lock_context(
 }
 
 /// Write a [crate::context::Context] to disk
-pub(crate) fn write_lockfile(lockfile: Context, path: &Path, dry_run: bool) -> Result<()> {
+pub(crate) fn write_lockfile(mut lockfile: Context, path: &Path, dry_run: bool) -> Result<()> {
+    lockfile.strip_derived();
     let mut value = serde_json::to_value(&lockfile)?;
+    strip_crate_ids(&mut value);
     compact_lockfile_value(&mut value);
     let content = format_lockfile(&value);
 
@@ -221,6 +223,52 @@ pub(crate) fn write_lockfile(lockfile: Context, path: &Path, dry_run: bool) -> R
     }
 
     Ok(())
+}
+
+/// The fields of a crate which its key in `crates` already spells out.
+const CRATE_ID_FIELDS: [&str; 2] = ["name", "version"];
+
+/// Drops the `name` and `version` of every crate: the key of its entry,
+/// `<name> <version>`, says both.
+fn strip_crate_ids(lockfile: &mut serde_json::Value) {
+    let Some(crates) = lockfile.get_mut("crates").and_then(|c| c.as_object_mut()) else {
+        return;
+    };
+    for krate in crates.values_mut().filter_map(|k| k.as_object_mut()) {
+        for field in CRATE_ID_FIELDS {
+            krate.remove(field);
+        }
+    }
+}
+
+/// Puts back what [strip_crate_ids] dropped, from the key of each entry. An
+/// entry which still has the fields, as lockfiles written before did, keeps
+/// them.
+fn restore_crate_ids(lockfile: &mut serde_json::Value) -> Result<()> {
+    let Some(crates) = lockfile.get_mut("crates").and_then(|c| c.as_object_mut()) else {
+        return Ok(());
+    };
+    for (id, krate) in crates.iter_mut() {
+        let Some(krate) = krate.as_object_mut() else {
+            continue;
+        };
+        let (name, version) = id
+            .rsplit_once(' ')
+            .with_context(|| format!("The crate key `{id}` is not `<name> <version>`"))?;
+        krate.entry("name").or_insert_with(|| name.into());
+        krate.entry("version").or_insert_with(|| version.into());
+    }
+    Ok(())
+}
+
+/// Parses a lockfile as [write_lockfile] writes it. What a lockfile leaves out
+/// because it follows from the rest is put back.
+pub(crate) fn parse_lockfile(content: &str) -> Result<Context> {
+    let mut value: serde_json::Value = serde_json::from_str(content)?;
+    restore_crate_ids(&mut value)?;
+    let mut context: Context = serde_json::from_value(value)?;
+    context.restore_derived();
+    Ok(context)
 }
 
 /// Width up to which an array or object of scalars is written on one line.
@@ -360,14 +408,17 @@ impl Digest {
         ))
     }
 
-    /// The part of a context the digest covers: all of it but the checksum and
-    /// the inputs' fingerprints, which describe the rest.
+    /// The part of a context the digest covers: the form it is written in,
+    /// so a lockfile checks the same however it was loaded, without the
+    /// checksum and the inputs' fingerprints, which describe the rest.
     fn hashed_context(context: &Context) -> Context {
-        Context {
+        let mut context = Context {
             checksum: None,
             inputs: None,
             ..context.clone()
-        }
+        };
+        context.strip_derived();
+        context
     }
 
     /// A helper for generating a hash and logging it's contents.
@@ -512,7 +563,7 @@ mod test {
         );
 
         assert_eq!(
-            Digest("a0151e01aa9344f798495fc6cc125b35e3eb3bfd35a35b5543257c0e985840c3".to_owned()),
+            Digest("8a22835a6d23fd038a25fe5e18c40aaff079577ef5eb1e1d623590288d084d90".to_owned()),
             digest,
         );
     }
@@ -572,7 +623,7 @@ mod test {
         let digest = Digest::compute(&Context::default(), &provenance(), &splicing_metadata);
 
         assert_eq!(
-            Digest("ea60764e1051f645e322033ff63f214f81fff7a8e51b8b513295e5015303e762".to_owned()),
+            Digest("5d6df71d3850b0d791784fc2835c667b4a592397a11068dd9bcc529b174b997f".to_owned()),
             digest,
         );
 
@@ -634,7 +685,7 @@ mod test {
         let digest = Digest::compute(&Context::default(), &provenance(), &splicing_metadata);
 
         assert_eq!(
-            Digest("399d8023e720073b10c726fa31c3547ec7e323a94634d45128bf7509bee25e0b".to_owned()),
+            Digest("132ca640980590ac0822dd33a702f158d7309e0730b0b14ed214ea4c6b939be5".to_owned()),
             digest,
         );
     }
