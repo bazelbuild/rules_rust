@@ -55,6 +55,8 @@ use_repo(
     # The Rust version crate_universe resolves against, and the stable Cargo
     # of each host platform it resolves with.
     "rules_rust_versions",
+    # The constraints the `//rust/platform:<triple>` settings are made of.
+    "rules_rust_platform_constraints",
     "rust_freebsd_x86_64__stable__cargo",
     "rust_linux_aarch64__stable__cargo",
     "rust_linux_loongarch64__stable__cargo",

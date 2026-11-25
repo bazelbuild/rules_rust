@@ -51,20 +51,27 @@ SUPPORTED_T2_PLATFORM_TRIPLES = {
     "aarch64-linux-android": _support(std = True, host_tools = False),
     "aarch64-pc-windows-msvc": _support(std = True, host_tools = True),
     "aarch64-unknown-fuchsia": _support(std = True, host_tools = False),
+    "aarch64-unknown-linux-musl": _support(std = True, host_tools = True),
     "aarch64-unknown-none": _support(std = True, host_tools = False),
     "aarch64-unknown-uefi": _support(std = True, host_tools = False),
     "arm-unknown-linux-gnueabi": _support(std = True, host_tools = True),
     "arm-unknown-linux-musleabi": _support(std = True, host_tools = False),
+    "arm-unknown-linux-musleabihf": _support(std = True, host_tools = False),
     "armv7-linux-androideabi": _support(std = True, host_tools = False),
     "armv7-unknown-linux-gnueabi": _support(std = True, host_tools = False),
+    "armv7-unknown-linux-musleabihf": _support(std = True, host_tools = False),
     "i686-linux-android": _support(std = True, host_tools = False),
     "i686-unknown-freebsd": _support(std = True, host_tools = False),
+    "i686-unknown-linux-musl": _support(std = True, host_tools = False),
     "loongarch64-unknown-linux-gnu": _support(std = True, host_tools = True),
+    "loongarch64-unknown-linux-musl": _support(std = True, host_tools = True),
     "powerpc-unknown-linux-gnu": _support(std = True, host_tools = True),
+    "powerpc64le-unknown-linux-musl": _support(std = True, host_tools = True),
     "riscv32imac-unknown-none-elf": _support(std = True, host_tools = False),
     "riscv32imc-unknown-none-elf": _support(std = True, host_tools = False),
     "riscv64gc-unknown-fuchsia": _support(std = True, host_tools = False),
     "riscv64gc-unknown-linux-gnu": _support(std = True, host_tools = True),
+    "riscv64gc-unknown-linux-musl": _support(std = True, host_tools = True),
     "riscv64gc-unknown-none-elf": _support(std = True, host_tools = False),
     "s390x-unknown-linux-gnu": _support(std = True, host_tools = True),
     "sparc64-unknown-linux-gnu": _support(std = True, host_tools = False),
@@ -84,6 +91,7 @@ SUPPORTED_T2_PLATFORM_TRIPLES = {
     "x86_64-linux-android": _support(std = True, host_tools = False),
     "x86_64-unknown-freebsd": _support(std = True, host_tools = True),
     "x86_64-unknown-fuchsia": _support(std = True, host_tools = False),
+    "x86_64-unknown-linux-musl": _support(std = True, host_tools = True),
     "x86_64-unknown-none": _support(std = True, host_tools = False),
     "x86_64-unknown-uefi": _support(std = True, host_tools = False),
 }
@@ -436,7 +444,33 @@ def system_to_constraints(system):
 
     return ["@platforms//os:{}".format(sys_suffix)]
 
-def abi_to_constraints(abi, *, arch = None, system = None):
+# The constraints from `platforms_contrib`
+# (https://github.com/bazel-contrib/platforms_contrib) describe a platform more
+# accurately than `@platforms` alone. The functions below include them only
+# when asked to with `platforms_contrib`, which the root module turns on
+# with `rust.toolchain(platforms_contrib_constraints = True)`: a Linux `gnu*`
+# triple then requires glibc and a `musl*` triple musl, so a platform has to
+# declare its libc for such a triple's constraints, its
+# `//rust/platform:<triple>` setting or a `rust.repository_set` toolchain for
+# it to match. Without them Linux triples of one CPU share a constraint set.
+# The default toolchains are not affected either way: they match platforms of
+# either libc and follow the C++ toolchain's libc (see `//rust/private/libc`).
+# The value is an argument, not something this file loads, because the `rust`
+# extension loads this file and cannot load a repository it declares.
+
+# The constraints from `platforms_contrib` declaring a libc available on a
+# Linux platform, by libc.
+_LIBC_CONSTRAINTS = {
+    "glibc": "@platforms_contrib//os/linux/libc/glibc:available",
+    "musl": "@platforms_contrib//os/linux/libc/musl:available",
+}
+
+# The libc linked by a Linux ABI with the given prefix: `gnu`, `gnueabi`,
+# `gnueabihf`, `gnuabi64` and `gnux32` link glibc; `musl`, `musleabi`,
+# `musleabihf` and `muslabi64` link musl.
+_LINUX_LIBC_BY_ABI_PREFIX = {"gnu": "glibc", "musl": "musl"}
+
+def abi_to_constraints(abi, *, arch = None, system = None, platforms_contrib = False):
     """Return a list of constraint values which represents a triple's ABI.
 
     Note that some ABI values require additional info to accurately match a set of constraints.
@@ -445,6 +479,8 @@ def abi_to_constraints(abi, *, arch = None, system = None):
         abi (str): The abi value to match constraints for
         arch (str, optional): The architecture for the associated ABI value.
         system (str, optional): The system for the associated ABI value.
+        platforms_contrib (bool, optional): Whether to include the constraints of `platforms_contrib`:
+            the libc of a Linux ABI.
 
     Returns:
         List: A list of labels to constraint values
@@ -459,12 +495,13 @@ def abi_to_constraints(abi, *, arch = None, system = None):
         else:
             all_abi_constraints.append("@apple_support//constraints:device")
 
-    # Linux `gnu*` and `musl*` triples share a constraint set: the default
-    # toolchain of a Linux CPU chooses the libc through `//rust/private/libc`.
-    # Mapping the libc to the `platforms_contrib` constraints here, so that
-    # `//rust/platform:<triple>` and `rust.repository_set` tell the two apart,
-    # waits for `platforms_contrib` to mature past its alpha and for platforms
-    # to commonly declare their libc.
+    # The libc of a Linux triple, opt-in until `platforms_contrib` matures past
+    # its alpha and platforms commonly declare their libc.
+    if platforms_contrib and system == "linux" and abi:
+        for prefix, libc in _LINUX_LIBC_BY_ABI_PREFIX.items():
+            if abi.startswith(prefix):
+                all_abi_constraints.append(_LIBC_CONSTRAINTS[libc])
+
     return all_abi_constraints
 
 def triple_to_system(target_triple):
@@ -589,11 +626,13 @@ def system_to_stdlib_linkflags(system, abi = None, version = None):
         flags = abi_flags
     return _stdlib_linkflags_for_release(flags, version)
 
-def triple_to_constraint_set(target_triple):
+def triple_to_constraint_set(target_triple, *, platforms_contrib = False):
     """Returns a set of constraints for a given platform triple
 
     Args:
         target_triple (str): A platform triple. eg: `x86_64-unknown-linux-gnu`
+        platforms_contrib (bool, optional): Whether to include the constraints of `platforms_contrib`,
+            see `abi_to_constraints`.
 
     Returns:
         list: A list of constraints (each represented by a list of strings)
@@ -659,6 +698,7 @@ def triple_to_constraint_set(target_triple):
         triple_struct.abi,
         arch = triple_struct.arch,
         system = triple_struct.system,
+        platforms_contrib = platforms_contrib,
     )
 
     return constraint_set

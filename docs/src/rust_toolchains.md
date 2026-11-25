@@ -119,7 +119,22 @@ platform(
 ```
 
 `--platforms=//:linux_x86_64_musl` selects the musl C++ toolchain and the musl
-standard library alike. `rust.repository_set` registers exactly the toolchains
-it is given, one per triple, as
+standard library alike.
+
+The Linux triples can map to these constraints as well, so that the
+`//rust/platform:<triple>` settings and the toolchains of `rust.repository_set`
+tell the two libcs apart by constraint. This is off until platforms commonly
+declare their libc, and the root module turns it on:
+
+```python
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(platforms_contrib_constraints = True)
+```
+
+Every Linux platform of the build then has to declare its libc for a `gnu` or
+`musl` triple to match it, the host platform included: Bazel's default host
+platform declares none, `@platforms_contrib//host:generic` does. The default toolchains
+match platforms of either libc regardless. `rust.repository_set` registers exactly
+the toolchains it is given, one per triple, as
 [`examples/cross_compile_musl`](https://github.com/bazelbuild/rules_rust/tree/main/examples/cross_compile_musl)
 shows.

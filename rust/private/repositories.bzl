@@ -1293,7 +1293,8 @@ def _get_toolchain_repositories(
         fallback_target_compatible_with,
         compact_windows_names,
         aliases,
-        libc_variants = False):
+        libc_variants = False,
+        platforms_contrib_constraints = False):
     """Compute the set of toolchain repository structs for the given parameters.
 
     With `libc_variants`, the glibc and musl triples of one Linux CPU make up a
@@ -1318,6 +1319,8 @@ def _get_toolchain_repositories(
         aliases (dict): Replacement toolchain names, keyed by the names computed here. Entries used
             are removed.
         libc_variants (bool): Whether to merge the Linux libc variants of a CPU into one toolchain.
+        platforms_contrib_constraints (bool): Whether the constraints derived from a triple include
+            those of `platforms_contrib`, see `triple_to_constraint_set`.
 
     Returns:
         list: A struct per toolchain with `name`, `target_triple`, `channel`,
@@ -1349,7 +1352,7 @@ def _get_toolchain_repositories(
             return fallback_target_compatible_with
         elif libc_variants:
             return _libc_free_constraints(target_triple)
-        return triple_to_constraint_set(target_triple)
+        return triple_to_constraint_set(target_triple, platforms_contrib = platforms_contrib_constraints)
 
     # The execution platform's toolchain runs on both libcs of its CPU (see
     # `linux_exec_libc_variants`), so it builds for both as well.
@@ -1451,7 +1454,8 @@ def rust_repository_set(
         default_target_compatible_with = None,
         aliases = {},
         compact_windows_names = _COMPACT_WINDOWS_NAMES,
-        libc_variants = False):
+        libc_variants = False,
+        platforms_contrib_constraints = False):
     """Assembles the repositories for the given toolchain params and returns the details \
     the hub needs to declare their toolchains.
 
@@ -1503,6 +1507,9 @@ def rust_repository_set(
         compact_windows_names (bool): Whether or not to produce compact repository names for windows
             toolchains. This is to avoid MAX_PATH issues.
         libc_variants (bool): Whether to merge the Linux libc variants of a CPU into one toolchain.
+        platforms_contrib_constraints (bool): Whether the constraints derived from a triple include
+            those of `platforms_contrib`, so that a `gnu` and a `musl` toolchain of one CPU stop
+            matching the same platforms. See `triple_to_constraint_set`.
 
     Returns:
         dict[str, dict]: A dict of information about all generated toolchains.
@@ -1521,6 +1528,7 @@ def rust_repository_set(
         aliases = aliases,
         compact_windows_names = compact_windows_names,
         libc_variants = libc_variants,
+        platforms_contrib_constraints = platforms_contrib_constraints,
     ):
         # The compiler, Cargo, Clippy and rust-analyzer of a release are the
         # same for every target triple: `<name>__<channel>__rustc` and
@@ -1600,8 +1608,8 @@ def rust_repository_set(
             # The tools select the compiler by the libc of the execution platform.
             tc_exec_compatible_with = _libc_free_constraints(exec_triple)
         else:
-            tc_exec_compatible_with = triple_to_constraint_set(exec_triple)
-        tc_target_compatible_with = toolchain.target_constraints if toolchain.target_constraints != None else triple_to_constraint_set(toolchain.target_triple)
+            tc_exec_compatible_with = triple_to_constraint_set(exec_triple, platforms_contrib = platforms_contrib_constraints)
+        tc_target_compatible_with = toolchain.target_constraints if toolchain.target_constraints != None else triple_to_constraint_set(toolchain.target_triple, platforms_contrib = platforms_contrib_constraints)
 
         # Every target triple has a standard library repository of its own; the
         # one of a libc variant is only fetched once a platform selects it.
