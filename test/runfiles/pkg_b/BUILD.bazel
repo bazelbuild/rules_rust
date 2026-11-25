@@ -1,0 +1,39 @@
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_library(
+    name = "pkg_b_library",
+    srcs = ["src/lib.rs"],
+    data = [
+        "//test/runfiles/pkg_a:pkg_a_binary",
+        "//test/runfiles/pkg_a:say_hello",
+    ],
+    edition = "2021",
+    rustc_env = {
+        "PKG_A_BINARY_BIN": "$(rlocationpath //test/runfiles/pkg_a:pkg_a_binary)",
+        "SAY_HELLO_BIN": "$(rlocationpath //test/runfiles/pkg_a:say_hello)",
+    },
+    deps = [
+        "//rust/runfiles",
+        "//test/runfiles/pkg_a:pkg_a_library",
+    ],
+)
+
+rust_binary(
+    name = "pkg_b_binary",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    deps = [
+        ":pkg_b_library",
+        "//test/runfiles/pkg_a:pkg_a_library",
+    ],
+)
+
+rust_test(
+    name = "pkg_b_test",
+    srcs = ["src/test.rs"],
+    edition = "2021",
+    deps = [
+        ":pkg_b_library",
+        "//test/runfiles/pkg_a:pkg_a_library",
+    ],
+)
