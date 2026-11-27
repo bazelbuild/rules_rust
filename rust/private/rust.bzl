@@ -266,12 +266,17 @@ def _rust_library_common(ctx, crate_type):
     else:
         output_hash = determine_output_hash(crate_root, ctx.label)
 
-    rust_lib_name = determine_lib_name(
+    crate_lib_name = determine_lib_name(
         crate_name,
         crate_type,
         toolchain,
         output_hash,
     )
+    lib_name = getattr(ctx.attr, "lib_name", "")
+    if lib_name:
+        rust_lib_name = determine_lib_name(lib_name, crate_type, toolchain)
+    else:
+        rust_lib_name = crate_lib_name
     rust_lib = ctx.actions.declare_file(rust_lib_name)
     rust_metadata = None
     rustc_rmeta_output = None
@@ -283,7 +288,7 @@ def _rust_library_common(ctx, crate_type):
         disable_pipelining = getattr(ctx.attr, "disable_pipelining", False),
     ):
         rust_metadata = ctx.actions.declare_file(
-            paths.replace_extension(rust_lib_name, ".rmeta"),
+            paths.replace_extension(crate_lib_name, ".rmeta"),
             sibling = rust_lib,
         )
         rustc_rmeta_output = generate_output_diagnostics(ctx, rust_metadata)
@@ -1116,10 +1121,23 @@ rust_library = rule(
         """),
 )
 
+_LIB_NAME_ATTRS = {
+    "lib_name": attr.string(
+        doc = dedent("""\
+            Override the resulting library file name. By default, the library file will be named using the crate name,
+            however sometimes that is not desirable, for example when the name must contain characters that are not
+            valid in a crate name such as `-`. The platform specific prefix and extension are still added, so for a
+            shared library, `lib_name = "foo-bar"` produces `libfoo-bar.so` on Linux, `libfoo-bar.dylib` on macOS and
+            `foo-bar.dll` on Windows. The name is used as is, without the hash that is otherwise added to Rust dylib
+            file names.
+        """),
+    ),
+}
+
 rust_dylib_library = rule(
     implementation = _rust_dylib_library_impl,
     provides = COMMON_PROVIDERS,
-    attrs = _COMMON_ATTRS | {
+    attrs = _COMMON_ATTRS | _LIB_NAME_ATTRS | {
         "disable_pipelining": attr.bool(
             default = False,
             doc = dedent("""\
@@ -1199,7 +1217,7 @@ _rust_static_library_transition = transition(
 
 rust_static_library = rule(
     implementation = _rust_static_library_impl,
-    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS,
+    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _LIB_NAME_ATTRS,
     fragments = ["cpp"],
     cfg = _rust_static_library_transition,
     toolchains = [
@@ -1239,7 +1257,7 @@ _rust_shared_library_transition = transition(
 
 rust_cdylib_library = rule(
     implementation = _rust_cdylib_library_impl,
-    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS,
+    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS | _LIB_NAME_ATTRS,
     fragments = ["cpp"],
     cfg = _rust_shared_library_transition,
     toolchains = [
