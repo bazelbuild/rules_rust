@@ -56,6 +56,13 @@ def _define_targets():
     )
 
     write_file(
+        name = "mock_rust_analyzer",
+        out = "mock_rust_analyzer.exe",
+        content = [],
+        is_executable = True,
+    )
+
+    write_file(
         name = "mock_driver",
         out = "libmock_driver.so",
         content = [],
@@ -74,6 +81,7 @@ def _define_targets():
     for name, rustc_lib in [("with_rustc_lib", ":mock_rustc_lib"), ("without_rustc_lib", None)]:
         rust_analyzer_toolchain(
             name = name + "_rust_analyzer_toolchain",
+            rust_analyzer = ":mock_rust_analyzer",
             rustc = ":mock_rustc",
             rustc_lib = rustc_lib,
             rustc_srcs = ":mock_rustc_srcs",
