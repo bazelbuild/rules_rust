@@ -5,7 +5,6 @@
 use std::{
     env,
     io::{self, Write},
-    process,
 };
 
 use anyhow::Context;
@@ -14,8 +13,7 @@ use clap::Parser;
 use env_logger::{fmt::Formatter, Target, WriteStyle};
 use gen_rust_project_lib::{
     bazel_info, discovery_query, generate_rust_project, install_dir, query_targets, user_config,
-    write_target_pattern_file, DiscoverProject, RemoveOnDrop, RustAnalyzerArg, BUILD_FILE_NAMES,
-    WORKSPACE_ROOT_FILE_NAMES,
+    DiscoverProject, RustAnalyzerArg, BUILD_FILE_NAMES, WORKSPACE_ROOT_FILE_NAMES,
 };
 use log::{LevelFilter, Record};
 
@@ -103,10 +101,6 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
         &bazel_startup_options,
         &query,
     )?;
-    let target_file = output_base.join(format!("rules_rust_ra_targets_{}.txt", process::id()));
-    let _target_file_cleanup = RemoveOnDrop(target_file.clone());
-    let mut build_args = bazel_args;
-    build_args.extend(write_target_pattern_file(&target_file, &labels)?);
 
     // Use the generated files to print the rust-project.json.
     let project = generate_rust_project(
@@ -115,9 +109,9 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
         &workspace,
         &execution_root,
         &bazel_startup_options,
-        &build_args,
+        &bazel_args,
         rules_rust_name,
-        &[],
+        &labels,
     )?;
 
     Ok(DiscoverProject::Finished { buildfile, project })
