@@ -349,7 +349,7 @@ rustdoc_deprecated_attributes_fallback_test = analysistest.make(
 
 _SysrootLayoutInfo = provider(
     doc = "The relative layouts of the rust sysroot and of the companions derived from it.",
-    fields = ["rust", "rustdoc", "clippy"],
+    fields = ["rust", "rustdoc", "clippy", "rust_analyzer", "rust_analyzer_sysroot_src"],
 )
 
 def _relative_layout(root, files):
@@ -365,10 +365,15 @@ def _sysroot_layouts_impl(ctx):
     rust = ctx.toolchains[rust_common.toolchain_type]
     rustdoc = ctx.toolchains[rust_common.rustdoc_toolchain_type]
     clippy = ctx.toolchains[rust_common.clippy_toolchain_type]
+    rust_analyzer = ctx.toolchains[rust_common.rust_analyzer_toolchain_type]
     return [_SysrootLayoutInfo(
         rust = _relative_layout(rust.sysroot, rust.sysroot_files),
         rustdoc = _relative_layout(rustdoc.sysroot, rustdoc.all_files),
         clippy = _relative_layout(clippy.sysroot, clippy.all_files),
+        rust_analyzer = _relative_layout(rust_analyzer.sysroot, rust_analyzer.all_files),
+        # `__OUTPUT_BASE__/external/<repository>/lib/rustlib/src/library`
+        # or the like, for `rust-project.json`.
+        rust_analyzer_sysroot_src = rust_analyzer.sysroot_src,
     )]
 
 sysroot_layouts = rule(
@@ -378,6 +383,7 @@ sysroot_layouts = rule(
         config_common.toolchain_type(rust_common.toolchain_type),
         config_common.toolchain_type(rust_common.rustdoc_toolchain_type),
         config_common.toolchain_type(rust_common.clippy_toolchain_type),
+        config_common.toolchain_type(rust_common.rust_analyzer_toolchain_type),
     ],
 )
 
@@ -386,7 +392,15 @@ def _derived_sysroot_layout_test_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[_SysrootLayoutInfo]
 
-    for name, layout, added in (("rustdoc", info.rustdoc, ["rustdoc"]), ("clippy", info.clippy, ["clippy-driver", "cargo-clippy"])):
+    # The binaries each companion adds, at their paths in the sysroot:
+    # tools in `bin/`, rust-analyzer's proc-macro server in `libexec/`
+    # where rust-analyzer looks for it.
+    companions = (
+        ("rustdoc", info.rustdoc, ["bin/rustdoc"]),
+        ("clippy", info.clippy, ["bin/clippy-driver", "bin/cargo-clippy"]),
+        ("rust_analyzer", info.rust_analyzer, ["bin/rust-analyzer", "libexec/rust-analyzer-proc-macro-srv"]),
+    )
+    for name, layout, added in companions:
         for relative, file in info.rust.items():
             if relative == "rust.sysroot":
                 continue
@@ -397,8 +411,8 @@ def _derived_sysroot_layout_test_impl(ctx):
         for binary in added:
             asserts.true(
                 env,
-                any([relative in ("bin/" + binary, "bin/" + binary + ".exe") for relative in layout]),
-                "{} sysroot lacks bin/{}".format(name, binary),
+                any([relative in (binary, binary + ".exe") for relative in layout]),
+                "{} sysroot lacks {}".format(name, binary),
             )
         asserts.true(env, "rust.sysroot" in layout, "{} sysroot lacks its anchor".format(name))
 
@@ -406,7 +420,7 @@ def _derived_sysroot_layout_test_impl(ctx):
             relative
             for relative in layout
             if relative not in info.rust and relative != "rust.sysroot" and
-               not any([relative in ("bin/" + binary, "bin/" + binary + ".exe") for binary in added])
+               not any([relative in (binary, binary + ".exe") for binary in added])
         ]
         asserts.equals(env, [], extra, "{} sysroot has entries beyond the rust sysroot and its own binaries".format(name))
 
@@ -423,6 +437,14 @@ def _derived_sysroot_layout_test_impl(ctx):
             ]),
             "{} sysroot lacks lib/librustc_driver or bin/rustc_driver.dll".format(name),
         )
+
+    # The standard library sources stay in their repository; rust-analyzer
+    # is pointed at the `library` directory there.
+    asserts.true(
+        env,
+        info.rust_analyzer_sysroot_src.startswith("__OUTPUT_BASE__/") and info.rust_analyzer_sysroot_src.endswith("/lib/rustlib/src/library"),
+        "rust_analyzer sysroot_src should be the `library` directory of the rust-src repository, got {}".format(info.rust_analyzer_sysroot_src),
+    )
 
     return analysistest.end(env)
 

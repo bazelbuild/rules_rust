@@ -48,3 +48,8 @@ fn clippy_driver() {
 fn cargo() {
     assert_version(env!("CARGO_RLOCATIONPATH"));
 }
+
+#[test]
+fn rust_analyzer() {
+    assert_version(env!("RUST_ANALYZER_RLOCATIONPATH"));
+}
