@@ -1636,10 +1636,11 @@ same keys via plugin-specific config files.</p>
 <tr><td><code>--skip-rustfmt</code></td><td>Don't manage the formatter key (use host rustfmt).</td></tr>
 <tr><td><code>--per-package-workspaces</code> / <code>--no-per-package-workspaces</code></td><td>Opt this developer in/out of per-package workspace splitting (see below).</td></tr>
 <tr><td><code>--clippy</code> / <code>--no-clippy</code></td><td>Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc's.</td></tr>
+<tr><td><code>--root-target-query &lt;query&gt;</code></td><td>Set the <code>bazel query</code> expression whole-workspace discovery uses instead of <code>//...</code> (see below). Pass <code>''</code> to clear it.</td></tr>
 <tr><td><code>--clean</code></td><td>Delete <code>&lt;launcher-dir&gt;/cache/</code> before running the rest of setup. See Troubleshooting.</td></tr>
 </tbody></table>
 </div>
-<p>The <code>--clippy</code> and <code>--per-package-workspaces</code> toggles are <strong>per-user</strong>: they mutate <code>&lt;launcher-dir&gt;/user_config.json</code> (gitignored) instead of the shared committed settings file. Two developers on the same workspace can hold different preferences without touching the checked-in configuration. Editing <code>user_config.json</code> by hand works too.</p>
+<p>The <code>--clippy</code>, <code>--per-package-workspaces</code> and <code>--root-target-query</code> settings are <strong>per-user</strong>: they mutate <code>&lt;launcher-dir&gt;/user_config.json</code> (gitignored) instead of the shared committed settings file. Two developers on the same workspace can hold different preferences without touching the checked-in configuration. Editing <code>user_config.json</code> by hand works too.</p>
 <p>The <code>vscode</code> subcommand adds:</p>
 <div class="table-wrapper"><table><thead><tr><th>Flag</th><th>Effect</th></tr></thead><tbody>
 <tr><td><code>--settings-json &lt;path&gt;</code></td><td>Override the settings.json output. Defaults to <code>&lt;workspace&gt;/.vscode/settings.json</code>.</td></tr>
@@ -1692,6 +1693,16 @@ package + deps; rust-analyzer reloads when you jump to a different
 package. Caveat: <em>dependents</em> of the package you're working on aren't
 indexed, so "find usages" can miss callers in other packages.</p>
 <p>Switch any time by re-running <code>setup</code> with or without the flag.</p>
+<h2 id="discovered-targets"><a class="header" href="#discovered-targets">Discovered targets</a></h2>
+<p>Discover runs <code>bazel query</code> on the package's targets (<code>//pkg:all</code>), or
+on <code>//...</code> for the whole workspace, and builds the result. Targets
+tagged <code>manual</code> are included. Incompatible targets are skipped.</p>
+<p>In a large or mixed-language workspace, limit whole-workspace discovery
+to the targets you edit:</p>
+<pre><code>bazel run @rules_rust//tools/rust_analyzer:setup -- --root-target-query='kind("rust_.* rule", //...)' vscode
+</code></pre>
+<p>The query only replaces <code>//...</code>. Per-package discovery still uses the
+saved file's package.</p>
 <h2 id="debugging"><a class="header" href="#debugging">Debugging</a></h2>
 <p>The <code>▶ Debug</code> codelens VSCode renders next to <code>#[test]</code> functions
 <strong>does not work</strong> for Bazel projects. Use <code>.vscode/launch.json</code> + F5
