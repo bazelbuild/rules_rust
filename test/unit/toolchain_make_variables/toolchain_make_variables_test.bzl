@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 # buildifier: disable=bzl-visibility
-load("//rust/private:lint_test.bzl", "rlocationpath")
+load("//rust/private:utils.bzl", "rlocationpath")
 load("//test/unit:common.bzl", "assert_action_mnemonic", "assert_env_value")
 
 _RUST_TOOLCHAIN_ENV = {

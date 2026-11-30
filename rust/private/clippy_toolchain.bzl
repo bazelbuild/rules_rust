@@ -1,7 +1,7 @@
 """The `clippy_toolchain` rule and helpers for rules which run Clippy."""
 
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:lint_test.bzl", "rlocationpath")
+load("//rust/private:utils.bzl", "rlocationpath")
 load("//rust/private:sysroot.bzl", "companion_rust_toolchain", "companion_rust_toolchain_attrs", "derive_sysroot", "expand_toolchain_flags")
 
 def _clippy_toolchain_impl(ctx):
