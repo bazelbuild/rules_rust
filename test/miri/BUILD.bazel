@@ -1,0 +1,94 @@
+load("//cargo:defs.bzl", "cargo_build_script")
+load("//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
+load("//rust:miri.bzl", "miri_test")
+
+package(default_testonly = True)
+
+cargo_build_script(
+    name = "build_script",
+    srcs = ["build.rs"],
+    edition = "2021",
+)
+
+rust_proc_macro(
+    name = "answer_macro",
+    srcs = ["answer_macro.rs"],
+    edition = "2021",
+    deps = [":macro_support"],
+)
+
+rust_library(
+    name = "macro_support",
+    srcs = ["macro_support.rs"],
+    compile_data = ["macro_value.txt"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "dependency",
+    srcs = ["dependency.rs"],
+    edition = "2021",
+    deps = [":build_script"],
+)
+
+rust_library(
+    name = "library",
+    srcs = ["library.rs"],
+    aliases = {":dependency": "renamed_dependency"},
+    crate_features = ["test_feature"],
+    edition = "2021",
+    proc_macro_deps = [":answer_macro"],
+    rustc_env = {"MIRI_SOURCE_ENV": "source environment"},
+    rustc_env_files = ["source.env"],
+    deps = [
+        ":build_script",
+        ":dependency",
+    ],
+)
+
+rust_test(
+    name = "tests",
+    crate = ":library",
+    tags = ["manual"],
+)
+
+miri_test(
+    name = "miri_tests",
+    crate = ":tests",
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "aliasing_test",
+    srcs = ["aliasing.rs"],
+    edition = "2021",
+    tags = ["manual"],
+)
+
+miri_test(
+    name = "aliasing_miri",
+    crate = ":aliasing_test",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "aliasing_manifest",
+    srcs = [":aliasing_miri"],
+    output_group = "miri_manifest",
+)
+
+rust_test(
+    name = "detects_aliasing_test",
+    srcs = ["detects_aliasing.rs"],
+    data = [
+        ":aliasing_manifest",
+        ":aliasing_miri",
+    ],
+    edition = "2021",
+    rustc_env = {
+        "MIRI_BIN": "$(rlocationpath :aliasing_miri)",
+        "MIRI_MANIFEST": "$(rlocationpath :aliasing_manifest)",
+    },
+    tags = ["manual"],
+    deps = ["//rust/runfiles"],
+)

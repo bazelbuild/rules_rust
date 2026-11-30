@@ -1,0 +1,17 @@
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+
+rust_binary(
+    name = "runner",
+    srcs = ["runner.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//rust/runfiles",
+        "@rules_rust_tinyjson//:tinyjson",
+    ],
+)
+
+rust_test(
+    name = "runner_test",
+    crate = ":runner",
+)
