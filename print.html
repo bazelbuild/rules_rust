@@ -3026,6 +3026,13 @@ use_repo(bindeps, "bindeps")
 </code></pre>
 <p>Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.</p>
+<h3 id="offline-builds"><a class="header" href="#offline-builds">Offline builds</a></h3>
+<p>A release publishes a <code>cargo-bazel</code> binary per platform, and the <code>crate</code>
+extension runs the host's when it evaluates. Each is a repository, so
+<code>bazel fetch --all</code> collects every platform's binary along with the crate
+sources and toolchains a module needs. A repository cache or vendor
+directory filled that way serves a machine of any supported platform
+without network access, and without anything specific to rules_rust.</p>
 <h3 id="vendored-dependencies"><a class="header" href="#vendored-dependencies">Vendored Dependencies</a></h3>
 <p>In some cases, it is require that all external dependencies are vendored, meaning downloaded
 and stored in the workspace. This helps, for example, to conduct licence scans, apply custom patches,
