@@ -75,6 +75,7 @@ filegroup(
     name = "aliasing_manifest",
     srcs = [":aliasing_miri"],
     output_group = "miri_manifest",
+    tags = ["manual"],
 )
 
 rust_test(

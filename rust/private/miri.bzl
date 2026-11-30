@@ -224,12 +224,12 @@ def _miri_test_impl(ctx):
     files = depset([ctx.executable._process_wrapper], transitive = [info.inputs, info.runfiles.files, toolchain.all_files])
     manifest = ctx.actions.declare_file(ctx.label.name + ".miri.json")
     ctx.actions.write(manifest, json.encode({
-        "files": {file.path: _runfile_key(file, ctx.workspace_name) for file in files.to_list()},
-        "env": info.env | ctx.attr.env | {"MIRI_SYSROOT": toolchain.sysroot},
         "args": _wrapper_args(info, include_flags = False) + ["--subst", "pwd=${pwd}", "--", toolchain.miri.path] + _args(info, toolchain) + ctx.attr.miri_flags,
+        "env": info.env | ctx.attr.env | {"MIRI_SYSROOT": toolchain.sysroot},
+        "files": {file.path: _runfile_key(file, ctx.workspace_name) for file in files.to_list()},
         "flag_files": [file.path for file in info.flag_files],
-        "test_args": ctx.attr.args,
         "process_wrapper": ctx.executable._process_wrapper.path,
+        "test_args": ctx.attr.args,
     }))
     runner = ctx.actions.declare_file(ctx.label.name + (".exe" if ctx.executable._runner.extension == "exe" else ""))
     ctx.actions.symlink(output = runner, target_file = ctx.executable._runner, is_executable = True)
@@ -273,9 +273,9 @@ rust_miri_toolchain = rule(
     implementation = _toolchain_impl,
     attrs = {
         "miri": attr.label(doc = "The direct Miri driver, from the same nightly as the Rust toolchain.", mandatory = True, allow_single_file = True, cfg = "exec"),
+        "runtime_files": attr.label_list(doc = "Driver runtime libraries, including librustc_driver and LLVM where needed.", allow_files = True, cfg = "exec"),
         "sysroot_anchor": attr.label(doc = "An anchor file at the root of the Miri-compatible standard library.", mandatory = True, allow_single_file = True),
         "sysroot_files": attr.label_list(doc = "The complete MIR-enabled sysroot, including libtest.", allow_files = True),
-        "runtime_files": attr.label_list(doc = "Driver runtime libraries, including librustc_driver and LLVM where needed.", allow_files = True, cfg = "exec"),
         "target_triple": attr.string(doc = "The target triple interpreted by Miri.", mandatory = True),
     },
     doc = "Declare a Miri driver and matching MIR-enabled standard library as Bazel inputs.",
