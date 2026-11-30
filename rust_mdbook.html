@@ -220,6 +220,9 @@ load("@rules_rust_mdbook//:defs.bzl", "mdbook_toolchain")
 mdbook_toolchain(<a href="#mdbook_toolchain-name">name</a>, <a href="#mdbook_toolchain-mdbook">mdbook</a>, <a href="#mdbook_toolchain-plugins">plugins</a>)
 </pre>
 <p>A <a href="https://rust-lang.github.io/mdBook/">mdBook</a> toolchain.</p>
+<p><code>$(MDBOOK)</code> and <code>$(MDBOOK_RLOCATIONPATH)</code> are available as Make variables to
+targets which list <code>@rules_rust_mdbook//:toolchain</code>, a <code>current_mdbook_toolchain</code>,
+in <code>toolchains</code>.</p>
 <p><strong>ATTRIBUTES</strong></p>
 <div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Type</th><th style="text-align: left">Mandatory</th><th style="text-align: left">Default</th></tr></thead><tbody>
 <tr><td style="text-align: left"><a id="mdbook_toolchain-name"></a>name</td><td style="text-align: left">A unique name for this target.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels#target-names">Name</a></td><td style="text-align: left">required</td><td style="text-align: left"></td></tr>

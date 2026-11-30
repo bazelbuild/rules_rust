@@ -221,6 +221,10 @@ inserting the following statement in your <code>WORKSPACE</code> file:</p>
 <pre><code class="language-python">register_toolchains("//my/toolchains:wasm_bindgen_toolchain")
 </code></pre>
 <p>For additional information, see the <a href="https://docs.bazel.build/versions/master/toolchains.html">Bazel toolchains documentation</a>.</p>
+<p><code>$(WASM_BINDGEN_CLI)</code> and <code>$(WASM_BINDGEN_CLI_RLOCATIONPATH)</code> and, when
+<code>wasm_bindgen_test_runner</code> is set, <code>$(WASM_BINDGEN_TEST_RUNNER)</code> and
+<code>$(WASM_BINDGEN_TEST_RUNNER_RLOCATIONPATH)</code> are available as Make variables to
+targets which list <code>@rules_rust_wasm_bindgen//:toolchain_type</code> in <code>toolchains</code>.</p>
 <p><strong>ATTRIBUTES</strong></p>
 <div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Type</th><th style="text-align: left">Mandatory</th><th style="text-align: left">Default</th></tr></thead><tbody>
 <tr><td style="text-align: left"><a id="rust_wasm_bindgen_toolchain-name"></a>name</td><td style="text-align: left">A unique name for this target.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels#target-names">Name</a></td><td style="text-align: left">required</td><td style="text-align: left"></td></tr>

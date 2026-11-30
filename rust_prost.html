@@ -284,6 +284,10 @@ rust_prost_toolchain(<a href="#rust_prost_toolchain-name">name</a>, <a href="#ru
                      <a href="#rust_prost_toolchain-tonic_opts">tonic_opts</a>, <a href="#rust_prost_toolchain-tonic_plugin">tonic_plugin</a>, <a href="#rust_prost_toolchain-tonic_plugin_flag">tonic_plugin_flag</a>, <a href="#rust_prost_toolchain-tonic_runtime">tonic_runtime</a>)
 </pre>
 <p>Rust Prost toolchain rule.</p>
+<p><code>$(PROST_PLUGIN)</code> and <code>$(PROST_PLUGIN_RLOCATIONPATH)</code> and, when <code>tonic_plugin</code>
+is set, <code>$(TONIC_PLUGIN)</code> and <code>$(TONIC_PLUGIN_RLOCATIONPATH)</code> are available as
+Make variables to targets which list <code>@rules_rust_prost//:toolchain_type</code> in
+<code>toolchains</code>.</p>
 <p><strong>ATTRIBUTES</strong></p>
 <div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Type</th><th style="text-align: left">Mandatory</th><th style="text-align: left">Default</th></tr></thead><tbody>
 <tr><td style="text-align: left"><a id="rust_prost_toolchain-name"></a>name</td><td style="text-align: left">A unique name for this target.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels#target-names">Name</a></td><td style="text-align: left">required</td><td style="text-align: left"></td></tr>
