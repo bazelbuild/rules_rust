@@ -4,6 +4,12 @@ rust_binary(
     name = "runner",
     srcs = ["runner.rs"],
     edition = "2021",
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "@platforms//os:macos": [],
+        "@platforms//os:windows": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
     visibility = ["//visibility:public"],
     deps = [
         "//rust/runfiles",

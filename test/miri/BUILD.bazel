@@ -1,8 +1,24 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//cargo:defs.bzl", "cargo_build_script")
 load("//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust:miri.bzl", "miri_test")
 
 package(default_testonly = True)
+
+bool_flag(
+    name = "enabled",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "miri_enabled",
+    flag_values = {":enabled": "true"},
+)
+
+MIRI_COMPATIBLE = select({
+    ":miri_enabled": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
 
 cargo_build_script(
     name = "build_script",
@@ -28,6 +44,7 @@ rust_library(
     name = "dependency",
     srcs = ["dependency.rs"],
     edition = "2021",
+    proc_macro_deps = [":answer_macro"],
     deps = [":build_script"],
 )
 
@@ -35,9 +52,7 @@ rust_library(
     name = "library",
     srcs = ["library.rs"],
     aliases = {":dependency": "renamed_dependency"},
-    crate_features = ["test_feature"],
     edition = "2021",
-    proc_macro_deps = [":answer_macro"],
     rustc_env = {"MIRI_SOURCE_ENV": "source environment"},
     rustc_env_files = ["source.env"],
     deps = [
@@ -49,6 +64,7 @@ rust_library(
 rust_test(
     name = "tests",
     crate = ":library",
+    crate_features = ["test_feature"],
     tags = ["manual"],
 )
 
@@ -56,6 +72,7 @@ miri_test(
     name = "miri_tests",
     crate = ":tests",
     tags = ["manual"],
+    target_compatible_with = MIRI_COMPATIBLE,
 )
 
 rust_test(
@@ -69,6 +86,7 @@ miri_test(
     name = "aliasing_miri",
     crate = ":aliasing_test",
     tags = ["manual"],
+    target_compatible_with = MIRI_COMPATIBLE,
 )
 
 filegroup(
@@ -91,5 +109,6 @@ rust_test(
         "MIRI_MANIFEST": "$(rlocationpath :aliasing_manifest)",
     },
     tags = ["manual"],
+    target_compatible_with = MIRI_COMPATIBLE,
     deps = ["//rust/runfiles"],
 )

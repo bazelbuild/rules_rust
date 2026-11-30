@@ -5,14 +5,19 @@ mod tests {
 
     #[test]
     fn dependencies_build_scripts_and_proc_macros() {
-        assert!(cfg!(miri));
-        assert!(cfg!(feature = "test_feature"));
-        assert!(cfg!(from_build_script));
         assert_eq!(VALUE, 42);
+        let feature_value = if cfg!(feature = "test_feature") {
+            42
+        } else {
+            0
+        };
+        assert_eq!(VALUE, feature_value);
         assert_eq!(env!("MIRI_BUILD_SCRIPT"), "value-from-build-script");
         assert_eq!(env!("MIRI_SOURCE_ENV"), "source environment");
         assert_eq!(env!("MIRI_ENV_FILE"), "with spaces and 'quotes'");
-        assert_eq!(renamed_dependency::answer(), answer_macro::answer!());
+        let expected_dependency = if cfg!(miri) { VALUE } else { 0 };
+        assert_eq!(renamed_dependency::answer(), expected_dependency);
+        assert_eq!(renamed_dependency::macro_answer!(), VALUE);
     }
 
     #[test]

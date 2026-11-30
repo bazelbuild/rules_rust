@@ -15,6 +15,7 @@
 """Experimental direct-driver Miri support for existing Rust test targets."""
 
 load("//rust/private:common.bzl", "rust_common")
+load("//rust/private:miri_sysroot.bzl", "MiriSysrootInfo")
 
 _TOOLCHAIN = Label("//rust:miri_toolchain_type")
 
@@ -28,6 +29,7 @@ _MiriInfo = provider(
         "flag_files": "Build-script compiler flag files.",
         "inputs": "Transitive source, generated, and compiled inputs.",
         "libraries": "Map of Rust crate owner labels to Miri artifacts.",
+        "native_libs": "Native proc-macro artifacts and their dependencies.",
         "out_dir": "The crate's build-script output directory, if any.",
         "output": "Miri library artifact, or None for the interpreted root.",
         "runfiles": "Runtime data inherited from the source crate graph.",
@@ -70,7 +72,7 @@ def _args(info, toolchain):
         args.append("--test")
     for name, output in info.direct:
         args.extend(["--extern", name + "=" + output.path])
-    dirs = {output.dirname: True for output in info.libraries.values()}
+    dirs = {output.dirname: True for output in info.libraries.values() + info.native_libs.to_list()}
     for directory in sorted(dirs):
         args.append("-Ldependency=" + directory)
     return args
@@ -98,6 +100,7 @@ def _aspect_impl(target, ctx):
         fail("Miri does not support native linker inputs: {}".format(target.label))
 
     libraries = {}
+    native_libs = []
     transitive_inputs = [crate.srcs, crate.compile_data, crate.data, dep_info.transitive_proc_macro_data]
     candidates = list(getattr(ctx.rule.attr, "deps", []))
     wrapped = getattr(ctx.rule.attr, "crate", None)
@@ -109,6 +112,7 @@ def _aspect_impl(target, ctx):
         if _MiriInfo in dep:
             info = dep[_MiriInfo]
             libraries.update(info.libraries)
+            native_libs.append(info.native_libs)
             transitive_inputs.append(info.inputs)
             data_runfiles.append(info.runfiles)
             if dep == wrapped:
@@ -120,12 +124,14 @@ def _aspect_impl(target, ctx):
         if dep.dep.type == "proc-macro":
             output = dep.dep.output
             direct_inputs.append(output)
+            native_libs.append(depset([output]))
 
             # Proc macros and their dependencies execute natively. Their metadata
             # must be produced by the nightly compiler matching the Miri driver.
             for variant in crate.proc_macro_deps.to_list():
                 if variant.dep_info:
                     transitive_inputs.append(variant.dep_info.transitive_crate_outputs)
+                    native_libs.append(variant.dep_info.transitive_crate_outputs)
         else:
             output = libraries.get(dep.dep.owner)
             if not output:
@@ -175,6 +181,7 @@ def _aspect_impl(target, ctx):
         flag_files = flag_files,
         inputs = inputs,
         libraries = libraries,
+        native_libs = depset(transitive = native_libs),
         output = output,
         out_dir = out_dir,
         runfiles = ctx.runfiles(transitive_files = crate.data).merge_all(data_runfiles),
@@ -214,7 +221,7 @@ def _runfile_key(file, workspace):
     return path[3:] if path.startswith("../") else workspace + "/" + path
 
 def _miri_test_impl(ctx):
-    target = ctx.attr.crate[0]
+    target = ctx.attr.crate
     info = target[_MiriInfo]
     if not info.crate.is_test:
         fail("crate must be a rust_test target")
@@ -243,12 +250,12 @@ def _miri_test_impl(ctx):
 
 miri_test = rule(
     implementation = _miri_test_impl,
+    cfg = _transition,
     attrs = {
         "crate": attr.label(
             doc = "An existing rust_test. Its Rust graph is reanalyzed with the nightly toolchain.",
             mandatory = True,
             aspects = [_miri_aspect],
-            cfg = _transition,
         ),
         "env": attr.string_dict(doc = "Extra compilation and interpretation environment variables."),
         "miri_flags": attr.string_list(doc = "Flags for the Miri driver. Libtest arguments use args or --test_arg."),
@@ -262,11 +269,20 @@ miri_test = rule(
 )
 
 def _toolchain_impl(ctx):
+    if ctx.attr.sysroot:
+        root = ctx.attr.sysroot[MiriSysrootInfo].root
+        sysroot = root.path
+        sysroot_files = [root]
+    elif ctx.file.sysroot_anchor:
+        sysroot = ctx.file.sysroot_anchor.dirname
+        sysroot_files = [ctx.file.sysroot_anchor] + ctx.files.sysroot_files
+    else:
+        fail("A generated sysroot or a sysroot_anchor must be provided")
     return [platform_common.ToolchainInfo(
         miri = ctx.file.miri,
-        sysroot = ctx.file.sysroot_anchor.dirname,
+        sysroot = sysroot,
         target_triple = ctx.attr.target_triple,
-        all_files = depset([ctx.file.miri, ctx.file.sysroot_anchor] + ctx.files.sysroot_files + ctx.files.runtime_files),
+        all_files = depset([ctx.file.miri] + sysroot_files + ctx.files.runtime_files),
     )]
 
 rust_miri_toolchain = rule(
@@ -274,7 +290,8 @@ rust_miri_toolchain = rule(
     attrs = {
         "miri": attr.label(doc = "The direct Miri driver, from the same nightly as the Rust toolchain.", mandatory = True, allow_single_file = True, cfg = "exec"),
         "runtime_files": attr.label_list(doc = "Driver runtime libraries, including librustc_driver and LLVM where needed.", allow_files = True, cfg = "exec"),
-        "sysroot_anchor": attr.label(doc = "An anchor file at the root of the Miri-compatible standard library.", mandatory = True, allow_single_file = True),
+        "sysroot": attr.label(doc = "A Bazel-built Miri standard library.", providers = [MiriSysrootInfo]),
+        "sysroot_anchor": attr.label(doc = "An anchor file for a custom prebuilt Miri standard library.", allow_single_file = True),
         "sysroot_files": attr.label_list(doc = "The complete MIR-enabled sysroot, including libtest.", allow_files = True),
         "target_triple": attr.string(doc = "The target triple interpreted by Miri.", mandatory = True),
     },

@@ -81,17 +81,23 @@ fn strings(value: &JsonValue) -> Result<Vec<&str>, String> {
 }
 
 #[cfg(unix)]
-fn link_input(source: &Path, destination: &Path) -> std::io::Result<()> {
+fn stage_input(source: &Path, destination: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(source, destination)
 }
 
 #[cfg(windows)]
-fn link_input(source: &Path, destination: &Path) -> std::io::Result<()> {
+fn stage_input(source: &Path, destination: &Path) -> std::io::Result<()> {
     if source.is_dir() {
-        std::os::windows::fs::symlink_dir(source, destination)
+        // Windows agents need not have privileges to create symlinks.
+        fs::create_dir_all(destination)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            stage_input(&entry.path(), &destination.join(entry.file_name()))?;
+        }
     } else {
-        std::os::windows::fs::symlink_file(source, destination)
+        fs::copy(source, destination)?;
     }
+    Ok(())
 }
 
 /// Build scripts embed execroot-relative paths in env/flag files and generated
@@ -120,7 +126,7 @@ fn materialize(
             continue;
         }
         fs::create_dir_all(destination.parent().unwrap()).map_err(|e| e.to_string())?;
-        link_input(&source, &destination)
+        stage_input(&source, &destination)
             .map_err(|e| format!("cannot stage {}: {e}", destination.display()))?;
     }
     Ok(())
@@ -176,6 +182,24 @@ fn run() -> Result<i32, String> {
 }
 
 fn main() {
+    if env::args().nth(1).as_deref() == Some("--assemble-sysroot") {
+        let mut args = env::args_os().skip(2);
+        let root = PathBuf::from(args.next().expect("missing sysroot output"));
+        let triple = args.next().expect("missing target triple");
+        let library = root.join("lib/rustlib").join(triple).join("lib");
+        fs::create_dir_all(&library).expect("cannot create sysroot");
+        for source in args.map(PathBuf::from) {
+            let destination = library.join(source.file_name().unwrap());
+            assert!(
+                !destination.exists(),
+                "duplicate sysroot crate: {}",
+                destination.display()
+            );
+            fs::copy(source, destination).expect("cannot copy sysroot library");
+        }
+        fs::write(root.join("anchor"), "").expect("cannot write sysroot anchor");
+        return;
+    }
     match run() {
         Ok(code) => process::exit(code),
         Err(error) => {
