@@ -675,10 +675,15 @@ fn resolve_behavior_of(manifest_path: &Path) -> Result<ResolveBehavior> {
         return Ok(match resolver {
             cargo_toml::Resolver::V1 => ResolveBehavior::V1,
             cargo_toml::Resolver::V2 => ResolveBehavior::V2,
-            // `cargo_toml::Resolver` is `#[non_exhaustive]`. Anything newer is treated
-            // as the newest resolver known here, since v1 resolves features far more
-            // coarsely.
-            _ => ResolveBehavior::V3,
+            cargo_toml::Resolver::V3 => ResolveBehavior::V3,
+            // A resolver this version of rules_rust does not know resolves
+            // differently from any it does, so it is not guessed at.
+            #[allow(unreachable_patterns)]
+            other => bail!(
+                "The `resolver = \"{other}\"` of {} is newer than this version of rules_rust \
+                 supports",
+                manifest_path.display(),
+            ),
         });
     }
 
@@ -696,9 +701,13 @@ fn resolve_behavior_of(manifest_path: &Path) -> Result<ResolveBehavior> {
     Ok(match edition {
         cargo_toml::Edition::E2015 | cargo_toml::Edition::E2018 => ResolveBehavior::V1,
         cargo_toml::Edition::E2021 => ResolveBehavior::V2,
-        // `cargo_toml::Edition` is `#[non_exhaustive]`; editions past 2024 keep the
-        // newest resolver known here.
-        _ => ResolveBehavior::V3,
+        cargo_toml::Edition::E2024 => ResolveBehavior::V3,
+        // An edition this version of rules_rust does not know may default to a
+        // resolver it does not know either.
+        other => bail!(
+            "The edition {other:?} of {} is newer than this version of rules_rust supports",
+            manifest_path.display(),
+        ),
     })
 }
 
