@@ -1029,6 +1029,38 @@ def _args_map_bin_dir(file):
     """
     return "/".join(file.path.split("/", 3)[:3])
 
+def _generated_linker_file(ld, cc_toolchain, output_root):
+    """The linker as a `File` of `cc_toolchain`, when it is a generated file.
+
+    `cc_common.get_tool_for_action` names the linker by path only, and a path
+    passed to an action as a string is not rewritten by path mapping
+    (`--experimental_output_paths=strip`). A linker built into the output tree,
+    such as apple_support's `wrapped_clang`, is among the toolchain's linker
+    files, so passing that `File` lets path mapping map it like any other
+    input. Only a linker under the output root is looked up, so a system or
+    source linker costs nothing.
+
+    Args:
+        ld (str): The linker's path, as `get_linker_and_args` returns it.
+        cc_toolchain (CcToolchainInfo): The C++ toolchain the linker came from, or `None`.
+        output_root (str): The output root's path, with a trailing `/`.
+
+    Returns:
+        File: The linker's `File`, or `None` when it is not a generated file of `cc_toolchain`.
+    """
+    if not cc_toolchain or not ld.startswith(output_root):
+        return None
+
+    # See the note on `_linker_files` in `collect_inputs`.
+    if hasattr(cc_toolchain, "_linker_files"):
+        linker_files = cc_toolchain._linker_files
+    else:
+        linker_files = cc_toolchain.linker_files()
+    for file in linker_files.to_list():
+        if file.path == ld:
+            return file
+    return None
+
 def dlltool_path_from_linker_path(linker_path):
     """Derives the path to `dlltool`, which MinGW ships next to the linker.
 
@@ -1441,6 +1473,11 @@ def construct_arguments(
             if dlltool_path:
                 rustc_flags.add(dlltool_path, format = "--codegen=dlltool=%s")
 
+    # A generated linker that cannot be passed as a `File` (see
+    # `_generated_linker_file`) leaves a configuration-specific path in the
+    # command line, which path mapping would not rewrite.
+    linker_is_unmappable = False
+
     # Link!
     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
         # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
@@ -1479,7 +1516,13 @@ def construct_arguments(
                 if key not in ctx.configuration.default_shell_env:
                     env[key] = value
 
-            rustc_flags.add(ld, format = "--codegen=linker=%s")
+            output_root = ctx.bin_dir.path.split("/")[0] + "/"
+            linker_file = _generated_linker_file(ld, cc_toolchain, output_root)
+            if linker_file:
+                rustc_flags.add(linker_file, format = "--codegen=linker=%s")
+            else:
+                rustc_flags.add(ld, format = "--codegen=linker=%s")
+                linker_is_unmappable = ld.startswith(output_root)
 
             # Split link args into individual "--codegen=link-arg=" flags to handle nested spaces.
             # Additional context: https://github.com/rust-lang/rust/pull/36574
@@ -1705,7 +1748,7 @@ def construct_arguments(
         rustc_path = rustc_path,
         rustc_flags = rustc_flags,
         extra_rustc_flags = rust_flags_args,
-        supports_path_mapping = not target_has_location_expansion,
+        supports_path_mapping = not target_has_location_expansion and not linker_is_unmappable,
         all = all_args,
     )
 
