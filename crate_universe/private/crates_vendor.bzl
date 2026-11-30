@@ -499,7 +499,7 @@ CRATES_VENDOR_ATTRS = {
         allow_files = True,
     ),
     "buildifier": attr.label(
-        doc = "The path to a [buildifier](https://github.com/bazelbuild/buildtools/blob/5.0.1/buildifier/README.md) binary used to format generated BUILD files.",
+        doc = "The path to a [buildifier](https://github.com/bazel-contrib/buildtools/blob/v10.2.0/buildifier/README.md) binary used to format generated BUILD files.",
         cfg = "exec",
         executable = True,
         allow_files = True,
