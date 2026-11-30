@@ -1,5 +1,5 @@
 {
-  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
   "cfgs": {
     "aarch64-apple-darwin": [
       "debug_assertions",

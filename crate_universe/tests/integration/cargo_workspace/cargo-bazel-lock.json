@@ -1,5 +1,5 @@
 {
-  "checksum": "7a50bab87325eb589031c2f6464587232422e220ec6d78da96ca015ca78c0999",
+  "checksum": "a771d8aab176ed89f2c9fa9e6a115e341dfa49091733d63c93c6fecc7fde51cd",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -70,6 +70,7 @@
       },
       "library_target_name": "ansi_term",
       "license": "MIT",
+      "license_file": "LICENCE",
       "license_ids": [
         "MIT"
       ],
