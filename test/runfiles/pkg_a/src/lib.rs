@@ -15,11 +15,22 @@ pub fn say_hello_rlocationpath() -> String {
     format!("_main/test/runfiles/pkg_a/say_hello{EXE_SUFFIX}")
 }
 
-/// Runfiles are manifest based, so directories cannot be resolved.
+/// Whether the runfiles library will resolve paths through a manifest, in
+/// which case directories cannot be looked up, only files.
 ///
-/// Bazel sets this variable when `--noenable_runfiles` is in effect.
-pub fn runfiles_are_manifest_only() -> bool {
-    std::env::var("RUNFILES_MANIFEST_ONLY").as_deref() == Ok("1")
+/// This mirrors how `runfiles::Runfiles::create` discovers its mode: a
+/// non-empty `RUNFILES_MANIFEST_FILE` wins, then a `MANIFEST` inside the
+/// runfiles directory, and without a runfiles directory only a manifest is
+/// left. `bazel run` writes that `MANIFEST` next to the tree, so directory
+/// lookups work under `bazel test` but not under `bazel run`.
+pub fn runfiles_are_manifest_based() -> bool {
+    if std::env::var_os("RUNFILES_MANIFEST_FILE").is_some_and(|v| !v.is_empty()) {
+        return true;
+    }
+    match runfiles::find_runfiles_dir() {
+        Ok(dir) => dir.join("MANIFEST").exists(),
+        Err(_) => true,
+    }
 }
 
 pub fn invoke_binary(bin: PathBuf) {
@@ -55,8 +66,8 @@ pub fn invoke_say_hello_binary_with_env_var() {
 }
 
 pub fn invoke_say_hello_with_late_join() {
-    if runfiles_are_manifest_only() {
-        println!("Skipping late join: runfiles are manifest only");
+    if runfiles_are_manifest_based() {
+        println!("Skipping late join: runfiles are manifest based");
         return;
     }
     let r = Runfiles::create().unwrap();

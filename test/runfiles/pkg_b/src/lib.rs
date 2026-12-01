@@ -3,7 +3,7 @@
 
 use std::env::consts::EXE_SUFFIX;
 
-use pkg_a_library::{invoke_binary, runfiles_are_manifest_only, say_hello_rlocationpath};
+use pkg_a_library::{invoke_binary, runfiles_are_manifest_based, say_hello_rlocationpath};
 use runfiles::{rlocation, Runfiles};
 
 /// The rlocation path of the `pkg_a_binary` binary, with the host's executable suffix.
@@ -44,8 +44,8 @@ pub fn invoke_pkg_a_binary_with_env_var() {
 }
 
 pub fn invoke_pkg_a_binary_with_late_join() {
-    if runfiles_are_manifest_only() {
-        println!("Skipping late join: runfiles are manifest only");
+    if runfiles_are_manifest_based() {
+        println!("Skipping late join: runfiles are manifest based");
         return;
     }
     let r = Runfiles::create().unwrap();
