@@ -126,7 +126,7 @@ def relativize(path, start):
     return relative_path
 
 def _path_parts(path):
-    """Takes a path and returns a list of its parts with all "." elements removed.
+    """Takes a path and returns a list of its parts with all "." and empty elements removed.
 
     The main use case of this function is if one of the inputs to relativize()
     is a relative path, such as "./foo".
@@ -135,10 +135,13 @@ def _path_parts(path):
       path (str): A string representing a unix path
 
     Returns:
-      list: A list containing the path parts with all "." elements removed.
+      list: A list containing the path parts with all "." and empty elements removed.
     """
     path_parts = path.split("/")
-    return [part for part in path_parts if part != "."]
+
+    # "".split("/") is [""], so dropping only "." would count an empty path
+    # (the root package) as one directory.
+    return [part for part in path_parts if part not in (".", "")]
 
 def get_lib_name_default(lib):
     """Returns the name of a library artifact.
