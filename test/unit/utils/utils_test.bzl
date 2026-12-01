@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 
 # buildifier: disable=bzl-visibility
-load("//rust/private:utils.bzl", "decode_crate_name_as_label_for_testing", "encode_label_as_crate_name", "encode_raw_string_for_testing", "should_encode_label_in_crate_name", "substitutions_for_testing")
+load("//rust/private:utils.bzl", "decode_crate_name_as_label_for_testing", "encode_label_as_crate_name", "encode_raw_string_for_testing", "relativize", "should_encode_label_in_crate_name", "substitutions_for_testing")
 
 def _encode_label_as_crate_name_test_impl(ctx):
     env = unittest.begin(ctx)
@@ -121,6 +121,22 @@ substitutions_concatenate_test = unittest.make(_substitutions_concatenate_test_i
 encode_raw_string_test = unittest.make(_encode_raw_string_test_impl)
 decode_test = unittest.make(_decode_test_impl)
 
+def _relativize_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    asserts.equals(env, "baz", relativize("foo/bar/baz", "foo/bar"))
+    asserts.equals(env, "../qux", relativize("foo/qux", "foo/bar"))
+    asserts.equals(env, "baz", relativize("./foo/bar/baz", "foo/bar"))
+
+    # An empty start is the root package: no "../" for it.
+    asserts.equals(env, "_solib_k8", relativize("_solib_k8", ""))
+    asserts.equals(env, "foo/bar", relativize("foo/bar", ""))
+    asserts.equals(env, "../../", relativize("", "foo/bar"))
+
+    return unittest.end(env)
+
+relativize_test = unittest.make(_relativize_test_impl)
+
 def utils_test_suite(name):
     unittest.suite(
         name,
@@ -129,4 +145,5 @@ def utils_test_suite(name):
         substitutions_concatenate_test,
         encode_raw_string_test,
         decode_test,
+        relativize_test,
     )
