@@ -1,0 +1,15 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "uses_override",
+    srcs = ["uses_override.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = ["@overridden_crates//:cfg-if"],
+)
+
+rust_test(
+    name = "uses_override_test",
+    crate = ":uses_override",
+    edition = "2021",
+)

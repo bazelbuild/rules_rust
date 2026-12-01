@@ -1,0 +1,10 @@
+load("@rules_rust//rust:defs.bzl", "rust_test")
+
+# Only builds if the override target recorded in the dependency's lockfile is
+# resolved against the dependency rather than against this module.
+rust_test(
+    name = "override_targets_test",
+    srcs = ["override_targets_test.rs"],
+    edition = "2021",
+    deps = ["@cu_test_non_root_override_targets_dep//:uses_override"],
+)
