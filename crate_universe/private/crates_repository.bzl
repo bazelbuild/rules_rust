@@ -36,6 +36,12 @@ SUPPORTED_PLATFORM_TRIPLES = [
     "x86_64-unknown-nixos-gnu",
 ]
 
+_DEFAULT_TEMPLATE_DOC = (
+    "Defaults to `@rust_host_tools//:bin/{tool}`, which holds rules_rust's default Rust version and ignores " +
+    "`rust_version`. Templates are resolved from rules_rust, so an explicit one must name a repository " +
+    "rules_rust can see, or use a canonical repository name."
+)
+
 def _crates_repository_impl(repository_ctx):
     # Determine the current host's platform triple
     host_triple = get_host_triple(repository_ctx)
@@ -357,18 +363,18 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
                 "The template to use for finding the host `cargo` binary. `{version}` (eg. '1.53.0'), " +
                 "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
                 "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
-                "'rustc.exe') will be replaced in the string if present."
+                "'rustc.exe') will be replaced in the string if present. " + _DEFAULT_TEMPLATE_DOC
             ),
-            default = "@rust_{system}_{arch}__{channel}__cargo//:bin/{tool}",
+            default = "",
         ),
         "rust_toolchain_rustc_template": attr.string(
             doc = (
                 "The template to use for finding the host `rustc` binary. `{version}` (eg. '1.53.0'), " +
                 "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
                 "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
-                "'cargo.exe') will be replaced in the string if present."
+                "'cargo.exe') will be replaced in the string if present. " + _DEFAULT_TEMPLATE_DOC
             ),
-            default = "@rust_{system}_{arch}__{channel}__rustc//:bin/{tool}",
+            default = "",
         ),
         "rust_version": attr.string(
             doc = "The version of Rust the currently registered toolchain is using. Eg. `1.56.0`, or `nightly/2021-09-08`",
