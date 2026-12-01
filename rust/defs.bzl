@@ -73,6 +73,11 @@ load(
 load("//rust/private:common.bzl", _rust_common = "rust_common")
 load("//rust/private:lto.bzl", _rust_lto_flag = "rust_lto_flag")
 load(
+    "//rust/private:miri.bzl",
+    _miri_binary = "miri_binary",
+    _miri_test = "miri_test",
+)
+load(
     "//rust/private:rust.bzl",
     _rust_binary = "rust_binary",
     _rust_cdylib_library = "rust_cdylib_library",
@@ -125,6 +130,14 @@ rust_test = _rust_test
 
 rust_test_suite = _rust_test_suite
 # See @rules_rust//rust/private:rust.bzl for a complete description.
+
+# Miri rules wrap already-declared Rust targets so they can reuse the existing
+# crate graph instead of re-encoding the full rust_* rule surface.
+miri_test = _miri_test
+# See @rules_rust//rust/private:miri.bzl for a complete description.
+
+miri_binary = _miri_binary
+# See @rules_rust//rust/private:miri.bzl for a complete description.
 
 rust_doc = _rust_doc
 # See @rules_rust//rust/private:rustdoc.bzl for a complete description.

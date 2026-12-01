@@ -78,6 +78,8 @@ AliasableDepInfo = provider(
 
 _error_format_values = ["human", "json", "short"]
 
+_OS_WITH_DYLINK_SUPPORT = ["linux", "darwin", "macos", "android", "nto"]
+
 ErrorFormatInfo = provider(
     doc = "Set the --error-format flag for all rustc invocations",
     fields = {"error_format": "(string) [" + ", ".join(_error_format_values) + "]"},
@@ -120,6 +122,21 @@ UnstableSelfProfileInfo = provider(
         ),
     },
 )
+
+def _miri_enabled(attr):
+    return hasattr(attr, "_miri_enabled") and attr._miri_enabled[BuildSettingInfo].value
+
+def _find_miri_toolchain(ctx, attr):
+    # Host-side tools such as build scripts and proc-macros must keep using the
+    # normal toolchain; only target-side crates are rebuilt against the Miri
+    # sysroot.
+    if is_exec_configuration(ctx) or not _miri_enabled(attr):
+        return None
+
+    toolchain = ctx.toolchains[str(Label("//rust:miri_toolchain_type"))]
+    if not toolchain:
+        fail("Rust target {} was configured for Miri, but no `@rules_rust//rust:miri_toolchain_type` is registered.".format(ctx.label))
+    return toolchain
 
 def _get_rustc_env(attr, toolchain, crate_name):
     """Gathers rustc environment variables
@@ -366,6 +383,11 @@ def _collect_libs_from_linker_inputs(linker_inputs, use_pic):
         for li in linker_inputs
         for lib in li.libraries
     ]
+
+def miri_collect_libs_from_linker_inputs(linker_inputs, use_pic):
+    # The direct Miri launcher needs the same native library artifacts staged in
+    # runfiles as normal Rust linking would stage in the sandbox.
+    return _collect_libs_from_linker_inputs(linker_inputs, use_pic)
 
 def get_cc_user_link_flags(ctx):
     """Get the current target's linkopt flags
@@ -878,10 +900,18 @@ def collect_inputs(
     else:
         runtime_libs = cc_toolchain.static_runtime_lib(feature_configuration = feature_configuration)
 
+    miri_toolchain = _find_miri_toolchain(ctx, ctx.attr)
+
     if sysroot_files == None:
         toolchain_files = [toolchain.all_files]
     else:
         toolchain_files = [sysroot_files, toolchain.support_files]
+
+    # When a crate is rebuilt for Miri, Bazel must also stage the Miri sysroot
+    # and runtime files into the sandbox or the action will analyze correctly
+    # but fail once it executes.
+    if miri_toolchain:
+        toolchain_files.append(miri_toolchain.all_files)
 
     nolinkstamp_compile_inputs = depset(
         nolinkstamp_compile_direct_inputs +
@@ -1405,15 +1435,20 @@ def construct_arguments(
     if linker_script:
         rustc_flags.add(linker_script, format = "--codegen=link-arg=-T%s")
 
-    # Tell Rustc where to find the standard library (or libcore). Use the
-    # underlying `File`s with a `map_each` so Bazel's path mapping
-    # (`--experimental_output_paths=strip`) can rewrite the dirnames.
-    rustc_flags.add_all(
-        toolchain.rust_std,
-        before_each = "-L",
-        map_each = _get_dirname,
-        uniquify = True,
-    )
+    # Normal Rust builds search the standard library via -L paths. In Miri
+    # mode that would be wrong, because target-side crates must be rebuilt
+    # against the dedicated Miri sysroot instead.
+    miri_toolchain = _find_miri_toolchain(ctx, attr)
+    if not miri_toolchain:
+        # Tell Rustc where to find the standard library (or libcore). Use the
+        # underlying `File`s with a `map_each` so Bazel's path mapping
+        # (`--experimental_output_paths=strip`) can rewrite the dirnames.
+        rustc_flags.add_all(
+            toolchain.rust_std,
+            before_each = "-L",
+            map_each = _get_dirname,
+            uniquify = True,
+        )
 
     # Gather data path from crate_info since it is inherited from real crate for rust_doc and rust_test
     # Deduplicate data paths due to https://github.com/bazelbuild/bazel/issues/14681
@@ -1423,8 +1458,6 @@ def construct_arguments(
     _add_lto_flags(ctx, toolchain, rustc_flags, crate_info)
     _add_codegen_units_flags(toolchain, emit, rustc_flags)
 
-    # Use linker_type to determine whether to use direct or indirect linker invocation
-    # If linker_type is not explicitly set, infer from which linker is actually being used
     ld_is_direct_driver = False
 
     # gcc runs dlltool internally when acting as the linker, but rustc drives the linker directly so
@@ -1440,6 +1473,11 @@ def construct_arguments(
             dlltool_path = dlltool_path_from_linker_path(linker_path)
             if dlltool_path:
                 rustc_flags.add(dlltool_path, format = "--codegen=dlltool=%s")
+
+    # This lists the libs that are injected through the toolchain configuration.
+    # Since we might add dependent libraries after these libraries, we need to add
+    # these later, after all other user libraries, see below.
+    additional_libs_from_link_args = []
 
     # Link!
     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
@@ -1480,6 +1518,8 @@ def construct_arguments(
                     env[key] = value
 
             rustc_flags.add(ld, format = "--codegen=linker=%s")
+            rustc_flags.add_joined("--codegen", link_args, join_with = " ", format_joined = "link-args=%s")
+            additional_libs_from_link_args = [arg for arg in link_args if arg.startswith("-l")]
 
             # Split link args into individual "--codegen=link-arg=" flags to handle nested spaces.
             # Additional context: https://github.com/rust-lang/rust/pull/36574
@@ -1559,6 +1599,9 @@ def construct_arguments(
     if link_std_dylib:
         rustc_flags.add("--codegen=prefer-dynamic")
 
+    # Now add all libraries taken from the toolchain configuration, see above.
+    rustc_flags.add_joined("--codegen", additional_libs_from_link_args, join_with = " ", format_joined = "link-args=%s")
+
     # Make bin crate data deps available to tests.
     for data in getattr(attr, "data", []):
         if rust_common.crate_info in data:
@@ -1582,10 +1625,14 @@ def construct_arguments(
             {},
         ))
 
-    # Ensure the sysroot is set for the target platform. Compute the dirname
-    # from the underlying `sysroot_anchor` `File` via `map_each` so Bazel's
-    # path mapping can rewrite it.
-    if toolchain._toolchain_generated_sysroot:
+    # Point target-side crates at the Miri sysroot so their metadata and std
+    # linkage match what the direct miri driver will interpret later on.
+    if miri_toolchain:
+        rustc_flags.add(miri_toolchain.sysroot, format = "--sysroot=%s")
+    elif toolchain._toolchain_generated_sysroot:
+        # Ensure the sysroot is set for the target platform. Compute the dirname
+        # from the underlying `sysroot_anchor` `File` via `map_each` so Bazel's
+        # path mapping can rewrite it.
         rustc_flags.add_all(
             [sysroot_anchor or toolchain.sysroot_anchor],
             map_each = _get_dirname,
@@ -1747,6 +1794,11 @@ def collect_extra_rustc_flags(ctx, toolchain, crate_root, crate_type):
 
     if hasattr(ctx.attr, "_extra_exec_rustc_flag") and is_exec:
         flags.extend(ctx.attr._extra_exec_rustc_flag[ExtraExecRustcFlagsInfo].extra_exec_rustc_flags)
+
+    if not is_exec and _miri_enabled(ctx.attr):
+        # Miri may need MIR bodies from transitive dependencies at runtime, so
+        # target-side crates must always encode MIR in this mode.
+        flags.append("-Zalways-encode-mir")
 
     return flags
 
@@ -2914,7 +2966,7 @@ def _compute_rpaths(toolchain, output_dir, dep_info, use_pic, link_std_dylib, ou
     # without a version of Bazel that includes
     # https://github.com/bazelbuild/bazel/pull/13427. This is known to not be
     # included in Bazel 4.1 and below.
-    if toolchain.target_os not in ["linux", "darwin", "macos", "android"]:
+    if toolchain.target_os not in _OS_WITH_DYLINK_SUPPORT:
         fail("Runtime linking is not supported on {}, but found {}".format(
             toolchain.target_os,
             dep_info.transitive_noncrates,
@@ -3130,6 +3182,7 @@ def portable_link_flags(
     elif _is_dylib(lib):
         return [
             "-ldylib=%s" % get_lib_name(artifact),
+            "-Clink-arg=-l{}".format(get_lib_name(artifact)),
         ]
 
     return []
