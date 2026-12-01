@@ -1621,6 +1621,14 @@ def construct_arguments(
         # require_explicit_unstable_features makes no sense when all features are allowed anyway
         if require_explicit_unstable_features:
             process_wrapper_flags.add("--require-explicit-unstable-features", "true")
+
+    # A companion toolchain's tool runs from a sysroot derived from the
+    # `rust_toolchain`'s one, which mirrors each of its files at the same
+    # relative path, and the action stages only the derived sysroot. The
+    # `rust_toolchain`'s flags were expanded against its own sysroot, so a
+    # `$(RUST_SYSROOT)` path in them is pointed at the derived one.
+    if sysroot_anchor and sysroot_anchor != toolchain.sysroot_anchor:
+        extra_rustc_flags = _rebase_sysroot_flags(extra_rustc_flags, toolchain.sysroot_anchor.dirname, sysroot_anchor.dirname)
     rustc_flags.add_all(extra_rustc_flags, map_each = map_flag)
     rustc_flags.add_all(tool_flags, map_each = map_flag)
 
@@ -1710,6 +1718,26 @@ def construct_arguments(
     )
 
     return args, env
+
+def _rebase_sysroot_flags(flags, sysroot, new_sysroot):
+    """Point the paths into `sysroot` that `flags` contain at `new_sysroot` instead.
+
+    Args:
+        flags (list): Flags, as strings or `(format_string, File)` tuples.
+        sysroot (str): The sysroot the flags were expanded against.
+        new_sysroot (str): The sysroot to point them at.
+
+    Returns:
+        list: The flags, with string flags rebased.
+    """
+    rebased = []
+    for flag in flags:
+        if type(flag) == "string":
+            if flag.endswith(sysroot):
+                flag = flag.removesuffix(sysroot) + new_sysroot
+            flag = flag.replace(sysroot + "/", new_sysroot + "/")
+        rebased.append(flag)
+    return rebased
 
 def collect_extra_rustc_flags(ctx, toolchain, crate_root, crate_type):
     """Gather all 'extra' rustc flags from the target's attributes and toolchain.
