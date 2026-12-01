@@ -563,6 +563,24 @@ tasks:
     test_targets:
       - "//..."
 
+  # --- cargo_bootstrap_defaults ---
+  cu_integ_cargo_bootstrap_defaults_ubuntu2204:
+    name: Crate Universe - cargo_bootstrap_defaults
+    platform: ubuntu2204
+    working_directory: crate_universe/tests/integration/cargo_bootstrap_defaults
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+  cu_integ_cargo_bootstrap_defaults_windows:
+    name: Crate Universe - cargo_bootstrap_defaults
+    platform: windows
+    working_directory: crate_universe/tests/integration/cargo_bootstrap_defaults
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+
   # --- cargo_local ---
   cu_integ_cargo_local_ubuntu2204:
     name: Crate Universe - cargo_local
