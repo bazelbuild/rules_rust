@@ -656,12 +656,8 @@ def _generate_hub_and_spokes(
             Bazel only requires external dependencies to be present in the lockfile.
             By removing internal dependencies, the lockfile changes less frequently which reduces merge conflicts
             in other lockfiles where the cargo lockfile's sha is stored.
-        is_root (bool): Whether the module owning this extension call is the workspace's root module.
-            For non-root (transitive) modules the lockfile is trusted as-is — the digest check is
-            skipped and repinning is never attempted, because the digest can legitimately differ
-            across rust / cargo / rules_rust versions between the producing module and the consumer,
-            and the producer's lockfile typically lives in a read-only bzlmod cache that can't be
-            repinned anyway.
+        is_root (bool): Whether the module owning this extension call is the root module.
+            A lockfile of a non-root module is trusted without a digest check.
         cargo_lockfile (path): Path to Cargo.lock, if we have one.
         manifests (dict): The set of Cargo.toml manifests that apply to this closure, if any, keyed by path.
         packages (dict): The set of extra cargo crate tags that apply to this closure, if any, keyed by package name.
@@ -705,17 +701,15 @@ def _generate_hub_and_spokes(
     # TODO: Repins should never be allowed if the lockfile is not within
     # https://github.com/bazelbuild/rules_rust/issues/1738
 
-    # Determine whether or not to repin dependencies. Transitive (non-root)
-    # modules are taken as-is: the digest check would fail across rust /
-    # cargo / rules_rust version differences between the producing module
-    # and the consumer, and the producer's lockfile typically lives in a
-    # read-only bzlmod cache so repinning isn't an option anyway.
-    if not is_root:
-        if not lockfile:
-            fail(("crate_universe extension call `{}` is in a non-root module " +
-                  "but has no lockfile. Transitive crate_universe repositories " +
-                  "must ship a `lockfile = ...` because repinning is not " +
-                  "supported across module boundaries.").format(cfg.name))
+    # Determine whether or not to repin dependencies. A lockfile shipped by a
+    # non-root module is trusted as-is: its digest covers the cargo-bazel,
+    # cargo and rustc versions and the canonical manifest labels, which
+    # legitimately differ between the producer and the consumer.
+    # Partial backport of upstream bazelbuild/rules_rust#4109 (2f690546,
+    # released in 0.71.1). Upstream also fails for non-root modules without
+    # a lockfile; that part is left out so they still repin and existing
+    # consumers keep working.
+    if lockfile and not is_root:
         repin = False
     else:
         repin = not lockfile or determine_repin(
