@@ -1,11 +1,8 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@cui//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc", "rust_doc_test", "rust_library", "rust_test")
 load("//crate_universe:version.bzl", "VERSION")
-load("//crate_universe/private:bootstrap_utils.bzl", "source_installer")
 load(
     "//rust/platform:triple_mappings.bzl",
     "SUPPORTED_PLATFORM_TRIPLES",
@@ -52,53 +49,11 @@ filegroup(
         "src/**/*.bzl",
         "src/**/*.bat",
         "src/**/*.j2",
-        "src/**/*.json",
         "src/**/*.sh",
     ]) + [
         # The SPDX license kinds `cargo-bazel` may name, see `src/rendering.rs`.
         "//crate_universe/private/spdx:kinds.bzl",
     ],
-)
-
-# `rustc --print=cfg` of every supported platform, recorded from the registered
-# toolchain so resolution does not depend on the rustc at hand. The diff test
-# fails when a toolchain update changes the output; run the installer to update.
-run_binary(
-    name = "rustc_cfgs_generated",
-    srcs = [
-        # `rustc` and the libraries it loads.
-        "//rust/toolchain:current_rust_toolchain",
-        "//rust/toolchain:current_rustc_files",
-    ],
-    outs = ["rustc_cfgs.generated.json"],
-    args = [
-        "rustc-cfgs",
-        "--rustc",
-        "$(execpath //rust/toolchain:current_rustc_files)",
-        "--triples",
-        ",".join(SUPPORTED_PLATFORM_TRIPLES),
-        "--output",
-        "$(execpath rustc_cfgs.generated.json)",
-    ],
-    tool = ":cargo_bazel_bin",
-)
-
-diff_test(
-    name = "rustc_cfgs_diff_test",
-    failure_message = "The recorded `rustc --print=cfg` table is out of date. Run `bazel run //crate_universe:rustc_cfgs.install`.",
-    file1 = "src/metadata/rustc_cfgs.json",
-    file2 = ":rustc_cfgs_generated",
-    # The table records stable's cfgs; nightly prints its unstable ones as well.
-    target_compatible_with = select({
-        "//rust/toolchain/channel:stable": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
-)
-
-source_installer(
-    name = "rustc_cfgs.install",
-    dest = "src/metadata/rustc_cfgs.json",
-    input = ":rustc_cfgs_generated",
 )
 
 filegroup(

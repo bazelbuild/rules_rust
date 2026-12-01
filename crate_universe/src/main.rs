@@ -38,9 +38,5 @@ fn main() -> cli::Result<()> {
             cli::init_logging("Render", level);
             cli::render(opt)
         }
-        cli::Options::RustcCfgs(opt) => {
-            cli::init_logging("RustcCfgs", level);
-            cli::rustc_cfgs(opt)
-        }
     }
 }

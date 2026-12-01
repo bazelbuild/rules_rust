@@ -7,8 +7,8 @@
 //! explicit input. The dependencies of proc-macros and build scripts are
 //! resolved for the host that builds them and recorded under that triple, which
 //! is where Bazel analyzes them. `cfg(...)` dependencies are evaluated against
-//! the recorded `rustc --print=cfg` table, so the resolution does not depend on
-//! the rustc at hand.
+//! the `rustc --print=cfg` output of the toolchain in use, which for a given
+//! target depends on the rustc version alone.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -26,11 +26,11 @@ use cargo_resolver::{
 };
 use cargo_util_schemas::lockfile::TomlLockfileMetadata;
 use cargo_util_schemas::manifest::RustVersion;
-use tracing::{debug, trace, warn};
+use tracing::{debug, trace};
 
 use crate::config::CrateId;
 use crate::metadata::cargo_bin::Cargo;
-use crate::metadata::rustc_cfgs::{print_cfg, RustcCfgs};
+use crate::metadata::rustc_cfgs::print_cfgs;
 use crate::metadata::tree_resolver_metadata::{
     collapse_to_selects, group_by_cargo_triple, host_triples_with_tools, merge_tree_data,
     CargoTreeEntry, PerTripleMetadata, TreeResolverMetadata,
@@ -70,10 +70,13 @@ impl CargoResolver {
 
         // Hosts are a subset of the targets, so the target triples cover every
         // platform needed below.
-        let mut cfgs = BTreeMap::<String, Vec<Cfg>>::new();
-        for triple in cargo_target_triples.keys() {
-            cfgs.insert(triple.clone(), self.cfgs_for_triple(triple)?);
-        }
+        let cfgs = print_cfgs(
+            self.cargo_bin.rustc_path(),
+            cargo_target_triples.keys().map(String::as_str),
+        )?
+        .into_iter()
+        .map(|(triple, text)| parse_cfgs(&text).map(|cfgs| (triple, cfgs)))
+        .collect::<Result<BTreeMap<String, Vec<Cfg>>>>()?;
         let platform_cfgs: Vec<(String, Vec<Cfg>)> = cfgs
             .iter()
             .map(|(triple, cfgs)| (triple.clone(), cfgs.clone()))
@@ -146,25 +149,6 @@ impl CargoResolver {
             .context("`cargo metadata` produced output which was not valid UTF-8")?;
         serde_json::from_str(&json)
             .with_context(|| format!("Failed to parse the metadata of '{manifest_path}'"))
-    }
-
-    /// The `rustc --print=cfg` output of a Cargo triple, parsed.
-    ///
-    /// The recorded table keeps the resolution independent of the rustc at
-    /// hand. A triple it does not know, such as a custom target, falls back to
-    /// asking rustc.
-    fn cfgs_for_triple(&self, triple: &str) -> Result<Vec<Cfg>> {
-        let cfg_text = match RustcCfgs::recorded().cfg_text(triple) {
-            Some(cfg_text) => cfg_text,
-            None => {
-                warn!(
-                    "The platform `{triple}` has no recorded `rustc --print=cfg` output; asking \
-                     the current rustc, which makes the resolution depend on its version"
-                );
-                print_cfg(self.cargo_bin.rustc_path(), triple)?.join("\n")
-            }
-        };
-        parse_cfgs(&cfg_text)
     }
 }
 
@@ -738,11 +722,11 @@ mod test {
         unix
     "#};
 
-    /// The recorded cfgs have to evaluate `cfg(...)` predicates exactly as Cargo
+    /// The parsed cfgs have to evaluate `cfg(...)` predicates exactly as Cargo
     /// does, since that is what decides whether a target-gated dependency is
     /// pulled in.
     #[test]
-    fn recorded_cfgs_evaluate_predicates_as_cargo_does() {
+    fn parsed_cfgs_evaluate_predicates_as_cargo_does() {
         let cfgs = parse_cfgs(X86_64_LINUX_GNU_CFG).unwrap();
         for (spec, expected) in [
             (r#"cfg(target_os = "linux")"#, true),
