@@ -1,0 +1,38 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - score_main
+  pull_request:
+    types:
+      - opened
+      - synchronize
+  merge_group:
+  workflow_dispatch:
+
+jobs:
+  bazel-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.15.0
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}
+          repository-cache: true
+      - name: Test
+        run: >
+          bazel test
+          --keep_going
+          --build_tests_only
+          --
+          //...
+          -//crate_universe/tools/cross_installer/...
+          -//test/unit/channel_transitions/...
+          -//test/unpretty/...
+          -//test/unit/remap_path_prefix:integration_test
