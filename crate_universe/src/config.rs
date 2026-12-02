@@ -1103,7 +1103,7 @@ mod test {
 
     #[test]
     fn deserialize_config() {
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         let path = runfiles::rlocation!(
             runfiles,
             "rules_rust/crate_universe/test_data/serialized_configs/config.json"

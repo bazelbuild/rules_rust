@@ -23,7 +23,7 @@ struct Options {
 fn prepare_workspace(workspace_root: &Path) {
     // Unfortunately, cross runs into issues when cross compiling incrementally.
     // To avoid this, the workspace must be cleaned
-    let r = Runfiles::create().unwrap();
+    let r = Runfiles::current().unwrap();
     let cargo = rlocation!(r, env!("CARGO")).unwrap();
 
     if !cargo.exists() {
@@ -39,7 +39,7 @@ fn prepare_workspace(workspace_root: &Path) {
 
 /// Execute a build for the provided platform
 fn execute_cross(working_dir: &Path, target_triple: &str) {
-    let r = Runfiles::create().unwrap();
+    let r = Runfiles::current().unwrap();
     let cross = rlocation!(r, env!("CROSS_BIN")).unwrap();
 
     if !cross.exists() {
