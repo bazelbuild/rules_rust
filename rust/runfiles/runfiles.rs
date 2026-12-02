@@ -17,18 +17,43 @@
 //! use runfiles::Runfiles;
 //! ```
 //!
-//! 3. Create a Runfiles object and use `rlocation!`` to look up runfile paths:
+//! 3. Get the process-wide [`Runfiles`] object and use `rlocation!` to look up runfile paths:
 //! ```ignore
 //!
 //! use runfiles::{Runfiles, rlocation};
 //!
-//! let r = Runfiles::create().unwrap();
+//! let r = Runfiles::current().unwrap();
 //! let path = rlocation!(r, "my_workspace/path/to/my/data.txt").expect("Failed to locate runfile");
 //!
 //! let f = File::open(path).unwrap();
 //!
 //! // ...
 //! ```
+//!
+//! [`Runfiles::current`] discovers and parses the runfiles tree once per
+//! process and returns a shared `&'static Runfiles`, so it is safe to call
+//! from any helper that needs a path. [`Runfiles::create`] builds a fresh,
+//! owned instance each time it is called; reserve it for the rare case where
+//! a single process needs more than one instance (see also
+//! [`Runfiles::builder`]).
+//!
+//! ## Migrating from `create()`
+//!
+//! Code that calls [`Runfiles::create`] inside a helper that resolves a
+//! single path pays for a full manifest parse on every call. Replace those
+//! calls with [`Runfiles::current`]; `rlocation!` accepts either. The only
+//! behavioral difference is that `current()` reads the environment once, on
+//! its first successful call. On a release of this crate without `current()`,
+//! a `static RUNFILES: OnceLock<Runfiles>` in your own crate has the same
+//! effect.
+//!
+//! ## Thread safety
+//!
+//! A [`Runfiles`] is immutable once built and holds only owned paths and
+//! maps, so it is `Send + Sync`. Lookups take `&self` and never lock, and the
+//! `&'static Runfiles` from [`Runfiles::current`] can be used from any thread
+//! without further synchronization. If several threads race on the first
+//! call, each runs discovery and all but one result is dropped.
 
 use std::collections::{BTreeMap, HashMap};
 #[cfg(not(target_family = "wasm"))]
@@ -38,6 +63,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 const RUNFILES_DIR_ENV_VAR: &str = "RUNFILES_DIR";
 const MANIFEST_FILE_ENV_VAR: &str = "RUNFILES_MANIFEST_FILE";
@@ -205,12 +231,41 @@ impl Runfiles {
         RunfilesBuilder::default()
     }
 
+    /// Returns the process-wide [`Runfiles`] instance, running
+    /// [`Runfiles::create`] on first use and reusing the result afterwards.
+    ///
+    /// This is the recommended entry point. Discovery reads and parses the
+    /// whole runfiles manifest and `_repo_mapping`, which is cheap once but
+    /// expensive enough that a helper calling [`Runfiles::create`] per lookup
+    /// can dominate the runtime of a test that resolves many files. Calling
+    /// `current()` from such a helper costs one `OnceLock` read.
+    ///
+    /// The environment is only consulted on the first successful call; later
+    /// changes to `RUNFILES_DIR` and friends are not observed. Code that
+    /// needs to point at a different tree should use [`Runfiles::builder`].
+    /// A failed discovery is not cached, so the next call tries again.
+    ///
+    /// The returned reference may be shared freely across threads; see the
+    /// crate-level notes on thread safety.
+    pub fn current() -> Result<&'static Runfiles> {
+        static CURRENT: OnceLock<Runfiles> = OnceLock::new();
+        if let Some(runfiles) = CURRENT.get() {
+            return Ok(runfiles);
+        }
+        let runfiles = Self::create()?;
+        Ok(CURRENT.get_or_init(|| runfiles))
+    }
+
     /// Discovers a runfiles source from the process environment and loads
     /// `_repo_mapping` if present. Equivalent to `Runfiles::builder().build()`.
     ///
     /// Discovery order: `RUNFILES_MANIFEST_FILE`, then a `RUNFILES_DIR` /
     /// `TEST_SRCDIR` / `<argv0>.runfiles` directory (with an inner `MANIFEST`
     /// preferred when present), then a `<argv0>.runfiles_manifest` sibling.
+    ///
+    /// Every call repeats that discovery, including reading and parsing the
+    /// full manifest when one is found. Call it once per process and keep the
+    /// result, or use [`Runfiles::current`], which does exactly that.
     pub fn create() -> Result<Self> {
         Self::builder().build()
     }
@@ -677,6 +732,55 @@ mod test {
             std::fs::copy(f, test_path).expect("Failed to copy test file");
 
             runfiles_dir.to_str().unwrap().to_string()
+        })
+    }
+
+    /// `Runfiles::current` hands out one shared instance that resolves the
+    /// same paths `Runfiles::create` does.
+    #[test]
+    fn test_current_is_shared() {
+        // Holds the env mutex so the first call sees the real environment.
+        with_mock_env([("FAKE", None::<&str>)], || {
+            let first = Runfiles::current().unwrap();
+            let second = Runfiles::current().unwrap();
+            assert!(std::ptr::eq(first, second));
+
+            let fresh = Runfiles::create().unwrap();
+            let path = "rules_rust/rust/runfiles/data/sample.txt";
+            assert_eq!(rlocation!(first, path), rlocation!(fresh, path));
+            assert!(rlocation!(first, path).unwrap().is_file());
+        })
+    }
+
+    /// `Runfiles` has no interior mutability, so a shared instance can be
+    /// used from any thread. Pin that at compile time.
+    #[test]
+    fn test_runfiles_is_send_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Runfiles>();
+    }
+
+    /// Concurrent callers of `Runfiles::current` all see the same instance
+    /// and resolve paths from it without coordination.
+    #[test]
+    fn test_current_from_threads() {
+        with_mock_env([("FAKE", None::<&str>)], || {
+            let path = "rules_rust/rust/runfiles/data/sample.txt";
+            let main = Runfiles::current().unwrap();
+            let expected = rlocation!(main, path).unwrap();
+
+            let handles: Vec<_> = (0..8)
+                .map(|_| {
+                    std::thread::spawn(move || {
+                        let r = Runfiles::current().unwrap();
+                        assert!(std::ptr::eq(r, main));
+                        rlocation!(r, path).unwrap()
+                    })
+                })
+                .collect();
+            for handle in handles {
+                assert_eq!(handle.join().unwrap(), expected);
+            }
         })
     }
 
