@@ -12,7 +12,7 @@ const PATH_SEPARATOR: &str = ":";
 const PATH_SEPARATOR: &str = ";";
 
 fn main() {
-    let wrapped_tool_path: PathBuf = runfiles::Runfiles::create()
+    let wrapped_tool_path: PathBuf = runfiles::Runfiles::current()
         .and_then(|runfiles| {
             let path = runfiles::rlocation!(runfiles, WRAPPED_TOOL_TARGET).unwrap();
             if !path.exists() {

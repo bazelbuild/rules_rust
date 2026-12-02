@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use runfiles::Runfiles;
 
 fn process_wrapper_script() -> PathBuf {
-    let rfiles = Runfiles::create().unwrap();
+    let rfiles = Runfiles::current().unwrap();
     runfiles::rlocation!(
         rfiles,
         "rules_rust/util/process_wrapper/private/process_wrapper.sh"
@@ -16,7 +16,7 @@ fn process_wrapper_script() -> PathBuf {
 
 #[cfg(windows)]
 fn process_wrapper_batch() -> PathBuf {
-    let rfiles = Runfiles::create().unwrap();
+    let rfiles = Runfiles::current().unwrap();
     runfiles::rlocation!(
         rfiles,
         "rules_rust/util/process_wrapper/private/process_wrapper.bat"

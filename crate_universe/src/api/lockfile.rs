@@ -143,7 +143,7 @@ mod test {
             set
         };
 
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         let path = runfiles::rlocation!(
             runfiles, "rules_rust/crate_universe/test_data/cargo_bazel_lockfile/multi_package-cargo-bazel-lock.json").unwrap();
 

@@ -68,9 +68,9 @@ fn setup_cargo_env(rfiles: &runfiles::Runfiles) -> Result<(PathBuf, PathBuf)> {
 
 fn run(repository_name: &str, manifests: HashMap<String, String>, lockfile: &str) -> Value {
     let scratch = tempfile::tempdir().unwrap();
-    let runfiles = runfiles::Runfiles::create().unwrap();
+    let runfiles = runfiles::Runfiles::current().unwrap();
 
-    let (cargo, rustc) = setup_cargo_env(&runfiles).unwrap();
+    let (cargo, rustc) = setup_cargo_env(runfiles).unwrap();
 
     let splicing_manifest = scratch.path().join("splicing_manifest.json");
     fs::write(
@@ -139,7 +139,7 @@ fn feature_generator() {
         return;
     }
 
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     let metadata = run(
         "target_feature_test",
         HashMap::from([(
@@ -257,7 +257,7 @@ fn feature_generator_cfg_features() {
         return;
     }
 
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     let metadata = run(
         "target_cfg_features_test",
         HashMap::from([(
@@ -326,7 +326,7 @@ fn feature_generator_workspace() {
         return;
     }
 
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     let metadata = run(
         "workspace_test",
         HashMap::from([
@@ -364,7 +364,7 @@ fn feature_generator_crate_combined_features() {
         return;
     }
 
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     let metadata = run(
         "crate_combined_features",
         HashMap::from([(
@@ -405,7 +405,7 @@ fn resolver_2_deps() {
         return;
     }
 
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     let metadata = run(
         "resolver_2_deps_test",
         HashMap::from([(
@@ -529,7 +529,7 @@ fn host_specific_build_deps() {
         return;
     }
 
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
 
     let src_cargo_toml = runfiles::rlocation!(
         r,
