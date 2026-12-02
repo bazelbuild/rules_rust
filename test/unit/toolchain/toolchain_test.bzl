@@ -80,6 +80,48 @@ def _toolchain_uses_custom_lto_flag_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _toolchain_carries_rust_std_notices_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    toolchain_info = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
+
+    asserts.equals(
+        env,
+        ["test/unit/toolchain/config.txt"],
+        [f.short_path for f in toolchain_info.rust_std_notices.to_list()],
+    )
+
+    return analysistest.end(env)
+
+def _toolchain_rust_std_notices_default_to_none_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    toolchain_info = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
+
+    asserts.equals(env, [], toolchain_info.rust_std_notices.to_list())
+
+    return analysistest.end(env)
+
+_RustStdNoticesInfo = provider(
+    doc = "The current Rust toolchain's standard library notices, for a test to read.",
+    fields = ["files"],
+)
+
+def _current_rust_std_notices_impl(ctx):
+    toolchain = ctx.toolchains[Label("//rust:toolchain_type")]
+    return [_RustStdNoticesInfo(files = toolchain.rust_std_notices.to_list())]
+
+_current_rust_std_notices = rule(
+    implementation = _current_rust_std_notices_impl,
+    toolchains = [str(Label("//rust:toolchain_type"))],
+)
+
+def _registered_toolchain_carries_rust_std_notices_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    files = analysistest.target_under_test(env)[_RustStdNoticesInfo].files
+
+    asserts.equals(env, ["COPYRIGHT-library.html"], [f.basename for f in files])
+
+    return analysistest.end(env)
+
 def _std_libs_support_srcs_outside_package_test_impl(ctx):
     env = analysistest.begin(ctx)
     tut = analysistest.target_under_test(env)
@@ -102,6 +144,9 @@ toolchain_location_expands_linkflags_test = analysistest.make(_toolchain_locatio
 toolchain_location_expands_extra_rustc_flags_test = analysistest.make(_toolchain_location_expands_extra_rustc_flags_impl)
 toolchain_uses_custom_lto_flag_test = analysistest.make(_toolchain_uses_custom_lto_flag_test_impl)
 std_libs_support_srcs_outside_package_test = analysistest.make(_std_libs_support_srcs_outside_package_test_impl)
+toolchain_carries_rust_std_notices_test = analysistest.make(_toolchain_carries_rust_std_notices_test_impl)
+toolchain_rust_std_notices_default_to_none_test = analysistest.make(_toolchain_rust_std_notices_default_to_none_test_impl)
+registered_toolchain_carries_rust_std_notices_test = analysistest.make(_registered_toolchain_carries_rust_std_notices_test_impl)
 
 def _define_test_targets():
     native.filegroup(
@@ -151,12 +196,15 @@ def _define_test_targets():
         exec_triple = "x86_64-unknown-none",
         rust_doc = ":mock_rustdoc",
         rust_std = ":std_libs",
+        rust_std_notices = ":stdlib_srcs",
         rustc = ":mock_rustc",
         linker = ":mock_rust_lld",
         staticlib_ext = ".a",
         stdlib_linkflags = [],
         target_triple = "toolchain-test-triple",
     )
+
+    _current_rust_std_notices(name = "current_rust_std_notices")
 
     encoded_target_json = json.encode(TARGET_JSON)
 
@@ -267,6 +315,18 @@ def toolchain_test_suite(name):
         name = "std_libs_support_srcs_outside_package_test",
         target_under_test = ":std_libs_with_srcs_outside_package",
     )
+    toolchain_carries_rust_std_notices_test(
+        name = "toolchain_carries_rust_std_notices_test",
+        target_under_test = ":rust_triple_toolchain",
+    )
+    toolchain_rust_std_notices_default_to_none_test(
+        name = "toolchain_rust_std_notices_default_to_none_test",
+        target_under_test = ":rust_json_toolchain",
+    )
+    registered_toolchain_carries_rust_std_notices_test(
+        name = "registered_toolchain_carries_rust_std_notices_test",
+        target_under_test = ":current_rust_std_notices",
+    )
 
     native.test_suite(
         name = name,
@@ -278,5 +338,8 @@ def toolchain_test_suite(name):
             ":toolchain_location_expands_extra_rustc_flags_test",
             ":toolchain_uses_custom_lto_flag_test",
             ":std_libs_support_srcs_outside_package_test",
+            ":toolchain_carries_rust_std_notices_test",
+            ":toolchain_rust_std_notices_default_to_none_test",
+            ":registered_toolchain_carries_rust_std_notices_test",
         ],
     )

@@ -77,6 +77,12 @@ filegroup(
     srcs = ["bin/rustdoc{binary_ext}"],
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "rust_std_notices",
+    srcs = glob(["share/doc/rust/COPYRIGHT-library.html"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
 """
 
 _build_file_for_linker_template = """\
@@ -381,6 +387,7 @@ rust_toolchain(
     llvm_profdata = {llvm_profdata_label},
     llvm_lib = {llvm_lib_label},
     rustc_lib = "{rustc_lib_label}",
+    rust_std_notices = "{rust_std_notices_label}",
     allocator_library = {allocator_library},
     global_allocator_library = {global_allocator_library},
     dlltool = {dlltool},
@@ -500,6 +507,7 @@ def BUILD_for_rust_toolchain(
         rust_std_label = std + "rust_std-" + target_triple.str,
         rustc_label = tools + "rustc",
         rustc_lib_label = tools + "rustc_lib",
+        rust_std_notices_label = tools + "rust_std_notices",
         binary_ext = system_to_binary_ext(target_triple.system),
         staticlib_ext = system_to_staticlib_ext(target_triple.system, target_triple.abi),
         dylib_ext = system_to_dylib_ext(target_triple.system),
