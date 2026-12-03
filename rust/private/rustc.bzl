@@ -2168,6 +2168,12 @@ def rustc_compile_action(
         elif ctx.attr.experimental_use_cc_common_link == -1:
             experimental_use_cc_common_link = toolchain._experimental_use_cc_common_link
 
+    # The bootstrap process wrapper has to come out of a single `rustc`
+    # invocation. A separate C++ link would also need the Rust allocator
+    # libraries, and building those needs the bootstrap process wrapper.
+    if _runs_rustc_directly(ctx):
+        experimental_use_cc_common_link = False
+
     dep_info, build_info, linkstamps = collect_deps(
         deps = deps,
         proc_macro_deps = proc_macro_deps,

@@ -26,6 +26,25 @@ def _bootstrap_runs_rustc_directly_test_impl(ctx):
 
 _bootstrap_runs_rustc_directly_test = analysistest.make(_bootstrap_runs_rustc_directly_test_impl)
 
+def _bootstrap_ignores_cc_common_link_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+
+    # A separate C++ link needs the Rust allocator libraries, and building
+    # those needs the bootstrap process wrapper.
+    mnemonics = [action.mnemonic for action in target.actions]
+    asserts.true(env, "Rustc" in mnemonics, "Expected a Rustc action in {}".format(mnemonics))
+    asserts.false(env, "CppLink" in mnemonics, "Unexpected C++ link in {}".format(mnemonics))
+
+    return analysistest.end(env)
+
+_bootstrap_ignores_cc_common_link_test = analysistest.make(
+    _bootstrap_ignores_cc_common_link_test_impl,
+    config_settings = {
+        str(Label("//rust/settings:experimental_use_cc_common_link")): True,
+    },
+)
+
 def _process_wrapper_uses_bootstrap_test_impl(ctx):
     env = analysistest.begin(ctx)
     action = _rustc_action(analysistest.target_under_test(env))
@@ -54,6 +73,11 @@ def process_wrapper_bootstrap_test_suite(name, **kwargs):
         target_under_test = Label("//util/process_wrapper:bootstrap_process_wrapper"),
     )
 
+    _bootstrap_ignores_cc_common_link_test(
+        name = "bootstrap_ignores_cc_common_link_test",
+        target_under_test = Label("//util/process_wrapper:bootstrap_process_wrapper"),
+    )
+
     _process_wrapper_uses_bootstrap_test(
         name = "process_wrapper_uses_bootstrap_test",
         target_under_test = Label("//util/process_wrapper:process_wrapper"),
@@ -62,6 +86,7 @@ def process_wrapper_bootstrap_test_suite(name, **kwargs):
     native.test_suite(
         name = name,
         tests = [
+            ":bootstrap_ignores_cc_common_link_test",
             ":bootstrap_runs_rustc_directly_test",
             ":process_wrapper_uses_bootstrap_test",
         ],
