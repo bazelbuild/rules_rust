@@ -15,20 +15,22 @@
 mod flags;
 mod options;
 mod output;
+#[cfg(not(bootstrap))]
 mod rustc;
 mod util;
 
+#[cfg(not(bootstrap))]
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::{copy, OpenOptions};
 use std::io;
 use std::process::{exit, Command, ExitStatus, Stdio};
 
+#[cfg(not(bootstrap))]
 use tinyjson::JsonValue;
 
-use crate::options::options;
+use crate::options::{options, ErrorFormat};
 use crate::output::{process_output, LineOutput};
-use crate::rustc::ErrorFormat;
 
 #[cfg(windows)]
 fn status_code(status: ExitStatus, was_killed: bool) -> i32 {
@@ -73,6 +75,7 @@ macro_rules! debug_log {
     };
 }
 
+#[cfg(not(bootstrap))]
 fn json_warning(line: &str) -> JsonValue {
     JsonValue::Object(HashMap::from([
         (
@@ -91,6 +94,20 @@ fn json_warning(line: &str) -> JsonValue {
     ]))
 }
 
+/// The bootstrap build of the process wrapper is compiled by a bare `rustc`
+/// with no dependencies, so it cannot parse rustc's JSON diagnostics. The
+/// actions it wraps never ask for them.
+#[cfg(bootstrap)]
+fn process_line(
+    _line: String,
+    _quit_on_rmeta: bool,
+    _format: ErrorFormat,
+    _metadata_emitted: &mut bool,
+) -> Result<LineOutput, String> {
+    Err("rustc JSON output is not supported by the bootstrap process wrapper".to_owned())
+}
+
+#[cfg(not(bootstrap))]
 fn process_line(
     mut line: String,
     quit_on_rmeta: bool,
