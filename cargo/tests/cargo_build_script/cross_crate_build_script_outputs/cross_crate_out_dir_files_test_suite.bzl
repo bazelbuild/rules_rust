@@ -1,50 +1,78 @@
 """Unit tests for transitive OUT_DIR interactions."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//cargo:defs.bzl", "cargo_build_script")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
-load(
-    "//test/unit:common.bzl",
-    "assert_action_mnemonic",
-)
 
-def _assert_has_out_dir_subst(env, argv, out_dir_name):
-    """Assert argv has a --subst key=value pair where both sides end with out_dir_name."""
+def _has_out_dir_subst(argv, out_dir_name):
+    """Return True if argv has a --subst key=value pair where both sides end with out_dir_name."""
     for i in range(len(argv) - 1):
         if argv[i] != "--subst":
             continue
         parts = argv[i + 1].split("=", 1)
         if len(parts) == 2 and parts[0].endswith(out_dir_name) and parts[1].endswith(out_dir_name):
-            return
-    asserts.true(
-        env,
-        False,
-        "Expected --subst key=value where both sides end with '{}'".format(out_dir_name),
+            return True
+    return False
+
+def _transitive_out_dir_subst_test_impl(env, target):
+    """Verify --subst entries exist for each transitive build script out_dir."""
+    action = env.expect.that_target(target).action_named("Rustc")
+
+    for out_dir_name in [
+        "lib_build_script.out_dir",
+        "bin_link_build_script.out_dir",
+    ]:
+        env.expect.where(
+            detail = "Expected --subst key=value where both sides end with '{}'".format(out_dir_name),
+        ).that_bool(_has_out_dir_subst(action.actual.argv, out_dir_name)).equals(True)
+
+def _transitive_out_dir_subst_test(name):
+    """Test that `--subst` values were passed for transitive build script OUT_DIRs.
+
+    `--subst` is an implementation detail used to dereference command line files that
+    point to the OUT_DIR of transitive cargo_build_script dependencies. As build script
+    flags are written to a file, a Starlark unit test cannot inspect them directly;
+    combining a successfully built target with this test provides regression coverage.
+
+    Args:
+        name: Name of the test target.
+    """
+    util.helper_target(
+        cargo_build_script,
+        name = name + "_lib_build_script",
+        srcs = ["lib_build.rs"],
     )
 
-def _transitive_out_dir_subst_test_impl(ctx):
-    """Verify --subst entries exist for each transitive build script out_dir."""
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
+    util.helper_target(
+        rust_library,
+        name = name + "_lib",
+        srcs = ["lib.rs"],
+        crate_name = "lib",
+        deps = [name + "_lib_build_script"],
+    )
 
-    action = tut.actions[0]
-    assert_action_mnemonic(env, action, "Rustc")
+    util.helper_target(
+        cargo_build_script,
+        name = name + "_bin_link_build_script",
+        srcs = ["bin_link_build.rs"],
+    )
 
-    _assert_has_out_dir_subst(env, action.argv, "lib_build_script.out_dir")
-    _assert_has_out_dir_subst(env, action.argv, "bin_link_build_script.out_dir")
+    util.helper_target(
+        rust_binary,
+        name = name + "_bin_link",
+        srcs = ["bin.rs"],
+        deps = [
+            name + "_bin_link_build_script",
+            name + "_lib",
+        ],
+    )
 
-    return analysistest.end(env)
-
-_transitive_out_dir_subst_test = analysistest.make(
-    _transitive_out_dir_subst_test_impl,
-    doc = """\
-Test that `--subst` values were passed as they are used to dereference command line
-files that point to the OUT_DIR of a transitive cargo_build_script dependencies. `--subst`
-is an implementation detail but as build script flags are written to a file, a starlark
-unit test cannot test this. Instead the combination of a successfully built target and the
-tests here provide sufficient regression testing.
-""",
-)
+    analysis_test(
+        name = name,
+        impl = _transitive_out_dir_subst_test_impl,
+        target = name + "_bin_link",
+    )
 
 def cross_crate_out_dir_files_test_suite(name):
     """Test suite for cross-crate build script output directory resolution.
@@ -52,43 +80,9 @@ def cross_crate_out_dir_files_test_suite(name):
     Args:
         name: Name of the test suite.
     """
-    cargo_build_script(
-        name = "lib_build_script",
-        srcs = ["lib_build.rs"],
-        tags = ["manual"],
-    )
-
-    rust_library(
-        name = "lib",
-        srcs = ["lib.rs"],
-        deps = [":lib_build_script"],
-        tags = ["manual"],
-    )
-
-    cargo_build_script(
-        name = "bin_link_build_script",
-        srcs = ["bin_link_build.rs"],
-        tags = ["manual"],
-    )
-
-    rust_binary(
-        name = "bin_link",
-        srcs = ["bin.rs"],
-        deps = [
-            ":bin_link_build_script",
-            ":lib",
-        ],
-        tags = ["manual"],
-    )
-
-    _transitive_out_dir_subst_test(
-        name = "transitive_out_dir_subst_test",
-        target_under_test = ":bin_link",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":transitive_out_dir_subst_test",
+            _transitive_out_dir_subst_test,
         ],
     )
