@@ -1,0 +1,4 @@
+load(":generated_linker_test.bzl", "generated_linker_test_suite")
+
+############################ UNIT TESTS #############################
+generated_linker_test_suite(name = "generated_linker_test_suite")
