@@ -4,6 +4,7 @@ load(
     "always_enable_metadata_output_groups",
     "always_include_llvm_tools",
     "capture_clippy_output",
+    "cc_common_supports_path_mapping",
     "clippy_error_format",
     "clippy_flag",
     "clippy_flags",
@@ -70,6 +71,8 @@ always_enable_metadata_output_groups()
 always_include_llvm_tools()
 
 capture_clippy_output()
+
+cc_common_supports_path_mapping()
 
 clippy_flag()
 
