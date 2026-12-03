@@ -399,9 +399,12 @@ rust_toolchain(
     version = "{version}",
     channel = "{channel}",
     iso_date = {iso_date},
+    xcode_config = {xcode_config},
     tags = ["rust_version={version}"],
 )
 """
+
+_APPLE_SYSTEMS = ["ios", "macos", "tvos", "visionos", "watchos"]
 
 def BUILD_for_rust_toolchain(
         name,
@@ -495,6 +498,12 @@ def BUILD_for_rust_toolchain(
     if include_objcopy:
         rust_objcopy_label = tools + "rust-objcopy"
 
+    # Only toolchains that can run Xcode and link against an Apple SDK depend
+    # on the Xcode configuration, so no other platform ever loads it.
+    xcode_config = None
+    if exec_triple.system == "macos" and target_triple.system in _APPLE_SYSTEMS:
+        xcode_config = "@rules_rust//rust/toolchain:current_xcode_config"
+
     return _build_file_for_rust_toolchain_template.format(
         toolchain_name = name,
         rust_std_label = std + "rust_std-" + target_triple.str,
@@ -510,6 +519,7 @@ def BUILD_for_rust_toolchain(
         default_edition = default_edition,
         exec_triple = exec_triple.str,
         target_triple = target_triple.str,
+        xcode_config = repr(xcode_config),
         llvm_cov_label = repr(llvm_cov_label),
         llvm_profdata_label = repr(llvm_profdata_label),
         llvm_lib_label = repr(llvm_lib_label),

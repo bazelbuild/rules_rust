@@ -1427,6 +1427,9 @@ def construct_arguments(
     # If linker_type is not explicitly set, infer from which linker is actually being used
     ld_is_direct_driver = False
 
+    # Requirements the action needs beyond its arguments and environment.
+    execution_requirements = {}
+
     # gcc runs dlltool internally when acting as the linker, but rustc drives the linker directly so
     # it needs dlltool's path: apply outside the link-emit gate below since rlib compiles need it too.
     if toolchain.target_os == "windows" and toolchain.target_abi != "msvc":
@@ -1470,6 +1473,13 @@ def construct_arguments(
             )
 
             env.update(link_env)
+
+            # With no cc_toolchain nothing tells rustc where the Apple SDK is.
+            # Ask Bazel for it the way the Apple C++ toolchain does. An
+            # `SDKROOT` from `--action_env` means the user picked the SDK.
+            if not cc_toolchain and "SDKROOT" not in ctx.configuration.default_shell_env:
+                env.update(toolchain.xcode_env)
+                execution_requirements.update(toolchain.xcode_execution_requirements)
 
             # rustc only learns the Apple deployment target from its environment,
             # so mirror the one the cc_toolchain encodes in its link args. A value
@@ -1706,6 +1716,7 @@ def construct_arguments(
         rustc_flags = rustc_flags,
         extra_rustc_flags = rust_flags_args,
         supports_path_mapping = not target_has_location_expansion,
+        execution_requirements = execution_requirements,
         all = all_args,
     )
 
@@ -2104,7 +2115,7 @@ def rustc_compile_action(
             progress_message = "Compiling Rust {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
             resource_set = get_rustc_resource_set(toolchain),
-            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+            execution_requirements = _execution_requirements(args),
         )
         if args_metadata:
             ctx.actions.run(
@@ -2116,7 +2127,7 @@ def rustc_compile_action(
                 mnemonic = "RustcMetadata",
                 progress_message = "Compiling Rust metadata {} %{{label}} (RustcMetadata)".format(crate_info.type),
                 toolchain = "@rules_rust//rust:toolchain_type",
-                execution_requirements = {"supports-path-mapping": ""} if args_metadata.supports_path_mapping else None,
+                execution_requirements = _execution_requirements(args_metadata),
             )
     elif hasattr(ctx.executable, "_bootstrap_process_wrapper"):
         # Run without process_wrapper
@@ -2132,7 +2143,7 @@ def rustc_compile_action(
             progress_message = "Compiling Rust (without process_wrapper) {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
             resource_set = get_rustc_resource_set(toolchain),
-            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+            execution_requirements = _execution_requirements(args),
         )
     else:
         fail("No process wrapper was defined for {}".format(ctx.label))
@@ -2382,6 +2393,20 @@ def rustc_compile_action(
         providers.append(ctx.attr.lint_config[LintsInfo])
 
     return providers
+
+def _execution_requirements(args):
+    """The execution requirements of a `Rustc` action.
+
+    Args:
+        args (struct): The arguments from `construct_arguments`.
+
+    Returns:
+        dict: The requirements, or `None` when there are none.
+    """
+    requirements = dict(args.execution_requirements)
+    if args.supports_path_mapping:
+        requirements["supports-path-mapping"] = ""
+    return requirements or None
 
 def is_no_std(ctx, toolchain, crate_is_test):
     return not (is_exec_configuration(ctx) or crate_is_test or toolchain._no_std == "off")
