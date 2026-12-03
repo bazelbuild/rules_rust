@@ -7,6 +7,8 @@ pub(crate) mod target_triple;
 pub(crate) const CRATES_IO_INDEX_URL: &str = "https://github.com/rust-lang/crates.io-index";
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Convert a string into a valid crate module name by applying transforms to invalid characters
@@ -69,9 +71,49 @@ pub(crate) fn normalize_cargo_file_paths(
         .collect()
 }
 
+/// Copy `from` to `to` and make the copy writable by its owner.
+///
+/// `fs::copy` keeps the source's permission bits, so a copy of a read-only file
+/// (Bazel can hand over a repository's files read-only, e.g. when it restores the
+/// repository from a cache) cannot be written. Use this for a file the copy's
+/// consumer may rewrite, such as a `Cargo.lock` that cargo updates.
+pub(crate) fn copy_writable(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
+    let to = to.as_ref();
+    let bytes = fs::copy(from, to)?;
+    let mut permissions = fs::metadata(to)?.permissions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(permissions.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(to, permissions)?;
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn test_copy_writable_from_read_only_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Cargo.lock");
+        fs::write(&source, "version = 4\n").unwrap();
+        let mut permissions = fs::metadata(&source).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&source, permissions).unwrap();
+
+        let copy = dir.path().join("copy.lock");
+        copy_writable(&source, &copy).unwrap();
+
+        assert_eq!(fs::read_to_string(&copy).unwrap(), "version = 4\n");
+        assert!(!fs::metadata(&copy).unwrap().permissions().readonly());
+        fs::write(&copy, "version = 3\n").unwrap();
+        assert!(fs::metadata(&source).unwrap().permissions().readonly());
+    }
 
     #[test]
     fn test_sanitize_repository_name() {
