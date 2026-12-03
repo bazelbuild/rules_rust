@@ -87,7 +87,12 @@ _RustcActionsInfo = provider(
 )
 
 def _subject_impl(ctx):
-    return [_RustcActionsInfo(actions = ctx.attr.target[0].actions)]
+    return [
+        _RustcActionsInfo(actions = ctx.attr.target[0].actions),
+        # The binary can not be built with the test C++ toolchain, so keep
+        # `bazel coverage` from collecting (and building) it through `target`.
+        coverage_common.instrumented_files_info(ctx),
+    ]
 
 _subject = rule(
     implementation = _subject_impl,
@@ -108,6 +113,10 @@ def _assert_generated_path(env, action, prefix, suffix, mapped):
     for path in paths:
         asserts.equals(env, mapped, path.split("/")[1] == "cfg", path)
 
+def _binary(ctx):
+    """The suffixes of the path of `:binary`, which is `binary.exe` on Windows."""
+    return (ctx.label.package + "/binary", ctx.label.package + "/binary.exe")
+
 def _rustc_action(env):
     target = analysistest.target_under_test(env)
     return [action for action in target[_RustcActionsInfo].actions if action.mnemonic == "Rustc"][0]
@@ -121,7 +130,7 @@ def _generated_cc_linker_test_impl(ctx):
     # and without `--experimental_output_paths=strip` until Bazel includes
     # https://github.com/bazelbuild/bazel/pull/30789.
     package = ctx.label.package
-    _assert_generated_path(env, action, "--emit=link=", package + "/binary", False)
+    _assert_generated_path(env, action, "--emit=link=", _binary(ctx), False)
     _assert_generated_path(env, action, "--codegen=linker=", package + "/generated_cc_toolchain_config/linker", False)
     _assert_generated_path(env, action, "--codegen=link-arg=-Wl,-T,", package + "/generated_cc_toolchain_config/linker.ld", False)
     _assert_generated_path(env, action, "--codegen=link-arg=-LIBPATH:", package + "/generated_cc_toolchain_config", False)
@@ -135,7 +144,7 @@ def _generated_cc_linker_mapped_test_impl(ctx):
     # `cc_common_supports_path_mapping` keeps the action mapped. Whether the
     # paths from the C++ toolchain are mapped too depends on Bazel, so only
     # the output is checked.
-    _assert_generated_path(env, action, "--emit=link=", ctx.label.package + "/binary", ctx.attr.strip)
+    _assert_generated_path(env, action, "--emit=link=", _binary(ctx), ctx.attr.strip)
     return analysistest.end(env)
 
 def _source_cc_linker_test_impl(ctx):
@@ -143,7 +152,7 @@ def _source_cc_linker_test_impl(ctx):
     action = _rustc_action(env)
 
     # Nothing from the C++ toolchain is generated, so the action stays mapped.
-    _assert_generated_path(env, action, "--emit=link=", ctx.label.package + "/binary", ctx.attr.strip)
+    _assert_generated_path(env, action, "--emit=link=", _binary(ctx), ctx.attr.strip)
     assert_argv_contains(env, action, "--codegen=linker=/usr/bin/not-a-generated-linker")
     assert_argv_contains(env, action, "--codegen=link-arg=-Wl,--as-needed")
     return analysistest.end(env)
@@ -153,7 +162,7 @@ def _rust_linker_test_impl(ctx):
     action = _rustc_action(env)
 
     # `rust_toolchain.linker` is a generated `File`, which Bazel does map.
-    _assert_generated_path(env, action, "--emit=link=", ctx.label.package + "/binary", ctx.attr.strip)
+    _assert_generated_path(env, action, "--emit=link=", _binary(ctx), ctx.attr.strip)
     _assert_generated_path(env, action, "--codegen=linker=", "", ctx.attr.strip)
     return analysistest.end(env)
 
