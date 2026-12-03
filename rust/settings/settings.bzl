@@ -138,6 +138,22 @@ def experimental_use_cc_common_link():
         },
     )
 
+def cc_common_supports_path_mapping():
+    """A flag to declare that Bazel path maps what `cc_common` expands for the C++ toolchain.
+
+    Under `--experimental_output_paths=strip`, a linker, link argument or link environment variable \
+    of the C++ toolchain that names a generated file (the `cc_wrapper.sh` of `apple_support`, a \
+    linker script, a sysroot) is only rewritten by a Bazel that includes \
+    https://github.com/bazelbuild/bazel/pull/30789. Without it the link would fail to find the \
+    file, so Rustc actions with such a path do not advertise `supports-path-mapping`. Enable this \
+    flag on a Bazel that includes the change to path map those actions too.
+    """
+    bool_flag(
+        name = "cc_common_supports_path_mapping",
+        build_setting_default = False,
+        visibility = ["//visibility:public"],
+    )
+
 # buildifier: disable=unnamed-macro
 def default_allocator_library():
     """A flag that determines the default allocator library for `rust_toolchain` targets."""
