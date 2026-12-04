@@ -64,9 +64,14 @@ use_repo(
 rust_test = use_extension("//test:test_extensions.bzl", "rust_test", dev_dependency = True)
 use_repo(
     rust_test,
+    "basic_sys",
+    "basic_sys__bzip2-0.3.3",
     "buildkite_config",
+    "complex_sys",
+    "complex_sys__git2-0.14.4",
     "generated_inputs_in_external_repo",
     "libc",
+    "libgit2",
     "rrtd",
     "rrtd__anyhow-1.0.100",
     "rrtd__blake3-1.8.2",
@@ -91,6 +96,7 @@ use_repo(
 bazel_dep(name = "rules_python", version = "1.5.1", dev_dependency = True)
 bazel_dep(name = "rules_testing", version = "0.7.0", dev_dependency = True)
 bazel_dep(name = "bazel_ci_rules", version = "1.0.0", dev_dependency = True)
+bazel_dep(name = "zlib", version = "1.3.1.bcr.5", dev_dependency = True)
 
 ###############################################################################
 ## Crate Universe

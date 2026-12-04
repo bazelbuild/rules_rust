@@ -1,0 +1,37 @@
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_binary(
+    name = "say_hello",
+    srcs = ["src/say_hello.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+)
+
+rust_library(
+    name = "pkg_a_library",
+    srcs = ["src/lib.rs"],
+    data = [":say_hello"],
+    edition = "2021",
+    rustc_env = {
+        "SAY_HELLO_BIN": "$(rlocationpath :say_hello)",
+    },
+    visibility = ["//visibility:public"],
+    deps = [
+        "//rust/runfiles",
+    ],
+)
+
+rust_binary(
+    name = "pkg_a_binary",
+    srcs = ["src/main.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [":pkg_a_library"],
+)
+
+rust_test(
+    name = "pkg_a_test",
+    srcs = ["src/test.rs"],
+    edition = "2021",
+    deps = [":pkg_a_library"],
+)

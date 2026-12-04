@@ -13,9 +13,6 @@ local_path_override(
     path = "../..",
 )
 
-bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "rules_cc", version = "0.2.9")
-
 ###############################################################################
 # T O O L C H A I N S
 ###############################################################################
@@ -93,33 +90,3 @@ maven.install(
     ],
 )
 use_repo(maven, "maven")
-
-# https://github.com/bazelbuild/bazel/blob/master/tools/build_defs/repo/http.bzl
-http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
-
-http_archive(
-    name = "libc",
-    build_file_content = """\
-load("@rules_rust//rust:defs.bzl", "rust_library")
-
-rust_library(
-    name = "libc",
-    srcs = glob(["src/**/*.rs"]),
-    edition = "2015",
-    rustc_flags = [
-        # In most cases, warnings in 3rd party crates are not interesting as
-        # they're out of the control of consumers. The flag here silences
-        # warnings. For more details see:
-        # https://doc.rust-lang.org/rustc/lints/levels.html
-        "--cap-lints=allow",
-    ],
-    visibility = ["//visibility:public"],
-)
-""",
-    sha256 = "1ac4c2ac6ed5a8fb9020c166bc63316205f1dc78d4b964ad31f4f21eb73f0c6d",
-    strip_prefix = "libc-0.2.20",
-    urls = [
-        "https://mirror.bazel.build/github.com/rust-lang/libc/archive/0.2.20.zip",
-        "https://github.com/rust-lang/libc/archive/0.2.20.zip",
-    ],
-)
