@@ -184,7 +184,7 @@ TestCrateInfo = provider(
 RustAnalyzerInfo = provider(
     doc = "RustAnalyzerInfo holds rust crate metadata for targets",
     fields = {
-        "aliases": "Dict[RustAnalyzerInfo, String]: Replacement names these targets should be known as in Rust code",
+        "aliases": "Dict[String, String]: Crate IDs of aliased dependencies, to the names they should be known as in Rust code",
         "build_info": "BuildInfo: build info for this crate if present",
         "build_info_out_dirs": "Depset[File]: transitive closure of build script out dirs",
         "cfgs": "List[String]: features or other compilation `--cfg` settings",

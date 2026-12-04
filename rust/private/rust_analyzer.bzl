@@ -138,10 +138,13 @@ def _rust_analyzer_aspect_impl(target, ctx):
     else:
         fail("Unexpected target type: {}".format(target))
 
+    # Keyed by crate ID, not by RustAnalyzerInfo: hashing a provider hashes its
+    # fields, including `deps` and every provider below it, with no memoization,
+    # so the cost grows with the number of paths through the dependency graph.
     aliases = {}
     for aliased_target, aliased_name in getattr(ctx.rule.attr, "aliases", {}).items():
         if aliased_target.label in labels_to_rais:
-            aliases[labels_to_rais[aliased_target.label]] = aliased_name
+            aliases[_crate_id(labels_to_rais[aliased_target.label].crate)] = aliased_name
 
     proc_macro_dylib = find_proc_macro_dylib(toolchain, target)
     proc_macro_dylibs = [proc_macro_dylib] if proc_macro_dylib else None
@@ -322,7 +325,7 @@ def _create_single_crate(ctx, attrs, info):
     # the crate being processed, we don't add it as a dependency to itself. This is
     # common and expected - `rust_test.crate` pointing to the `rust_library`.
     crate["deps"] = [_crate_id(dep.crate) for dep in info.deps if _crate_id(dep.crate) != crate_id]
-    crate["aliases"] = {_crate_id(alias_target.crate): alias_name for alias_target, alias_name in info.aliases.items()}
+    crate["aliases"] = info.aliases
     crate["cfg"] = info.cfgs
     toolchain = find_toolchain(ctx)
     crate["target"] = (_EXEC_ROOT_TEMPLATE + toolchain.target_json.path) if toolchain.target_json else toolchain.target_flag_value
