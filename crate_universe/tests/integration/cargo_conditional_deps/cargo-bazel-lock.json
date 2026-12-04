@@ -1,11 +1,9 @@
 {
-  "checksum": "b34ed06ff1f88487c9a7a74312e75e27f5b5f0100fb61a649c9c91b40d97b042",
+  "checksum": "a0ed19ea40710a938d72954f950fad6b5af700a222efa942356ef8919d5d0e25",
   "crates": {
     "autocfg 1.1.0": {
       "common_attrs": {"edition": "2015"},
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/cuviper/autocfg",
       "repository": {
         "Http": {
           "sha256": "d468802bab17cbc0cc575e9b053f41e72aa36bfa6b7f55e3529ffa43161b97fa",
@@ -24,8 +22,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bitflags/bitflags",
       "repository": {
         "Http": {
           "sha256": "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
@@ -41,8 +37,6 @@
     "cfg-if 1.0.0": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/alexcrichton/cfg-if",
       "repository": {
         "Http": {
           "sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
@@ -85,8 +79,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/libc",
       "repository": {
         "Http": {
           "sha256": "f92be4933c13fd498862a9e02a3055f8a8d9c039ce33db97306fd5a6caa7f29b",
@@ -114,8 +106,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/Gilnaa/memoffset",
       "repository": {
         "Http": {
           "sha256": "5de893c32cde5f383baa4c04c5d6dbdd735cfd4a794b0debdb2bb1b421da5ff4",
@@ -181,8 +171,6 @@
         "edition": "2018"
       },
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/nix-rust/nix",
       "repository": {
         "Http": {
           "sha256": "bfdda3d196821d6af13126e40375cdf7da646a96114af134d5f417a9a1dc8e1a",
@@ -198,8 +186,6 @@
     "pin-utils 0.1.0": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang-nursery/pin-utils",
       "repository": {
         "Http": {
           "sha256": "8b870d8c151b6f2fb93e84a13146138f05d02ed11c7e7c54f8826aaaf7c9f184",
@@ -215,8 +201,6 @@
     "static_assertions 1.1.0": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/nvzqz/static-assertions-rs",
       "repository": {
         "Http": {
           "sha256": "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f",
@@ -238,7 +222,7 @@
     "cargo_lock": "sha256:f868649afd80e879641a9ddf22350de26842a0e22ed7cd3080438fcdf95c07a2",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "manifests": "sha256:dd796c92a6b374b979c3d53cdfdcb92ac8a647bc9a4ae839d6b5261406d2ce66",
-    "resolution": "sha256:9d52c21f951ae49e4e967863b215032fdcde3f889c756ef2b66abf9f5c9bcfc3",
+    "resolution": "sha256:3843c2b15d5cc6175e31dd91a77da4d0f0cbf0e329273a4492039378438ccede",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
     "rustc_release": "1.100.1",

@@ -9,6 +9,7 @@ use hex::ToHex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
+use crate::config::PackageEnvSource;
 use crate::context::Context;
 use crate::metadata::rustc_cfgs::{self, RustcCfgSource};
 use crate::splicing::{LockfileProjection, SplicingManifest, SplicingMetadata};
@@ -219,7 +220,14 @@ pub(crate) fn lock_context(
     rustc_cfgs: &RustcCfgSource,
     splicing_manifest: &SplicingManifest,
     cargo_lockfile: Option<&cargo_lock::Lockfile>,
+    package_env: PackageEnvSource,
 ) -> Result<Context> {
+    // Crates whose repository reads their manifest when fetched need not have
+    // what it finds recorded. The digest covers what is written.
+    if package_env == PackageEnvSource::Repository {
+        context.strip_fetched();
+    }
+
     // Ensure there is no existing checksum or inputs which could impact the lockfile results
     context.checksum = None;
     context.inputs = None;

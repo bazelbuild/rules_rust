@@ -1,5 +1,5 @@
 {
-  "checksum": "647833c3051dd23f282feb3f872cf161a85ce4ec3c2ce3fb064645253657a1ef",
+  "checksum": "7b6b9c274fd913f7c30dead178a4b2eab4b6585fe24480a9ea3843cd272b69a8",
   "crates": {
     "anyhow 1.0.104": {
       "build_script_attrs": {},
@@ -9,8 +9,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/anyhow",
       "repository": {
         "Http": {
           "sha256": "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470",
@@ -66,8 +64,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/paste",
       "repository": {
         "Http": {
           "sha256": "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a",
@@ -92,7 +88,7 @@
     "cargo_lock": "sha256:3982b723ac2153af93c706d4fd975efa9b25f94620c517a420d923a0e86b8945",
     "direct_packages": "sha256:a39a05defe1bd167be700898ce16d78953f0d07cf02c5cea905c6fbc2d454a22",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:2d1d969767e1722378fcb6e61870c7f553b5f6f4c8d5b4f261bb8a6fc320b018",
+    "resolution": "sha256:2818f58d5c1de53d880e19af1899e713982828730fdeced29dff0b396f9ecf2f",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
     "rustc_release": "1.100.1",

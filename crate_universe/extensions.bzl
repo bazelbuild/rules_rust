@@ -582,8 +582,6 @@ Lockfiles of other modules are never regenerated in any mode.
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:structs.bzl", "structs")
 load("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
-load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_netrc", "read_user_netrc", "use_netrc")
 load(
     "//crate_universe/private:common_utils.bzl",
     "LOCKFILE_MODES",
@@ -593,6 +591,7 @@ load(
     "sanitize_label_injections",
 )
 load("//crate_universe/private:crate.bzl", _crate_universe_crate = "crate")
+load("//crate_universe/private:crate_archive.bzl", "crate_archive")
 load("//crate_universe/private:crates_repository.bzl", "SUPPORTED_PLATFORM_TRIPLES")
 load(
     "//crate_universe/private:crates_vendor.bzl",
@@ -603,16 +602,13 @@ load(
 )
 load(
     "//crate_universe/private:generate_utils.bzl",
-    "CARGO_BAZEL_GENERATOR_SHA256",
-    "CARGO_BAZEL_GENERATOR_URL",
     "CRATES_REPOSITORY_ENVIRON",
-    "GENERATOR_ENV_VARS",
     "determine_repin",
     "execute_generator",
     "lockfile_is_readable",
     generate_render_config = "render_config",
 )
-load("//crate_universe/private:generator.bzl", "cargo_bazel_binary_name", "cargo_bazel_repository_name")
+load("//crate_universe/private:generator.bzl", "host_cargo_bazel")
 load("//crate_universe/private:local_crate_mirror.bzl", "local_crate_mirror")
 load(
     "//crate_universe/private:splicing_utils.bzl",
@@ -726,6 +722,11 @@ def _collect_render_config(module, repository):
 
     if not config["regen_command"]:
         config["regen_command"] = "bazel mod show_repo '{}'".format(module.name)
+
+    # The repositories declared here read a crate's manifest when the crate is
+    # fetched, see `crate_archive`: no action extracts Cargo's package
+    # variables and the lockfile records neither them nor the license file.
+    config["package_env"] = "repository"
 
     return config
 
@@ -1039,11 +1040,13 @@ def _generate_hub_and_spokes(
         )
 
         if "Http" in repo:
-            # Replicates functionality in repo_http.j2.
+            # Replicates functionality in repo_http.j2, with a repository
+            # which also reads the crate's manifest.
             build_file_content = module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))
             repo = repo["Http"]
-            http_archive(
+            crate_archive(
                 name = crate_repo_name,
+                read_manifest = render_config["generate_cargo_toml_env_vars"] or render_config["generate_rules_license_metadata"],
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
                 patches = repo.get("patches", None),
@@ -1120,18 +1123,6 @@ def _package_to_json(p):
         if v or k == "default_features"
     })
 
-def _get_auth(module_ctx, urls):
-    """Build the `auth` dict for `module_ctx.download` from the user's netrc.
-
-    `get_auth` from `bazel_tools` reads `ctx.attr`, which a `module_ctx` does not
-    have, so the netrc lookup is repeated here without the attribute overrides.
-    """
-    if "NETRC" in module_ctx.os.environ:
-        netrc = read_netrc(module_ctx, module_ctx.os.environ["NETRC"])
-    else:
-        netrc = read_user_netrc(module_ctx)
-    return use_netrc(netrc, urls, {})
-
 def _bootstrap_binary(module_ctx):
     """The file name of the generator `@cargo_bazel_bootstrap` builds, `cargo-bazel.exe` on Windows.
 
@@ -1144,61 +1135,16 @@ def _bootstrap_binary(module_ctx):
     return "cargo-bazel.exe" if "win" in module_ctx.os.name else "cargo-bazel"
 
 def _get_generator(module_ctx, host_triple):
-    """Query Network Resources to local a `cargo-bazel` binary.
-
-    Based off get_generator in crates_universe/private/generate_utils.bzl
+    """Locates the `cargo-bazel` binary which runs on the host.
 
     Args:
         module_ctx (module_ctx): The rules context object
         host_triple (struct): A triple struct that represents the host.
 
     Returns:
-        tuple(path, dict) The path to a 'cargo-bazel' binary. The pairing (dict)
-            may be `None` if there is not need to update the attribute
+        path: The path to a `cargo-bazel` binary.
     """
-    use_environ = False
-    for var in GENERATOR_ENV_VARS:
-        if var in module_ctx.os.environ:
-            use_environ = True
-
-    if use_environ:
-        generator_sha256 = module_ctx.os.environ.get(CARGO_BAZEL_GENERATOR_SHA256)
-        generator_url = module_ctx.os.environ.get(CARGO_BAZEL_GENERATOR_URL)
-    elif len(CARGO_BAZEL_URLS) == 0:
-        # For Bazel 7 and below, `module_ctx.path` will also watch files so to avoid
-        # volatility in lock files caused by referencing host specific files, direct
-        # references are avoided.
-        return module_ctx.path(Label("@cargo_bazel_bootstrap//:BUILD.bazel")).dirname.get_child(_bootstrap_binary(module_ctx))
-    elif host_triple.str in CARGO_BAZEL_URLS:
-        # A release's binary is a repository, so `bazel fetch --all` collects
-        # every platform's and an offline machine finds its own. Resolving
-        # through the BUILD file keeps the binary out of what is watched, as
-        # above: the file is the same on every host, the binary is not.
-        repository = cargo_bazel_repository_name(host_triple.str)
-        build_file = module_ctx.path(Label("@{}//file:BUILD.bazel".format(repository)))
-        return build_file.dirname.get_child(cargo_bazel_binary_name(host_triple.str))
-    else:
-        fail((
-            "This release of rules_rust publishes no `cargo-bazel` for `{}`. Build one and " +
-            "name it in the `CARGO_BAZEL_GENERATOR_URL` environment variable, with its " +
-            "sha256 in `CARGO_BAZEL_GENERATOR_SHA256`."
-        ).format(host_triple.str))
-
-    output = module_ctx.path("cargo-bazel.exe" if "win" in module_ctx.os.name else "cargo-bazel")
-
-    # Download the file into place
-    download_kwargs = {
-        "auth": _get_auth(module_ctx, [generator_url]),
-        "executable": True,
-        "output": output,
-        "url": generator_url,
-    }
-
-    if generator_sha256:
-        download_kwargs.update({"sha256": generator_sha256})
-
-    module_ctx.download(**download_kwargs)
-    return output
+    return host_cargo_bazel(module_ctx, host_triple)
 
 def _collect_host_tools(module_ctx):
     """The Cargo the root module resolves every hub with, if it named one.
@@ -2200,7 +2146,12 @@ can be found below where the supported keys for each template can be found in th
             default = "",
         ),
         "generate_cargo_toml_env_vars": attr.bool(
-            doc = "Whether to generate cargo_toml_env_vars targets.",
+            doc = (
+                "Whether crates are compiled with the `CARGO_PKG_*` variables Cargo derives from their manifest " +
+                "(authors, description, homepage, repository, license, license file, Rust version and readme). " +
+                "No action extracts them: a crate from a registry has them written to `//cargo_manifest:env` of " +
+                "its repository when it is fetched, and a crate from git or a path takes them from the lockfile."
+            ),
             default = True,
         ),
         "generate_rules_license_metadata": attr.bool(

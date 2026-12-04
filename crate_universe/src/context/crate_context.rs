@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{AliasRule, CrateAnnotations, CrateId, GenBinaries};
 use crate::metadata::{CrateAnnotation, Dependency, SourceAnnotation, TreeResolverMetadata};
+use crate::package_env::PackageEnv;
 use crate::select::Select;
 use crate::utils::sanitize_module_name;
 use crate::utils::starlark::{Glob, Label};
@@ -392,6 +393,13 @@ pub(crate) struct CrateContext {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) license_file: Option<String>,
 
+    /// The manifest values behind Cargo's `CARGO_PKG_*` variables, recorded
+    /// for a crate from git or a path: its manifest may inherit them from a
+    /// workspace its repository does not hold. A registry crate's are read
+    /// from its own manifest when it is fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) package_env: Option<PackageEnv>,
+
     /// Additional text to add to the generated BUILD file.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
@@ -551,6 +559,13 @@ impl CrateContext {
             .filter(|value| !value.is_null())
             .cloned();
 
+        let package_env = match &repository {
+            Some(SourceAnnotation::Http { .. }) | None => None,
+            Some(SourceAnnotation::Git { .. } | SourceAnnotation::Path { .. }) => {
+                Some(PackageEnv::from_package(package))
+            }
+        };
+
         Ok(CrateContext {
             name: package.name.to_string(),
             version: package.version.clone(),
@@ -563,6 +578,7 @@ impl CrateContext {
             library_target_name,
             common_attrs,
             build_script_attrs,
+            package_env,
             additive_build_file_content: None,
             disable_pipelining: false,
             extra_aliased_targets: BTreeMap::new(),
@@ -912,39 +928,29 @@ impl CrateContext {
         self.license_ids = Self::license_ids_of(self.license.as_deref());
     }
 
-    fn locate_license_file(package: &Package) -> Option<String> {
-        if let Some(license_file_path) = &package.license_file {
-            return Some(license_file_path.to_string());
+    /// Drops what the repository of the crate finds again when the crate is
+    /// fetched, see `crate_archive`: a registry crate's license file and
+    /// project URL are in its sources, and a crate whose package values are
+    /// recorded has its URL among them.
+    pub(crate) fn strip_fetched(&mut self) {
+        if matches!(self.repository, Some(SourceAnnotation::Http { .. })) {
+            self.license_file = None;
+            self.package_url = None;
+        } else if self.package_env.is_some() {
+            self.package_url = None;
         }
+    }
+
+    fn locate_license_file(package: &Package) -> Option<String> {
         let package_root = package
             .manifest_path
             .as_std_path()
             .parent()
             .expect("Every manifest should have a parent directory");
-        if package_root.exists() {
-            let mut paths: Vec<_> = package_root
-                .read_dir()
-                .unwrap()
-                .map(|r| r.unwrap())
-                .collect();
-            paths.sort_by_key(|dir| dir.path());
-            let file_names: Vec<String> = paths
-                .iter()
-                .filter_map(|path| path.file_name().to_str().map(str::to_owned))
-                .collect();
-            // A `LICENSE` file is preferred, as it always has been. Failing one, the other names
-            // crates publish their license under: the British spelling, the GNU convention's
-            // `COPYING`, and the Unlicense's `UNLICENSE`.
-            for prefix in LICENSE_FILE_PREFIXES {
-                if let Some(file_name) = file_names
-                    .iter()
-                    .find(|file_name| file_name.to_uppercase().starts_with(prefix))
-                {
-                    return Some(file_name.clone());
-                }
-            }
-        }
-        None
+        locate_license_file_in(
+            package.license_file.as_ref().map(|path| path.as_str()),
+            package_root,
+        )
     }
 
     /// Determine whether or not a crate __should__ include a build script
@@ -1023,6 +1029,41 @@ impl CrateContext {
             })
             .collect()
     }
+}
+
+/// The license file of a crate: the one its manifest names, else the first
+/// file next to the manifest under a name crates publish their license with.
+pub(crate) fn locate_license_file_in(
+    manifest_license_file: Option<&str>,
+    package_root: &std::path::Path,
+) -> Option<String> {
+    if let Some(license_file_path) = manifest_license_file {
+        return Some(license_file_path.to_owned());
+    }
+    if package_root.exists() {
+        let mut paths: Vec<_> = package_root
+            .read_dir()
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        paths.sort_by_key(|dir| dir.path());
+        let file_names: Vec<String> = paths
+            .iter()
+            .filter_map(|path| path.file_name().to_str().map(str::to_owned))
+            .collect();
+        // A `LICENSE` file is preferred, as it always has been. Failing one, the other names
+        // crates publish their license under: the British spelling, the GNU convention's
+        // `COPYING`, and the Unlicense's `UNLICENSE`.
+        for prefix in LICENSE_FILE_PREFIXES {
+            if let Some(file_name) = file_names
+                .iter()
+                .find(|file_name| file_name.to_uppercase().starts_with(prefix))
+            {
+                return Some(file_name.clone());
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 {
-  "checksum": "34063f954c19b6414cc60e2f8b84be0de7a1e38934691003eed1109b37aaf29f",
+  "checksum": "658005783c90a336bab24a40091b12f8ced7265878a79acc242e251508bc4044",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
@@ -22,7 +22,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "Apache-2.0",
-      "package_url": "https://github.com/bazelbuild/rules_rust",
       "repository": {
         "Http": {
           "sha256": "08c67aba3a29c3dc187eaf8080107404abfaee1ae893a02c43a362343ca73286",
@@ -47,7 +46,7 @@
     "cargo_lock": "sha256:c03a20dbc57228cf8f1810a3332e4a94123380c6117da6c300c719fa308ce525",
     "direct_packages": "sha256:5ba81ec5d8a80eb1aacf0ee938333054b34bf654e2926a7f52cf75a15fdd8134",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:4fbdba46abb5417d80d079272da77b45a86b80de9d9b5e25dec125bdce0b4629",
+    "resolution": "sha256:d136f89bcc5fb4abf9acd954b7f83ddc3c81ffb2bcf3d151c8d09abbfd4fb80e",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
     "rustc_release": "1.100.1",

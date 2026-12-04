@@ -1,5 +1,5 @@
 {
-  "checksum": "b4a1c53be07f5f0a4b501d596a0cb9db4b0780431972c7a3406c59865aa0c05e",
+  "checksum": "3f6d3c68c308ad5534441ce0d450e855a32718f86708f7ff9686cdb4cbee2360",
   "crates": {
     "aho-corasick 0.7.20": {
       "common_attrs": {
@@ -10,8 +10,6 @@
         "edition": "2018"
       },
       "license": "Unlicense OR MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/BurntSushi/aho-corasick",
       "repository": {
         "Http": {
           "sha256": "cc936419f96fa211c1b9166887b38e5e40b19958e5b895be7c1f93adec7071ac",
@@ -65,8 +63,6 @@
         "edition": "2015"
       },
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/softprops/atty",
       "repository": {
         "Http": {
           "sha256": "d9b39be18770d11421cdb1b9947a45dd3f37e93092cbf377614828a319d5fee8",
@@ -82,8 +78,6 @@
     "autocfg 1.1.0": {
       "common_attrs": {"edition": "2015"},
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/cuviper/autocfg",
       "repository": {
         "Http": {
           "sha256": "d468802bab17cbc0cc575e9b053f41e72aa36bfa6b7f55e3529ffa43161b97fa",
@@ -102,8 +96,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bitflags/bitflags",
       "repository": {
         "Http": {
           "sha256": "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
@@ -119,8 +111,6 @@
     "cfg-if 1.0.0": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/alexcrichton/cfg-if",
       "repository": {
         "Http": {
           "sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
@@ -163,8 +153,6 @@
         ]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/clap-rs/clap",
       "repository": {
         "Http": {
           "sha256": "71655c45cb9845d3270c9d6df84ebe72b4dad3c2ba3f7023ad47c144e4e473a5",
@@ -193,8 +181,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/clap-rs/clap/tree/master/clap_derive",
       "repository": {
         "Http": {
           "sha256": "ea0c8bce528c4be4da13ea6fead8965e95b6073585a2f05204bd8f4119f82a65",
@@ -215,8 +201,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/clap-rs/clap/tree/master/clap_lex",
       "repository": {
         "Http": {
           "sha256": "2850f2f5a82cbf437dd5af4d49848fbdfc27c157c3d010345776f952765261c5",
@@ -242,8 +226,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/env-logger-rs/env_logger/",
       "repository": {
         "Http": {
           "sha256": "a12e6657c4c97ebab115a42dcee77225f7f482cdd841cf7088c657a42e9e00e7",
@@ -259,8 +241,6 @@
     "equivalent 1.0.2": {
       "common_attrs": {"edition": "2015"},
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/indexmap-rs/equivalent",
       "repository": {
         "Http": {
           "sha256": "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f",
@@ -292,8 +272,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/getrandom",
       "repository": {
         "Http": {
           "sha256": "c05aeb6a22b8f62540c194aac980f2115af067bfe15a0734d7277a768d396b31",
@@ -312,8 +290,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/hashbrown",
       "repository": {
         "Http": {
           "sha256": "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888",
@@ -329,8 +305,6 @@
     "hashbrown 0.15.2": {
       "common_attrs": {"edition": "2021"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/hashbrown",
       "repository": {
         "Http": {
           "sha256": "bf151400ff0baff5465007dd2f3e717f3fe502074ca563069ce3a6629d07b289",
@@ -349,8 +323,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/withoutboats/heck",
       "repository": {
         "Http": {
           "sha256": "95505c38b4572b2d910cecb0281560f54b440a19336cbbcb27bf6ce6adc6f5a8",
@@ -371,8 +343,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/hermitcore/libhermit-rs",
       "repository": {
         "Http": {
           "sha256": "62b467343b94ba476dcb2500d242dadbb39557df889310ac77c5d99100aaac33",
@@ -388,8 +358,6 @@
     "humantime 2.1.0": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/tailhook/humantime",
       "repository": {
         "Http": {
           "sha256": "9a3a5bfb195931eeb336b2a7b4d761daec841b97f947d34394601737a7bba5e4",
@@ -417,8 +385,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bluss/indexmap",
       "repository": {
         "Http": {
           "sha256": "1885e79c1fc4b10f0e172c475f458b7f7b93061064d98c3293e98c5ba0c8b399",
@@ -444,8 +410,6 @@
         "edition": "2021"
       },
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/indexmap-rs/indexmap",
       "repository": {
         "Http": {
           "sha256": "8c9c992b02b5b4c94ea26e32fe5bccb7aa7d9f390ab5c1221ff895bc7ea8b652",
@@ -461,8 +425,6 @@
     "itoa 1.0.14": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/itoa",
       "repository": {
         "Http": {
           "sha256": "d75a2a4b1b190afb6f5425f10f6a8f959d2ea0b9c2b1d79553551850539e4674",
@@ -482,8 +444,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/libc",
       "repository": {
         "Http": {
           "sha256": "201de327520df007757c1f0adce6e827fe8562fbc28bfd9c15571c66ca1f5f79",
@@ -508,8 +468,6 @@
         "edition": "2015"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/log",
       "repository": {
         "Http": {
           "sha256": "e19e8d5c34a3e0e2223db8e060f9e8264aeeb5c5fc64a4ee9965c062211c024b",
@@ -533,8 +491,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/log",
       "repository": {
         "Http": {
           "sha256": "51b9bbe6c47d51fc3e1a9b945965946b4c44142ab8792c50835a980d362c2710",
@@ -558,8 +514,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "Unlicense/MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/BurntSushi/memchr",
       "repository": {
         "Http": {
           "sha256": "2dffe52ecf27772e601905b7522cb4ef790d2cc203488bbd0e2fe85fcb74566d",
@@ -588,7 +542,13 @@
       },
       "license": "MIT",
       "license_file": "LICENSE.txt",
-      "package_url": "https://github.com/fnichol/names",
+      "package_env": {
+        "authors": ["Fletcher Nichol <fnichol@nichol.ca>"],
+        "description": "A random name generator with names suitable for use in container\ninstances, project names, application instances, etc.\n",
+        "homepage": "https://github.com/fnichol/names",
+        "readme": "README.md",
+        "repository": "https://github.com/fnichol/names"
+      },
       "repository": {
         "Git": {
           "commitish": {"Rev": "760516503b89ddc8bc2ab42d579d4566cfb1054f"},
@@ -619,8 +579,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT",
-      "license_file": "LICENSE.txt",
-      "package_url": "https://github.com/fnichol/names",
       "repository": {
         "Http": {
           "sha256": "e7d66043b25d4a6cccb23619d10c19c25304b355a7dccd4a8e11423dd2382146",
@@ -645,8 +603,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/matklad/once_cell",
       "repository": {
         "Http": {
           "sha256": "b7e5500299e16ebb147ae15a00a942af264cf3688f47923b8fc2cd5858f23ad3",
@@ -665,8 +621,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dylni/os_str_bytes",
       "repository": {
         "Http": {
           "sha256": "9b7820b9daea5457c9f21c69448905d723fbd21136ccf521748f23fd49e723ee",
@@ -685,8 +639,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/cryptocorrosion/cryptocorrosion",
       "repository": {
         "Http": {
           "sha256": "5b40af805b3121feab8a3c29f04d8ad262fa8e0561883e7653e024ae4479e6de",
@@ -719,8 +671,6 @@
         ]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://gitlab.com/CreepySkeleton/proc-macro-error",
       "repository": {
         "Http": {
           "sha256": "da25490ff9892aab3fcf7c36f08cfb902dd3e71ca0f9f9517bea02a73a5ce38c",
@@ -751,8 +701,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://gitlab.com/CreepySkeleton/proc-macro-error",
       "repository": {
         "Http": {
           "sha256": "a1be40180e52ecc98ad80b184934baf3d0d29f979574e439af5a55274b35f869",
@@ -779,8 +727,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/proc-macro2",
       "repository": {
         "Http": {
           "sha256": "60946a68e5f9d28b0dc1c21bb8a97ee7d018a8b322fa57838ba31cc878e22d99",
@@ -805,8 +751,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/quote",
       "repository": {
         "Http": {
           "sha256": "0e4dccaaaf89514f546c693ddc140f729f958c247918a13380cccc6078391acc",
@@ -845,8 +789,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "34af8d1a0e25924bc5b7c43c079c942339d8f0a8b57c39049bef581b46327404",
@@ -869,8 +811,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88",
@@ -892,8 +832,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c",
@@ -917,8 +855,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/regex",
       "repository": {
         "Http": {
           "sha256": "48aaa5748ba571fb95cd2c85c09f629215d3a6ece942baa100950af03a34f733",
@@ -934,8 +870,6 @@
     "regex-syntax 0.6.28": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/regex",
       "repository": {
         "Http": {
           "sha256": "456c603be3e8d448b072f410900c09faf164fbce2d480456f50eea6e25f9c848",
@@ -951,8 +885,6 @@
     "ryu 1.0.19": {
       "common_attrs": {"edition": "2018"},
       "license": "Apache-2.0 OR BSL-1.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/ryu",
       "repository": {
         "Http": {
           "sha256": "6ea1a2d0a644769cc99faa24c3ad26b379b786fe7c36fd3c546254801650e6dd",
@@ -981,8 +913,6 @@
         }
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/serde-rs/serde",
       "repository": {
         "Http": {
           "sha256": "02fc4265df13d6fa1d00ecff087228cc0a2b5f3c0e87e258d8b94a156e984c70",
@@ -1008,8 +938,6 @@
         "edition": "2015"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/serde-rs/serde",
       "repository": {
         "Http": {
           "sha256": "5a9bf7cf98d04a2b28aead066b7496853d4779c9cc183c440dbac457641e19a0",
@@ -1034,8 +962,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/serde-yaml",
       "repository": {
         "Http": {
           "sha256": "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47",
@@ -1051,8 +977,6 @@
     "strsim 0.10.0": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/dguo/strsim-rs",
       "repository": {
         "Http": {
           "sha256": "73473c0e59e6d5812c5dfe2a064a6444949f089e20eec9a2e5506596494e4623",
@@ -1078,8 +1002,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/syn",
       "repository": {
         "Http": {
           "sha256": "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237",
@@ -1104,8 +1026,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/syn",
       "repository": {
         "Http": {
           "sha256": "36147f1a48ae0ec2b5b3bc5b537d267457555a10dc06f3dbc8cb11ba3006d3b1",
@@ -1131,8 +1051,6 @@
         "edition": "2018"
       },
       "license": "Unlicense OR MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/BurntSushi/termcolor",
       "repository": {
         "Http": {
           "sha256": "be55cf8942feac5c765c2c993422806843c9a9a45d4d5c407ad6dd2ea95eb9b6",
@@ -1148,8 +1066,6 @@
     "textwrap 0.16.0": {
       "common_attrs": {"edition": "2021"},
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/mgeisler/textwrap",
       "repository": {
         "Http": {
           "sha256": "222a222a5bfe1bba4a77b45ec488a741b3cb8872e5e499451fd7d0129c9c7c3d",
@@ -1165,8 +1081,6 @@
     "unicode-ident 1.0.6": {
       "common_attrs": {"edition": "2018"},
       "license": "(MIT OR Apache-2.0) AND Unicode-DFS-2016",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/unicode-ident",
       "repository": {
         "Http": {
           "sha256": "84a22b9f218b40614adcb3f4ff08b703773ad44fa9423e4e0d346d5db86e4ebc",
@@ -1182,8 +1096,6 @@
     "unsafe-libyaml 0.2.11": {
       "common_attrs": {"edition": "2021"},
       "license": "MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/dtolnay/unsafe-libyaml",
       "repository": {
         "Http": {
           "sha256": "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861",
@@ -1205,8 +1117,6 @@
     "value-bag 1.11.1": {
       "common_attrs": {"edition": "2021"},
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/sval-rs/value-bag",
       "repository": {
         "Http": {
           "sha256": "943ce29a8a743eb10d6082545d861b24f9d1b160b7d741e0f2cdf726bec909c5",
@@ -1222,8 +1132,6 @@
     "version_check 0.9.4": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/SergioBenitez/version_check",
       "repository": {
         "Http": {
           "sha256": "49874b5167b65d7193b8aba1567f5c7d93d001cafc34600cee003eda787e483f",
@@ -1242,8 +1150,6 @@
         "edition": "2018"
       },
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bytecodealliance/wasi",
       "repository": {
         "Http": {
           "sha256": "9c8d87e72b64a3b4db28d11ce29237c246188f4f51057d65a7eab63b7987e423",
@@ -1287,8 +1193,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/retep998/winapi-rs",
       "repository": {
         "Http": {
           "sha256": "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419",
@@ -1311,7 +1215,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT/Apache-2.0",
-      "package_url": "https://github.com/retep998/winapi-rs",
       "repository": {
         "Http": {
           "sha256": "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6",
@@ -1340,8 +1243,6 @@
         "edition": "2018"
       },
       "license": "Unlicense/MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/BurntSushi/winapi-util",
       "repository": {
         "Http": {
           "sha256": "70ec6ce85bb158151cae5e5c87f95a8e97d2c0c4b001223f33a334e3ce5de178",
@@ -1361,7 +1262,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT/Apache-2.0",
-      "package_url": "https://github.com/retep998/winapi-rs",
       "repository": {
         "Http": {
           "sha256": "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f",
@@ -1393,7 +1293,7 @@
     "cargo_lock": "sha256:23c401bb364fd7603cb618630062c591e3c9fa3a61de1b171d0f38e1efd734b8",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "manifests": "sha256:65f74e0ec523351dba5fe0e04b6b6230610fd746d22715c8af23f6af638dcce0",
-    "resolution": "sha256:745a955b6746c33130f2a3482dbe81ad5b2b29c35b279d1a284873495ff41383",
+    "resolution": "sha256:6ad0c7d9f9421121f5140e4fbdfb43c20651befa3dd146202f81f1c638f52b21",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
     "rustc_release": "1.100.1",
