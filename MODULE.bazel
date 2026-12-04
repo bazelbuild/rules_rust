@@ -107,6 +107,7 @@ use_repo(
     "cargo_bazel.buildifier-linux-amd64",
     "cargo_bazel.buildifier-linux-arm64",
     "cargo_bazel.buildifier-windows-amd64.exe",
+    "cargo_bazel.buildifier-linux-s390x",
     "cargo_bazel_aarch64-apple-darwin",
     "cargo_bazel_aarch64-pc-windows-msvc",
     "cargo_bazel_aarch64-unknown-linux-gnu",

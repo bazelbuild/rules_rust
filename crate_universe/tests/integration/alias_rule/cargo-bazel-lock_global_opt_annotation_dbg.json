@@ -1,11 +1,14 @@
 {
-  "checksum": "426e4653c99c45402310d1d6d1a6e1f10ad2f9268552db8d5573b9a9e2c39ccb",
+  "checksum": "8a45c0babe9728f05f6e937fc536364f1b83bad610b8bbf702ebdf6c12b5d47a",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
     ],
     "aarch64-unknown-linux-gnu": [
       "aarch64-unknown-linux-gnu"
+    ],
+    "s390x-unknown-linux-gnu": [
+      "s390x-unknown-linux-gnu"
     ],
     "wasm32-unknown-unknown": [
       "wasm32-unknown-unknown"
