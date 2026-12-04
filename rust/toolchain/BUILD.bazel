@@ -6,6 +6,13 @@ load("//rust/private:toolchain_utils.bzl", "rust_toolchain_alias", "toolchain_fi
 
 package(default_visibility = ["//visibility:public"])
 
+# Generated `rust_toolchain`s take llvm-tools only under `bazel coverage`, so
+# other builds never fetch them.
+config_setting(
+    name = "collect_code_coverage",
+    values = {"collect_code_coverage": "true"},
+)
+
 toolchain_files(
     name = "current_clippy_files",
     tool = "clippy",
