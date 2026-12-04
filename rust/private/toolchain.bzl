@@ -603,6 +603,7 @@ def _rust_toolchain_impl(ctx):
         rust_std = sysroot.rust_std,
         rust_std_dylib = ctx.attr.rust_std[rust_common.stdlib_info].std_dylib,
         rust_std_paths = depset([file.dirname for file in sysroot.rust_std.to_list()]),
+        rust_std_notices = depset(ctx.files.rust_std_notices),
         rustc = sysroot.rustc,
         rustc_lib = sysroot.rustc_lib,
         rustfmt = sysroot.rustfmt,
@@ -855,6 +856,16 @@ rust_toolchain = rule(
         "rust_std": attr.label(
             doc = "The Rust standard library.",
             mandatory = True,
+        ),
+        "rust_std_notices": attr.label(
+            doc = (
+                "The copyright and license notices of the Rust standard library, which every " +
+                "binary the toolchain links carries: the release's `share/doc/rust/" +
+                "COPYRIGHT-library.html`, which holds the notice of every crate the standard " +
+                "library is built from. A binary's license report reads it from the " +
+                "toolchain's `rust_std_notices`."
+            ),
+            allow_files = True,
         ),
         "rustc": attr.label(
             doc = "The location of the `rustc` binary. Can be a direct source or a filegroup containing one item.",
