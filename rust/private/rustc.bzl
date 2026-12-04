@@ -21,6 +21,7 @@ load(
     "CPP_LINK_DYNAMIC_LIBRARY_ACTION_NAME",
     "CPP_LINK_EXECUTABLE_ACTION_NAME",
     "CPP_LINK_STATIC_LIBRARY_ACTION_NAME",
+    "LINKSTAMP_COMPILE_ACTION_NAME",
 )
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_debug_helper.bzl", "create_debug_packager_actions")
@@ -172,8 +173,11 @@ def get_compilation_mode_opts(ctx, toolchain):
     return toolchain.compilation_mode_opts[comp_mode]
 
 def _are_linkstamps_supported(feature_configuration):
-    # Are linkstamps supported by the C++ toolchain?
-    return (cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "linkstamps") and
+    # Can the C++ toolchain compile linkstamps? rustc is handed the compiled
+    # objects directly, so the `linkstamps` feature, which only controls how a
+    # C++ link consumes them, is not needed. Toolchains that opt out of legacy
+    # features, such as the one from `apple_support`, do not define it.
+    return (cc_common.action_is_enabled(feature_configuration = feature_configuration, action_name = LINKSTAMP_COMPILE_ACTION_NAME) and
             # Is Bazel recent enough to support Starlark linkstamps?
             hasattr(cc_common, "register_linkstamp_compile_action"))
 
