@@ -1,82 +1,69 @@
 """Test that $(location) in rustc_env expands compile_data targets in rust_test."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//test/unit:common.bzl", "assert_env_value")
-
-def _find_action(tut, mnemonic):
-    for action in tut.actions:
-        if action.mnemonic == mnemonic:
-            return action
-    return None
 
 # ---------------------------------------------------------------------------
 # Test: standalone rust_test with generated compile_data in rustc_env
 # ---------------------------------------------------------------------------
 
-def _standalone_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    action = _find_action(tut, "Rustc")
-    if not action:
-        fail("No Rustc action found")
-    expected = "${pwd}/" + ctx.bin_dir.path + "/test/unit/compile_data_env/generated.txt"
-    assert_env_value(env, action, "GENERATED_PATH", expected)
-    return analysistest.end(env)
+def _standalone_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    expected = "${pwd}/" + env.ctx.bin_dir.path + "/test/unit/compile_data_env/generated.txt"
+    action.env().contains_at_least({"GENERATED_PATH": expected})
 
-standalone_compile_data_env_test = analysistest.make(_standalone_test_impl)
-
-# ---------------------------------------------------------------------------
-# Test: rust_test wrapping a crate with source compile_data in rustc_env
-# ---------------------------------------------------------------------------
-
-def _crate_wrap_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    action = _find_action(tut, "Rustc")
-    if not action:
-        fail("No Rustc action found")
-    assert_env_value(env, action, "DATA_PATH", "test/unit/compile_data_env/data.txt")
-    return analysistest.end(env)
-
-crate_wrap_compile_data_env_test = analysistest.make(_crate_wrap_test_impl)
-
-# ---------------------------------------------------------------------------
-# Subjects and test suite
-# ---------------------------------------------------------------------------
-
-def _test_subjects():
-    write_file(
-        name = "gen_file",
+def _standalone_compile_data_env_test(name):
+    util.helper_target(
+        write_file,
+        name = name + "_gen_file",
         out = "generated.txt",
         content = ["hello"],
         newline = "unix",
     )
 
     # Standalone test: compile_data with a generated file
-    rust_test(
-        name = "standalone_test",
+    util.helper_target(
+        rust_test,
+        name = name + "_target",
         srcs = ["test.rs"],
-        compile_data = [":gen_file"],
+        compile_data = [name + "_gen_file"],
         edition = "2021",
         rustc_env = {
-            "GENERATED_PATH": "$(execpath :gen_file)",
+            "GENERATED_PATH": "$(execpath :{}_gen_file)".format(name),
         },
     )
 
+    analysis_test(
+        name = name,
+        impl = _standalone_test_impl,
+        target = name + "_target",
+    )
+
+# ---------------------------------------------------------------------------
+# Test: rust_test wrapping a crate with source compile_data in rustc_env
+# ---------------------------------------------------------------------------
+
+def _crate_wrap_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    action.env().contains_at_least({"DATA_PATH": "test/unit/compile_data_env/data.txt"})
+
+def _crate_wrap_compile_data_env_test(name):
     # Crate-wrap test: compile_data with a source file (not generated,
     # to avoid triggering transform_sources which has a separate bug
     # with crate= + generated compile_data)
-    rust_library(
-        name = "mylib",
+    util.helper_target(
+        rust_library,
+        name = name + "_mylib",
         srcs = ["lib.rs"],
         edition = "2021",
     )
 
-    rust_test(
-        name = "crate_wrap_test",
-        crate = ":mylib",
+    util.helper_target(
+        rust_test,
+        name = name + "_target",
+        crate = name + "_mylib",
         compile_data = ["data.txt"],
         edition = "2021",
         rustc_env = {
@@ -84,28 +71,26 @@ def _test_subjects():
         },
     )
 
+    analysis_test(
+        name = name,
+        impl = _crate_wrap_test_impl,
+        target = name + "_target",
+    )
+
+# ---------------------------------------------------------------------------
+# Test suite
+# ---------------------------------------------------------------------------
+
 def compile_data_env_test_suite(name):
     """Entry-point macro called from the BUILD file.
 
     Args:
         name: Name of the macro.
     """
-    _test_subjects()
-
-    standalone_compile_data_env_test(
-        name = "standalone_compile_data_env_test",
-        target_under_test = ":standalone_test",
-    )
-
-    crate_wrap_compile_data_env_test(
-        name = "crate_wrap_compile_data_env_test",
-        target_under_test = ":crate_wrap_test",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":standalone_compile_data_env_test",
-            ":crate_wrap_compile_data_env_test",
+            _standalone_compile_data_env_test,
+            _crate_wrap_compile_data_env_test,
         ],
     )

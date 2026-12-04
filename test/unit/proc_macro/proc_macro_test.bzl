@@ -1,94 +1,83 @@
 """Unittest to verify proc-macro targets"""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_proc_macro", "rust_test")
-load(
-    "//test/unit:common.bzl",
-    "assert_action_mnemonic",
-    "assert_argv_contains",
-    "assert_list_contains_adjacent_elements",
-    "assert_list_contains_adjacent_elements_not",
-)
 
-def _proc_macro_test_targets(edition):
-    """Define a set of `rust_proc_macro` targets for testing
+def _has_adjacent(items, pair):
+    return any([items[i:i + len(pair)] == pair for i in range(len(items) - len(pair) + 1)])
 
-    Args:
-        edition (str): The rust edition to use for the new targets
-    """
-    rust_proc_macro(
-        name = "proc_macro_{}".format(edition),
-        srcs = [
-            "proc_macro_{}.rs".format(edition),
-        ],
-        edition = edition,
-        visibility = ["//test:__subpackages__"],
-    )
-
-    rust_test(
-        name = "wrapper_rule_for_macro_{}".format(edition),
-        crate = ":proc_macro_{}".format(edition),
-        edition = edition,
-    )
-
-def _unit_test_impl(ctx, edition, is_wrapper):
-    env = analysistest.begin(ctx)
-    actions = analysistest.target_under_test(env).actions
-    action = actions[0]
-    assert_action_mnemonic(env, action, "Rustc")
+def _unit_test_impl(env, target, edition, is_wrapper):
+    action = env.expect.that_target(target).action_named("Rustc")
 
     if edition == "2015":
         # Edition 2015 does not use `--extern proc_macro` instead this
         # must be explicitly set in Rust code.
-        assert_list_contains_adjacent_elements_not(env, action.argv, ["--extern", "proc_macro"])
+        env.expect.where(
+            detail = "Expected argv not to contain adjacent flags ['--extern', 'proc_macro']",
+        ).that_bool(_has_adjacent(action.actual.argv, ["--extern", "proc_macro"])).equals(False)
     elif edition == "2018":
         # `--extern proc_macro` is required to resolve build proc-macro
-        assert_list_contains_adjacent_elements(env, action.argv, ["--extern", "proc_macro"])
+        env.expect.where(
+            detail = "Expected argv to contain adjacent flags ['--extern', 'proc_macro']",
+        ).that_bool(_has_adjacent(action.actual.argv, ["--extern", "proc_macro"])).equals(True)
         if not is_wrapper:
-            assert_argv_contains(env, action, "--edition=2018")
+            action.argv().contains("--edition=2018")
     else:
         fail("Unexpected edition")
 
-    return analysistest.end(env)
+def _extern_flag_not_passed_when_compiling_macro_2015_impl(env, target):
+    _unit_test_impl(env, target, "2015", False)
 
-def _extern_flag_not_passed_when_compiling_macro_2015_impl(ctx):
-    return _unit_test_impl(ctx, "2015", False)
-
-def _extern_flag_passed_when_compiling_macro_2018_impl(ctx):
-    return _unit_test_impl(ctx, "2018", False)
-
-def _extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_impl(ctx):
-    return _unit_test_impl(ctx, "2015", True)
-
-def _extern_flag_passed_when_compiling_macro_wrapper_rule_2018_impl(ctx):
-    return _unit_test_impl(ctx, "2018", True)
-
-extern_flag_not_passed_when_compiling_macro_2015_test = analysistest.make(_extern_flag_not_passed_when_compiling_macro_2015_impl)
-extern_flag_passed_when_compiling_macro_2018_test = analysistest.make(_extern_flag_passed_when_compiling_macro_2018_impl)
-extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_test = analysistest.make(_extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_impl)
-extern_flag_passed_when_compiling_macro_wrapper_rule_2018_test = analysistest.make(_extern_flag_passed_when_compiling_macro_wrapper_rule_2018_impl)
-
-def _proc_macro_test():
-    """Generate targets and tests"""
-
-    _proc_macro_test_targets("2015")
-    _proc_macro_test_targets("2018")
-
-    extern_flag_not_passed_when_compiling_macro_2015_test(
-        name = "extern_flag_not_passed_when_compiling_macro_2015",
-        target_under_test = ":proc_macro_2015",
+def _extern_flag_not_passed_when_compiling_macro_2015(name):
+    analysis_test(
+        name = name,
+        impl = _extern_flag_not_passed_when_compiling_macro_2015_impl,
+        target = ":proc_macro_2015",
     )
-    extern_flag_passed_when_compiling_macro_2018_test(
-        name = "extern_flag_passed_when_compiling_macro_2018",
-        target_under_test = ":proc_macro_2018",
+
+def _extern_flag_passed_when_compiling_macro_2018_impl(env, target):
+    _unit_test_impl(env, target, "2018", False)
+
+def _extern_flag_passed_when_compiling_macro_2018(name):
+    analysis_test(
+        name = name,
+        impl = _extern_flag_passed_when_compiling_macro_2018_impl,
+        target = ":proc_macro_2018",
     )
-    extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_test(
-        name = "extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015",
-        target_under_test = ":wrapper_rule_for_macro_2015",
+
+def _extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_impl(env, target):
+    _unit_test_impl(env, target, "2015", True)
+
+def _extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015(name):
+    util.helper_target(
+        rust_test,
+        name = name + "_wrapper",
+        crate = ":proc_macro_2015",
+        edition = "2015",
     )
-    extern_flag_passed_when_compiling_macro_wrapper_rule_2018_test(
-        name = "extern_flag_passed_when_compiling_macro_wrapper_rule_2018",
-        target_under_test = ":wrapper_rule_for_macro_2018",
+
+    analysis_test(
+        name = name,
+        impl = _extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015_impl,
+        target = name + "_wrapper",
+    )
+
+def _extern_flag_passed_when_compiling_macro_wrapper_rule_2018_impl(env, target):
+    _unit_test_impl(env, target, "2018", True)
+
+def _extern_flag_passed_when_compiling_macro_wrapper_rule_2018(name):
+    util.helper_target(
+        rust_test,
+        name = name + "_wrapper",
+        crate = ":proc_macro_2018",
+        edition = "2018",
+    )
+
+    analysis_test(
+        name = name,
+        impl = _extern_flag_passed_when_compiling_macro_wrapper_rule_2018_impl,
+        target = name + "_wrapper",
     )
 
 def proc_macro_test_suite(name):
@@ -97,14 +86,22 @@ def proc_macro_test_suite(name):
     Args:
         name: Name of the macro.
     """
-    _proc_macro_test()
+    for edition in ["2015", "2018"]:
+        rust_proc_macro(
+            name = "proc_macro_{}".format(edition),
+            srcs = [
+                "proc_macro_{}.rs".format(edition),
+            ],
+            edition = edition,
+            visibility = ["//test:__subpackages__"],
+        )
 
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":extern_flag_not_passed_when_compiling_macro_2015",
-            ":extern_flag_passed_when_compiling_macro_2018",
-            ":extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015",
-            ":extern_flag_passed_when_compiling_macro_wrapper_rule_2018",
+            _extern_flag_not_passed_when_compiling_macro_2015,
+            _extern_flag_passed_when_compiling_macro_2018,
+            _extern_flag_not_passed_when_compiling_macro_wrapper_rule_2015,
+            _extern_flag_passed_when_compiling_macro_wrapper_rule_2018,
         ],
     )
