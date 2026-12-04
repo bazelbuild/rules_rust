@@ -153,17 +153,14 @@ def xcode_test_suite(name):
     )
 
     # Platforms no registered C++ toolchain matches, so the Rust toolchain is
-    # the only source of the SDK.
+    # the only source of the SDK. They have no `os` or `cpu` constraint
+    # because the Apple C++ toolchains of a macOS host would match those.
     native.constraint_setting(name = "mock")
     for platform in ["macos", "ios_simulator", "macos_from_linux"]:
         native.constraint_value(name = platform + "_mock", constraint_setting = ":mock")
         native.platform(
             name = platform,
-            constraint_values = [
-                "@platforms//cpu:aarch64",
-                "@platforms//os:ios" if platform == "ios_simulator" else "@platforms//os:macos",
-                ":{}_mock".format(platform),
-            ],
+            constraint_values = [":{}_mock".format(platform)],
         )
 
     _mock_toolchain(
