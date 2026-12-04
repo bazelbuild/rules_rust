@@ -25,6 +25,7 @@ load(
     "is_std_dylib",
     "make_static_lib_symlink",
 )
+load("//rust/private:xcode.bzl", "xcode_action_requirements")
 load("//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 
 def _rust_stdlib_filegroup_impl(ctx):
@@ -565,6 +566,8 @@ def _rust_toolchain_impl(ctx):
     # values (e.g. unset, or channel labels like "nightly" without a version).
     version_semver = semver(ctx.attr.version) if _is_semver_string(ctx.attr.version) else None
 
+    xcode = xcode_action_requirements(ctx.attr.xcode_config, exec_triple, target_triple)
+
     toolchain = platform_common.ToolchainInfo(
         all_files = depset(transitive = [sysroot.tree_files, support_files]),
         support_files = support_files,
@@ -621,6 +624,8 @@ def _rust_toolchain_impl(ctx):
         target_triple = target_triple,
         version = ctx.attr.version,
         version_semver = version_semver,
+        xcode_env = xcode.env,
+        xcode_execution_requirements = xcode.execution_requirements,
         require_explicit_unstable_features = _require_explicit_unstable_features(ctx),
 
         # Experimental and incompatible flags
@@ -903,6 +908,14 @@ rust_toolchain = rule(
         "version": attr.string(
             doc = "The version of the Rust compiler (e.g. `1.94.1`).",
             default = "",
+        ),
+        "xcode_config": attr.label(
+            doc = (
+                "The Xcode configuration used to locate the Apple SDK for actions that have no C++ toolchain. " +
+                "It only applies when `exec_triple` is macOS and `target_triple` is an Apple target. " +
+                "Use `@rules_rust//rust/toolchain:current_xcode_config` for the Xcode Bazel selected."
+            ),
+            providers = [apple_common.XcodeVersionConfig],
         ),
         "_codegen_units": attr.label(
             default = Label("//rust/settings:codegen_units"),
