@@ -3,6 +3,7 @@ load(
     ":settings.bzl",
     "always_enable_metadata_output_groups",
     "capture_clippy_output",
+    "cc_common_supports_path_mapping",
     "clippy_error_format",
     "clippy_flag",
     "clippy_flags",
@@ -65,6 +66,8 @@ bzl_library(
 always_enable_metadata_output_groups()
 
 capture_clippy_output()
+
+cc_common_supports_path_mapping()
 
 clippy_flag()
 
