@@ -12,65 +12,70 @@ rustc flag documentation:
   https://doc.rust-lang.org/rustc/codegen-options/index.html#extra-filename
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//test/unit:common.bzl", "assert_argv_contains_prefix")
 
-def _codegen_disambiguation_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    assert_argv_contains_prefix(env, tut.actions[0], "--codegen=metadata=-")
-    assert_argv_contains_prefix(env, tut.actions[0], "--codegen=extra-filename=-")
-    return analysistest.end(env)
+def _codegen_disambiguation_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    action.argv().contains_predicate(matching.str_startswith("--codegen=metadata=-"))
+    action.argv().contains_predicate(matching.str_startswith("--codegen=extra-filename=-"))
 
-codegen_disambiguation_test = analysistest.make(
-    _codegen_disambiguation_test_impl,
-)
-
-def _codegen_disambiguation_targets():
-    rust_binary(
-        name = "my_binary",
+def _rust_test_srcs_codegen_disambiguation_test(name):
+    util.helper_target(
+        rust_test,
+        name = name + "_target",
         srcs = ["foo.rs"],
         edition = "2018",
     )
 
-    rust_library(
-        name = "my_library",
+    analysis_test(
+        name = name,
+        impl = _codegen_disambiguation_test_impl,
+        target = name + "_target",
+    )
+
+def _rust_test_crate_from_bin_codegen_disambiguation_test(name):
+    util.helper_target(
+        rust_binary,
+        name = name + "_binary",
         srcs = ["foo.rs"],
         edition = "2018",
     )
 
-    rust_test(
-        name = "my_test_with_srcs",
+    util.helper_target(
+        rust_test,
+        name = name + "_target",
+        crate = name + "_binary",
+        edition = "2018",
+    )
+
+    analysis_test(
+        name = name,
+        impl = _codegen_disambiguation_test_impl,
+        target = name + "_target",
+    )
+
+def _rust_test_crate_from_lib_codegen_disambiguation_test(name):
+    util.helper_target(
+        rust_library,
+        name = name + "_library",
         srcs = ["foo.rs"],
         edition = "2018",
     )
 
-    codegen_disambiguation_test(
-        name = "rust_test_srcs_codegen_disambiguation_test",
-        target_under_test = ":my_test_with_srcs",
-    )
-
-    rust_test(
-        name = "my_test_with_crate_from_bin",
-        crate = "my_binary",
+    util.helper_target(
+        rust_test,
+        name = name + "_target",
+        crate = name + "_library",
         edition = "2018",
     )
 
-    codegen_disambiguation_test(
-        name = "rust_test_crate_from_bin_codegen_disambiguation_test",
-        target_under_test = ":my_test_with_crate_from_bin",
-    )
-
-    rust_test(
-        name = "my_test_with_crate_from_lib",
-        crate = "my_library",
-        edition = "2018",
-    )
-
-    codegen_disambiguation_test(
-        name = "rust_test_crate_from_lib_codegen_disambiguation_test",
-        target_under_test = ":my_test_with_crate_from_lib",
+    analysis_test(
+        name = name,
+        impl = _codegen_disambiguation_test_impl,
+        target = name + "_target",
     )
 
 def codegen_disambiguation_test_suite(name):
@@ -79,14 +84,11 @@ def codegen_disambiguation_test_suite(name):
     Args:
         name: Name of the macro.
     """
-
-    _codegen_disambiguation_targets()
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":rust_test_srcs_codegen_disambiguation_test",
-            ":rust_test_crate_from_bin_codegen_disambiguation_test",
-            ":rust_test_crate_from_lib_codegen_disambiguation_test",
+            _rust_test_srcs_codegen_disambiguation_test,
+            _rust_test_crate_from_bin_codegen_disambiguation_test,
+            _rust_test_crate_from_lib_codegen_disambiguation_test,
         ],
     )
