@@ -866,7 +866,7 @@ def collect_inputs(
     if toolchain.target_json:
         nolinkstamp_compile_direct_inputs.append(toolchain.target_json)
 
-    if linker_script:
+    if linker_script and not experimental_use_cc_common_link:
         nolinkstamp_compile_direct_inputs.append(linker_script)
 
     if not cc_toolchain:
@@ -1402,7 +1402,7 @@ def construct_arguments(
     rustc_flags.add(toolchain.target_flag_value, format = "--target=%s")
     if hasattr(attr, "crate_features"):
         rustc_flags.add_all(getattr(attr, "crate_features"), before_each = "--cfg", format_each = 'feature="%s"')
-    if linker_script:
+    if linker_script and ("link" in emit or add_flags_for_binary):
         rustc_flags.add(linker_script, format = "--codegen=link-arg=-T%s")
 
     # Tell Rustc where to find the standard library (or libcore). Use the
@@ -2201,6 +2201,13 @@ def rustc_compile_action(
             pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
             additional_linker_outputs.append(pdb_file)
 
+        user_link_flags = []
+        additional_linker_inputs = []
+        linker_script = getattr(ctx.file, "linker_script", None)
+        if linker_script:
+            user_link_flags.append("-Wl,-T," + linker_script.path)
+            additional_linker_inputs.append(linker_script)
+
         linking_outputs = cc_common.link(
             actions = ctx.actions,
             feature_configuration = feature_configuration,
@@ -2208,7 +2215,9 @@ def rustc_compile_action(
             linking_contexts = linking_contexts,
             compilation_outputs = compilation_outputs,
             name = output_relative_to_package,
+            user_link_flags = user_link_flags,
             stamp = ctx.attr.stamp,
+            additional_inputs = additional_linker_inputs,
             main_output = crate_info.output,
             output_type = "executable" if crate_info.type == "bin" else "dynamic_library",
             additional_outputs = additional_linker_outputs,
