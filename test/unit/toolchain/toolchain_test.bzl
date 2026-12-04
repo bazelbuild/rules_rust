@@ -1,151 +1,117 @@
 """Unit tests for rust toolchains."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust_toolchain_test_target_json//:defs.bzl", "TARGET_JSON")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_lto_flag")
 load("//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain")
 load("//rust/platform:triple.bzl", "triple")
 
-def _toolchain_specifies_target_triple_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    toolchain_info = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
-
-    asserts.equals(env, None, toolchain_info.target_json)
-    asserts.equals(env, "toolchain-test-triple", toolchain_info.target_flag_value)
-    asserts.equals(env, triple("toolchain-test-triple"), toolchain_info.target_triple)
-    asserts.equals(env, "toolchain", toolchain_info.target_arch)
-
-    return analysistest.end(env)
-
-def _toolchain_specifies_target_json_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _toolchain_specifies_target_triple_test_impl(env, target):
     toolchain_info = target[platform_common.ToolchainInfo]
 
-    asserts.equals(env, None, toolchain_info.target_triple)
-    asserts.equals(env, "x86_64", toolchain_info.target_arch)
+    env.expect.where(
+        detail = "target_json should be None",
+    ).that_bool(toolchain_info.target_json == None).equals(True)
+    env.expect.that_str(toolchain_info.target_flag_value).equals("toolchain-test-triple")
+    env.expect.where(
+        detail = "target_triple should equal triple('toolchain-test-triple')",
+    ).that_bool(toolchain_info.target_triple == triple("toolchain-test-triple")).equals(True)
+    env.expect.that_str(toolchain_info.target_arch).equals("toolchain")
+
+def _toolchain_specifies_target_json_test_impl(env, target):
+    toolchain_info = target[platform_common.ToolchainInfo]
+
+    env.expect.where(
+        detail = "target_triple should be None",
+    ).that_bool(toolchain_info.target_triple == None).equals(True)
+    env.expect.that_str(toolchain_info.target_arch).equals("x86_64")
 
     # The specific name here is not as valuable as identifying that `target_json` is a json file
     expected_basename = "{}.target.json".format(target.label.name)
-    asserts.equals(env, expected_basename, toolchain_info.target_json.basename)
+    env.expect.that_str(toolchain_info.target_json.basename).equals(expected_basename)
 
     # The value is expected to be to a generated file in bazel-out.
-    asserts.equals(env, "File", type(toolchain_info.target_flag_value))
+    env.expect.that_str(type(toolchain_info.target_flag_value)).equals("File")
     target_path = toolchain_info.target_flag_value.path
-    asserts.true(env, target_path.startswith("bazel-out/"))
-    asserts.true(env, target_path.endswith("/bin/{}/{}".format(ctx.label.package, expected_basename)))
+    env.expect.where(
+        detail = "target_flag_value.path ({}) should start with 'bazel-out/'".format(target_path),
+    ).that_bool(target_path.startswith("bazel-out/")).equals(True)
+    expected_suffix = "/bin/{}/{}".format(env.ctx.label.package, expected_basename)
+    env.expect.where(
+        detail = "target_flag_value.path ({}) should end with '{}'".format(target_path, expected_suffix),
+    ).that_bool(target_path.endswith(expected_suffix)).equals(True)
 
-    return analysistest.end(env)
+def _toolchain_location_expands_linkflags_impl(env, target):
+    toolchain_info = target[platform_common.ToolchainInfo]
+    user_link_flags = toolchain_info.stdlib_linkflags.linking_context.linker_inputs.to_list()[0].user_link_flags
 
-def _toolchain_location_expands_linkflags_impl(ctx):
-    env = analysistest.begin(ctx)
-    toolchain_info = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
+    env.expect.that_str(user_link_flags[0]).equals("test:test/unit/toolchain/config.txt")
+    env.expect.that_str(user_link_flags[1]).equals("test:sysroot=" + toolchain_info.sysroot)
 
-    asserts.equals(
-        env,
-        "test:test/unit/toolchain/config.txt",
-        toolchain_info.stdlib_linkflags.linking_context.linker_inputs.to_list()[0].user_link_flags[0],
-    )
-    asserts.equals(
-        env,
-        "test:sysroot=" + toolchain_info.sysroot,
-        toolchain_info.stdlib_linkflags.linking_context.linker_inputs.to_list()[0].user_link_flags[1],
-    )
+def _toolchain_location_expands_extra_rustc_flags_impl(env, target):
+    toolchain_info = target[platform_common.ToolchainInfo]
 
-    return analysistest.end(env)
-
-def _toolchain_location_expands_extra_rustc_flags_impl(ctx):
-    env = analysistest.begin(ctx)
-    toolchain_info = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
-
-    asserts.equals(
-        env,
+    env.expect.that_str(toolchain_info.extra_rustc_flags[0]).equals(
         "extra_rustc_flags:test/unit/toolchain/config.txt",
-        toolchain_info.extra_rustc_flags[0],
     )
-    asserts.equals(
-        env,
+    env.expect.that_str(toolchain_info.extra_rustc_flags[1]).equals(
         "extra_rustc_flags:sysroot=" + toolchain_info.sysroot,
-        toolchain_info.extra_rustc_flags[1],
     )
 
-    return analysistest.end(env)
+def _toolchain_uses_custom_lto_flag_test_impl(env, target):
+    toolchain_info = target[platform_common.ToolchainInfo]
 
-def _toolchain_uses_custom_lto_flag_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    toolchain_info = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
+    env.expect.that_str(toolchain_info.lto.mode).equals("fat")
 
-    asserts.equals(env, "fat", toolchain_info.lto.mode)
-
-    return analysistest.end(env)
-
-def _std_libs_support_srcs_outside_package_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    actions = analysistest.target_actions(env)
-
-    symlinks = [a for a in actions if a.mnemonic == "Symlink"]
-    asserts.equals(env, 2, len(symlinks))
+def _std_libs_support_srcs_outside_package_test_impl(env, target):
+    symlinks = [a for a in target.actions if a.mnemonic == "Symlink"]
+    env.expect.that_collection(symlinks).has_size(2)
 
     rlib_symlink = symlinks[0].outputs.to_list()[0]
-    asserts.equals(env, tut.label.package + "/core.rlib", rlib_symlink.short_path)
+    env.expect.that_file(rlib_symlink).short_path_equals(target.label.package + "/core.rlib")
 
     a_symlink = symlinks[1].outputs.to_list()[0]
-    asserts.equals(env, tut.label.package + "/libcore.a", a_symlink.short_path)
+    env.expect.that_file(a_symlink).short_path_equals(target.label.package + "/libcore.a")
 
-    return analysistest.end(env)
-
-toolchain_specifies_target_triple_test = analysistest.make(_toolchain_specifies_target_triple_test_impl)
-toolchain_specifies_target_json_test = analysistest.make(_toolchain_specifies_target_json_test_impl)
-toolchain_location_expands_linkflags_test = analysistest.make(_toolchain_location_expands_linkflags_impl)
-toolchain_location_expands_extra_rustc_flags_test = analysistest.make(_toolchain_location_expands_extra_rustc_flags_impl)
-toolchain_uses_custom_lto_flag_test = analysistest.make(_toolchain_uses_custom_lto_flag_test_impl)
-std_libs_support_srcs_outside_package_test = analysistest.make(_std_libs_support_srcs_outside_package_test_impl)
-
-def _define_test_targets():
-    native.filegroup(
+def _define_shared_targets():
+    util.helper_target(
+        native.filegroup,
         name = "stdlib_srcs",
         srcs = ["config.txt"],
     )
-    rust_stdlib_filegroup(
+    util.helper_target(
+        rust_stdlib_filegroup,
         name = "std_libs",
         srcs = [":stdlib_srcs"],
     )
-
-    rust_stdlib_filegroup(
-        name = "std_libs_with_srcs_outside_package",
-        srcs = ["//test/unit/toolchain/subpackage:std_libs_srcs"],
-    )
-
-    native.filegroup(
-        name = "target_json",
-        srcs = ["toolchain-test-triple.json"],
-    )
-
-    write_file(
+    util.helper_target(
+        write_file,
         name = "mock_rustc",
         out = "mock_rustc.exe",
         content = [],
         is_executable = True,
     )
-
-    write_file(
+    util.helper_target(
+        write_file,
         name = "mock_rust_lld",
         out = "mock_rust_lld.exe",
         content = [],
         is_executable = True,
     )
-
-    write_file(
+    util.helper_target(
+        write_file,
         name = "mock_rustdoc",
         out = "mock_rustdoc.exe",
         content = [],
         is_executable = True,
     )
 
-    rust_toolchain(
-        name = "rust_triple_toolchain",
+def _toolchain_specifies_target_triple_test(name):
+    util.helper_target(
+        rust_toolchain,
+        name = name + "_toolchain",
         binary_ext = "",
         dylib_ext = ".so",
         exec_triple = "x86_64-unknown-none",
@@ -157,11 +123,16 @@ def _define_test_targets():
         stdlib_linkflags = [],
         target_triple = "toolchain-test-triple",
     )
+    analysis_test(
+        name = name,
+        impl = _toolchain_specifies_target_triple_test_impl,
+        target = ":" + name + "_toolchain",
+    )
 
-    encoded_target_json = json.encode(TARGET_JSON)
-
-    rust_toolchain(
-        name = "rust_json_toolchain",
+def _toolchain_specifies_target_json_test(name):
+    util.helper_target(
+        rust_toolchain,
+        name = name + "_toolchain",
         binary_ext = "",
         dylib_ext = ".so",
         exec_triple = "x86_64-unknown-none",
@@ -171,11 +142,18 @@ def _define_test_targets():
         linker = ":mock_rust_lld",
         staticlib_ext = ".a",
         stdlib_linkflags = [],
-        target_json = encoded_target_json,
+        target_json = json.encode(TARGET_JSON),
+    )
+    analysis_test(
+        name = name,
+        impl = _toolchain_specifies_target_json_test_impl,
+        target = ":" + name + "_toolchain",
     )
 
-    rust_toolchain(
-        name = "rust_inline_json_toolchain",
+def _toolchain_specifies_inline_target_json_test(name):
+    util.helper_target(
+        rust_toolchain,
+        name = name + "_toolchain",
         binary_ext = "",
         dylib_ext = ".so",
         exec_triple = "x86_64-unknown-none",
@@ -195,9 +173,16 @@ def _define_test_targets():
             },
         ),
     )
+    analysis_test(
+        name = name,
+        impl = _toolchain_specifies_target_json_test_impl,
+        target = ":" + name + "_toolchain",
+    )
 
-    rust_toolchain(
-        name = "rust_location_expand_toolchain",
+def _define_location_expand_toolchain(name):
+    util.helper_target(
+        rust_toolchain,
+        name = name + "_toolchain",
         binary_ext = "",
         dylib_ext = ".so",
         exec_triple = "x86_64-unknown-none",
@@ -207,21 +192,42 @@ def _define_test_targets():
         linker = ":mock_rust_lld",
         staticlib_ext = ".a",
         stdlib_linkflags = ["test:$(location :stdlib_srcs)", "test:sysroot=$(RUST_SYSROOT)"],
-        extra_rustc_flags = ["extra_rustc_flags:$(location :stdlib_srcs)", "extra_rustc_flags:sysroot=$(RUST_SYSROOT)"],
-        target_json = encoded_target_json,
+        extra_rustc_flags = [
+            "extra_rustc_flags:$(location :stdlib_srcs)",
+            "extra_rustc_flags:sysroot=$(RUST_SYSROOT)",
+        ],
+        target_json = json.encode(TARGET_JSON),
     )
 
-    rust_lto_flag(
-        name = "fat_lto",
+def _toolchain_location_expands_linkflags_test(name):
+    _define_location_expand_toolchain(name)
+    analysis_test(
+        name = name,
+        impl = _toolchain_location_expands_linkflags_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _toolchain_location_expands_extra_rustc_flags_test(name):
+    _define_location_expand_toolchain(name)
+    analysis_test(
+        name = name,
+        impl = _toolchain_location_expands_extra_rustc_flags_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _toolchain_uses_custom_lto_flag_test(name):
+    util.helper_target(
+        rust_lto_flag,
+        name = name + "_fat_lto",
         build_setting_default = "fat",
     )
-
-    rust_toolchain(
-        name = "rust_custom_lto_toolchain",
+    util.helper_target(
+        rust_toolchain,
+        name = name + "_toolchain",
         binary_ext = "",
         dylib_ext = ".so",
         exec_triple = "x86_64-unknown-none",
-        lto = ":fat_lto",
+        lto = ":" + name + "_fat_lto",
         rust_doc = ":mock_rustdoc",
         rust_std = ":std_libs",
         rustc = ":mock_rustc",
@@ -230,6 +236,23 @@ def _define_test_targets():
         stdlib_linkflags = [],
         target_triple = "toolchain-test-triple",
     )
+    analysis_test(
+        name = name,
+        impl = _toolchain_uses_custom_lto_flag_test_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _std_libs_support_srcs_outside_package_test(name):
+    util.helper_target(
+        rust_stdlib_filegroup,
+        name = name + "_std_libs",
+        srcs = ["//test/unit/toolchain/subpackage:std_libs_srcs"],
+    )
+    analysis_test(
+        name = name,
+        impl = _std_libs_support_srcs_outside_package_test_impl,
+        target = ":" + name + "_std_libs",
+    )
 
 def toolchain_test_suite(name):
     """Entry-point macro called from the BUILD file.
@@ -237,46 +260,17 @@ def toolchain_test_suite(name):
     Args:
         name (str): The name of the test suite.
     """
-    _define_test_targets()
+    _define_shared_targets()
 
-    toolchain_specifies_target_triple_test(
-        name = "toolchain_specifies_target_triple_test",
-        target_under_test = ":rust_triple_toolchain",
-    )
-    toolchain_specifies_target_json_test(
-        name = "toolchain_specifies_target_json_test",
-        target_under_test = ":rust_json_toolchain",
-    )
-    toolchain_specifies_target_json_test(
-        name = "toolchain_specifies_inline_target_json_test",
-        target_under_test = ":rust_inline_json_toolchain",
-    )
-    toolchain_location_expands_linkflags_test(
-        name = "toolchain_location_expands_linkflags_test",
-        target_under_test = ":rust_location_expand_toolchain",
-    )
-    toolchain_location_expands_extra_rustc_flags_test(
-        name = "toolchain_location_expands_extra_rustc_flags_test",
-        target_under_test = ":rust_location_expand_toolchain",
-    )
-    toolchain_uses_custom_lto_flag_test(
-        name = "toolchain_uses_custom_lto_flag_test",
-        target_under_test = ":rust_custom_lto_toolchain",
-    )
-    std_libs_support_srcs_outside_package_test(
-        name = "std_libs_support_srcs_outside_package_test",
-        target_under_test = ":std_libs_with_srcs_outside_package",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":toolchain_specifies_target_triple_test",
-            ":toolchain_specifies_target_json_test",
-            ":toolchain_specifies_inline_target_json_test",
-            ":toolchain_location_expands_linkflags_test",
-            ":toolchain_location_expands_extra_rustc_flags_test",
-            ":toolchain_uses_custom_lto_flag_test",
-            ":std_libs_support_srcs_outside_package_test",
+            _toolchain_specifies_target_triple_test,
+            _toolchain_specifies_target_json_test,
+            _toolchain_specifies_inline_target_json_test,
+            _toolchain_location_expands_linkflags_test,
+            _toolchain_location_expands_extra_rustc_flags_test,
+            _toolchain_uses_custom_lto_flag_test,
+            _std_libs_support_srcs_outside_package_test,
         ],
     )
