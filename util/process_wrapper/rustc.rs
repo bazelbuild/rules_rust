@@ -16,14 +16,8 @@ use std::convert::{TryFrom, TryInto};
 
 use tinyjson::JsonValue;
 
+use crate::options::ErrorFormat;
 use crate::output::{LineOutput, LineResult};
-
-#[derive(Debug, Default, Copy, Clone)]
-pub(crate) enum ErrorFormat {
-    Json,
-    #[default]
-    Rendered,
-}
 
 fn get_key(value: &JsonValue, key: &str) -> Option<String> {
     if let JsonValue::Object(map) = value {

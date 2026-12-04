@@ -1305,7 +1305,7 @@ def construct_arguments(
     # Rustc arguments
     rustc_flags = ctx.actions.args()
     rustc_flags.set_param_file_format("multiline")
-    rustc_flags.use_param_file("@%s", use_always = bool(ctx.executable._process_wrapper))
+    rustc_flags.use_param_file("@%s", use_always = True)
     rustc_flags.add_all([(crate_info.root, crate_info.root_path)], map_each = _get_crate_root_path)
     rustc_flags.add(crate_info.name, format = "--crate-name=%s")
     rustc_flags.add(crate_info.type, format = "--crate-type=%s")
@@ -1876,6 +1876,12 @@ def rustc_compile_action(
         elif ctx.attr.experimental_use_cc_common_link == -1:
             experimental_use_cc_common_link = toolchain._experimental_use_cc_common_link
 
+    # The bootstrap process wrapper has to come out of a single `rustc`
+    # invocation. A separate C++ link would also need the Rust allocator
+    # libraries, and building those needs the bootstrap process wrapper.
+    if _runs_rustc_directly(ctx):
+        experimental_use_cc_common_link = False
+
     dep_info, build_info, linkstamps = collect_deps(
         deps = deps,
         proc_macro_deps = proc_macro_deps,
@@ -2009,6 +2015,10 @@ def rustc_compile_action(
     else:
         link_std_dylib = toolchain._link_std_dylib
 
+    # The bootstrap process wrapper is built by running `rustc` directly, so
+    # nothing expands `${pwd}`-style placeholders for that action.
+    runs_rustc_directly = _runs_rustc_directly(ctx)
+
     args, env_from_args = construct_arguments(
         ctx = ctx,
         attr = attr,
@@ -2017,6 +2027,7 @@ def rustc_compile_action(
         tool_file = toolchain.rustc,
         cc_toolchain = cc_toolchain,
         emit = emit_full,
+        remap_path_prefix = None if runs_rustc_directly else ".",
         feature_configuration = feature_configuration,
         crate_info = crate_info,
         dep_info = dep_info,
@@ -2070,6 +2081,17 @@ def rustc_compile_action(
 
     # this is the final list of env vars
     env.update(env_from_args)
+
+    if runs_rustc_directly:
+        # `CARGO_MANIFEST_DIR` is always `${pwd}`-relative.
+        env.pop("CARGO_MANIFEST_DIR", None)
+        for key, value in env.items():
+            if _has_placeholder(value):
+                fail("`{}={}` cannot be expanded for {} because it runs `rustc` with no process wrapper.".format(
+                    key,
+                    value,
+                    ctx.label,
+                ))
 
     # For a cdylib that might be added as a dependency to a cc_* target on Windows, it is important to include the
     # interface library that rustc generates in the output files.
@@ -2137,12 +2159,20 @@ def rustc_compile_action(
         # Run without process_wrapper
         if build_env_files or build_flags_files or stamp or build_metadata:
             fail("build_env_files, build_flags_files, stamp, build_metadata are not supported when building without process_wrapper")
+        if runs_rustc_directly:
+            bootstrap_executable = toolchain.rustc
+            bootstrap_arguments = [args.rustc_flags]
+        else:
+            # The bootstrap process wrapper takes the same arguments as the
+            # real one.
+            bootstrap_executable = ctx.executable._bootstrap_process_wrapper
+            bootstrap_arguments = [args.process_wrapper_flags, args.rustc_path, args.rustc_flags]
         ctx.actions.run(
-            executable = ctx.executable._bootstrap_process_wrapper,
+            executable = bootstrap_executable,
             inputs = compile_inputs,
             outputs = action_outputs,
             env = env,
-            arguments = [args.rustc_path, args.rustc_flags],
+            arguments = bootstrap_arguments,
             mnemonic = "Rustc",
             progress_message = "Compiling Rust (without process_wrapper) {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
@@ -2411,6 +2441,25 @@ def _execution_requirements(args):
     if args.supports_path_mapping:
         requirements["supports-path-mapping"] = ""
     return requirements or None
+
+def _runs_rustc_directly(ctx):
+    """Whether `Rustc` actions of the current target run `rustc` with no wrapper at all.
+
+    Args:
+        ctx (ctx): The current target's context object.
+
+    Returns:
+        bool: True for the rule that builds the bootstrap process wrapper.
+    """
+    return (
+        not ctx.executable._process_wrapper and
+        hasattr(ctx.executable, "_bootstrap_process_wrapper") and
+        not ctx.executable._bootstrap_process_wrapper
+    )
+
+def _has_placeholder(value):
+    """Whether a string holds a placeholder that only a process wrapper can expand."""
+    return "${pwd}" in value or "${exec_root}" in value or "${output_base}" in value
 
 def is_no_std(ctx, toolchain, crate_is_test):
     return not (is_exec_configuration(ctx) or crate_is_test or toolchain._no_std == "off")

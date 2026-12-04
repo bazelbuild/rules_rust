@@ -22,6 +22,8 @@ use std::io::{self, prelude::*};
 /// if Terminate is returned, process_output returns immediately.
 /// Terminate is used to stop processing when we see an emit metadata
 /// message.
+// The bootstrap build forwards every line and never skips or terminates.
+#[cfg_attr(bootstrap, allow(dead_code))]
 #[derive(Debug)]
 pub(crate) enum LineOutput {
     Message(String),
