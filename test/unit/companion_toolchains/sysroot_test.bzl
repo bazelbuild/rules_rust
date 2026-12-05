@@ -113,7 +113,7 @@ distribution_std = rule(
     ],
 )
 
-def symlinked_distribution_toolchains(name, deprecated_tool_attributes = False):
+def symlinked_distribution_toolchains(name, deprecated_tool_attributes = False, extra_rustc_flags = []):
     """Declare a `rust_toolchain` and its companions over the symlinked distribution.
 
     Args:
@@ -121,6 +121,7 @@ def symlinked_distribution_toolchains(name, deprecated_tool_attributes = False):
         deprecated_tool_attributes (bool): Declare only the `rust_toolchain`, carrying
             `rustdoc` and Clippy through its deprecated attributes instead of companions,
             as toolchains written before the companion toolchain types did.
+        extra_rustc_flags (list[str]): The `rust_toolchain`'s `extra_rustc_flags`.
 
     Returns:
         list[str]: The labels of the `toolchain` targets, for `extra_toolchains`.
@@ -140,6 +141,7 @@ def symlinked_distribution_toolchains(name, deprecated_tool_attributes = False):
         binary_ext = system_to_binary_ext(host.system),
         dylib_ext = system_to_dylib_ext(host.system),
         exec_triple = HOST_TRIPLE,
+        extra_rustc_flags = extra_rustc_flags,
         rust_std = "{}//stdlib/{}:rust_std".format(_SYMLINKED_DISTRIBUTION, HOST_TRIPLE),
         rustc = dist + ":rustc",
         rustc_lib = dist + ":rustc_lib",

@@ -176,6 +176,41 @@ clippy_flags_from_own_toolchain_test = analysistest.make(
     extra_target_under_test_aspects = [rust_clippy_aspect],
 )
 
+def _sysroot_flags_rebased_test_impl(ctx):
+    """`$(RUST_SYSROOT)` in the `rust_toolchain`'s flags names the sysroot the companion's action runs from."""
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    action = _find_action(target.actions, ctx.attr.mnemonic)
+    sysroot = _assert_single_sysroot(env, action)
+    if sysroot == None:
+        return analysistest.end(env)
+    expected = _SYSROOT_FLAG.replace("$(RUST_SYSROOT)", sysroot)
+    asserts.true(env, expected in action.argv, "{} should pass {}, got {}".format(ctx.attr.mnemonic, expected, action.argv))
+    unrebased = [arg for arg in action.argv if arg.startswith("-Clink-arg=-B") and arg != expected]
+    asserts.equals(env, [], unrebased, "{} should rebase the flag onto its own sysroot".format(ctx.attr.mnemonic))
+    return analysistest.end(env)
+
+_SYSROOT_FLAG = "-Clink-arg=-B$(RUST_SYSROOT)/lib/rustlib"
+
+rustdoc_sysroot_flags_rebased_test = analysistest.make(
+    _sysroot_flags_rebased_test_impl,
+    attrs = {"mnemonic": attr.string()},
+    config_settings = _toolchains_setting([
+        "sysroot_flag_distribution_rust",
+        "sysroot_flag_distribution_rustdoc",
+    ]),
+)
+
+clippy_sysroot_flags_rebased_test = analysistest.make(
+    _sysroot_flags_rebased_test_impl,
+    attrs = {"mnemonic": attr.string()},
+    config_settings = _toolchains_setting([
+        "sysroot_flag_distribution_rust",
+        "sysroot_flag_distribution_clippy",
+    ]),
+    extra_target_under_test_aspects = [rust_clippy_aspect],
+)
+
 def _define_flagged_companions():
     """Companion toolchains with `extra_*_flags`, over the symlinked distribution's `rust_toolchain`."""
     write_file(
@@ -516,6 +551,20 @@ def companion_toolchains_test_suite(name):
         expected_flags = ["-Aclippy::needless_return"],
     )
 
+    symlinked_distribution_toolchains("sysroot_flag_distribution", extra_rustc_flags = [_SYSROOT_FLAG])
+
+    rustdoc_sysroot_flags_rebased_test(
+        name = "rustdoc_sysroot_flags_rebased_test",
+        target_under_test = ":lib_doc",
+        mnemonic = "Rustdoc",
+    )
+
+    clippy_sysroot_flags_rebased_test(
+        name = "clippy_sysroot_flags_rebased_test",
+        target_under_test = ":lib",
+        mnemonic = "Clippy",
+    )
+
     # A `rust_toolchain` registered on its own, ahead of the generated
     # toolchains and their companions. `:symlinked_distribution_rust` is
     # declared by `sysroot_test_suite` in the same package.
@@ -556,6 +605,8 @@ def companion_toolchains_test_suite(name):
             ":build_script_uses_rust_sysroot_test",
             ":rustdoc_flags_from_own_toolchain_test",
             ":clippy_flags_from_own_toolchain_test",
+            ":clippy_sysroot_flags_rebased_test",
+            ":rustdoc_sysroot_flags_rebased_test",
             ":derived_sysroot_layout_test",
             ":clippy_of_another_rust_toolchain_fails_test",
             ":rustdoc_of_another_rust_toolchain_fails_test",
