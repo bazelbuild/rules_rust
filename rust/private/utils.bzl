@@ -143,6 +143,20 @@ def _path_parts(path):
     # (the root package) as one directory.
     return [part for part in path_parts if part not in (".", "")]
 
+def rlocationpath(file, workspace_name):
+    """Compute the runfile rlocationpath for a `File`.
+
+    Args:
+        file (File): The file to compute the rlocationpath for.
+        workspace_name (str): The name of the current workspace.
+
+    Returns:
+        str: The rlocationpath the runner should look up for `file`.
+    """
+    if file.short_path.startswith("../"):
+        return file.short_path[len("../"):]
+    return "{}/{}".format(workspace_name, file.short_path)
+
 def get_lib_name_default(lib):
     """Returns the name of a library artifact.
 

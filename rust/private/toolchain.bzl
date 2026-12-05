@@ -9,7 +9,6 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//rust/platform:triple.bzl", "triple")
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:lint_test.bzl", "rlocationpath")
 load("//rust/private:lto.bzl", "RustLtoInfo")
 load(
     "//rust/private:rust_allocator_libraries.bzl",
@@ -24,6 +23,7 @@ load(
     "is_exec_configuration",
     "is_std_dylib",
     "make_static_lib_symlink",
+    "rlocationpath",
 )
 load("//rust/private:xcode.bzl", "xcode_action_requirements")
 load("//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")

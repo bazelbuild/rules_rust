@@ -7,8 +7,8 @@ load(
     "lint_test_aspect_impl",
     "lint_test_rule_impl",
     "platform_transition",
-    "rlocationpath",
 )
+load(":utils.bzl", "rlocationpath")
 
 def _get_rustfmt_ready_crate_info(target):
     """Check that a target is suitable for rustfmt and extract the `CrateInfo` provider from it.
