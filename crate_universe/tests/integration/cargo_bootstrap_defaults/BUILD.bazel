@@ -1,0 +1,10 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+
+exports_files(["src/main.rs"])
+
+# Building the binary requires the repository to have been fetched, which only
+# succeeds when the default toolchain templates resolve.
+build_test(
+    name = "bootstrapped_hello_test",
+    targets = ["@bootstrapped_hello//:hello"],
+)
