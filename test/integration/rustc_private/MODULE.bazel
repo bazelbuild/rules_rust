@@ -1,0 +1,25 @@
+module(
+    name = "rules_rust_test_rustc_private",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.0.0")
+local_path_override(
+    module_name = "rules_rust",
+    path = "../../..",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+
+# `rustc_private` needs the compiler's own crates, which only `rustc-dev`, a
+# nightly component, ships.
+rust.toolchain(
+    dev_components = True,
+    edition = "2021",
+    versions = ["nightly/2026-04-15"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
