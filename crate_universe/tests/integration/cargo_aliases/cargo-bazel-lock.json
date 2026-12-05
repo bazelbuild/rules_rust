@@ -1,5 +1,5 @@
 {
-  "checksum": "9f462e46d3aaa4b23c00b8b6945c153ed1ae6da4551432e911466ed07f1983d7",
+  "checksum": "2c9ee0ca5124e7227235af035a23b2e26b4b4c1d4a698c0ca84db386463a7396",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -1970,21 +1970,10 @@
     },
     "syn 2.0.98": {
       "common_attrs": {
-        "crate_features": [
-          "clone-impls",
-          "derive",
-          "parsing",
-          "printing",
-          "proc-macro"
-        ],
         "deps": [
           {
             "id": "proc-macro2 1.0.93",
             "target": "proc_macro2"
-          },
-          {
-            "id": "quote 1.0.38",
-            "target": "quote"
           },
           {
             "id": "unicode-ident 1.0.6",
