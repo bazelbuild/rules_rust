@@ -66,14 +66,14 @@ COMPANION_TOOLCHAIN_TYPES = {
 
 # The archives of a Rust release a toolchain is assembled from, grouped by the
 # repository `rust_repository_set` downloads them into. The compiler
-# repository is a complete toolchain for its own platform, as a rustup
-# installation is: the compiler, the tools which run beside it and the
-# standard library of the execution platform, so that `rustc` run without
-# `--sysroot` finds `std` from its real location. It is shared by every target
-# triple of the execution platform; the standard library of another target
-# triple is fetched into a repository of its own; Cargo and Clippy are fetched
-# only once a `cargo_toolchain` or `clippy_toolchain` is analyzed, which
-# happens only for targets which run them. rustfmt is not part of a
+# repository holds the compiler and the tools which run beside it, and is
+# shared by every target triple of the execution platform. Each target
+# triple's standard library, the execution platform's included, is a
+# repository of its own, `<toolchain>_std`, which the `rust_toolchain` names
+# beside the compiler, so the two archives download and extract in parallel;
+# rustc finds it through the `--sysroot` every action passes. Cargo and Clippy
+# are fetched only once a `cargo_toolchain` or `clippy_toolchain` is analyzed,
+# which happens only for targets which run them. rustfmt is not part of a
 # toolchain: `rustfmt_toolchain` has a repository of its own, with the
 # compiler its build requires.
 #
@@ -93,11 +93,15 @@ COMPONENT = struct(
     rustc_dev = "rustc-dev",
 )
 
-COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.llvm_tools, COMPONENT.rust_mingw, COMPONENT.rust_std, COMPONENT.rustc_dev]
+COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.llvm_tools, COMPONENT.rust_mingw]
+
+# `rustc-dev` extracts its rlibs beside the standard library's, and the
+# `rust_std-<triple>` filegroup which picks both up is declared where
+# `rust-std` is, so the two share a repository.
+STD_COMPONENTS = [COMPONENT.rust_std, COMPONENT.rustc_dev]
 CARGO_COMPONENTS = [COMPONENT.cargo]
 CLIPPY_COMPONENTS = [COMPONENT.clippy]
-TARGET_COMPONENTS = [COMPONENT.rust_std, COMPONENT.rustc_dev]
-ALL_COMPONENTS = COMPILER_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
+ALL_COMPONENTS = COMPILER_COMPONENTS + STD_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
 
 # The repositories shared by the target triples of a toolchain, by the
 # component which names them (`<name>__rustc`, ...) and the components they
@@ -424,8 +428,7 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
     "std_anchor": attr.label(
         doc = (
             "A label to any file in the repository holding the `rust-std` component for `target_triple` " +
-            "when it is not in `components`: the compiler repository, when the target triple is the " +
-            "execution platform's."
+            "when it is not in `components`."
         ),
     ),
     "strip_level": attr.string_dict(
@@ -770,12 +773,11 @@ rust_toolchain_tools_repository = repository_rule(
         "\n" +
         "By default every component is downloaded into the one repository. `components` narrows " +
         "that down so a release can be spread over several repositories which are fetched " +
-        "independently: `rust_repository_set` downloads the compiler, with the standard library of " +
-        "its own platform, once per execution platform, the standard library of every other target " +
-        "triple into a repository of its own, and Cargo and Clippy into repositories which only " +
-        "targets running them fetch. A repository with `declare_toolchains` declares the " +
-        "`rust_toolchain` and its companions, naming the others through `rustc_anchor`, " +
-        "`std_anchor`, `cargo_anchor` and `clippy_anchor`.\n" +
+        "independently: `rust_repository_set` downloads the compiler once per execution platform, " +
+        "the standard library of every target triple into a repository of its own, and Cargo and " +
+        "Clippy into repositories which only targets running them fetch. A repository with " +
+        "`declare_toolchains` declares the `rust_toolchain` and its companions, naming the others " +
+        "through `rustc_anchor`, `std_anchor`, `cargo_anchor` and `clippy_anchor`.\n" +
         "\n" +
         "The toolchains are declared to Bazel by the `toolchain_repository_hub`, which only " +
         "names this repository: it is fetched once toolchain resolution selects one of its toolchains."
@@ -790,23 +792,20 @@ def _shared_tool_repositories(
         exec_triple,
         version,
         dlltool,
-        dev_components,
         aliases,
         compact_windows_names,
         **kwargs):
     """Declare the repositories every target triple of a toolchain shares.
 
-    They are `<name>__rustc`, holding the compiler, the tools which run beside
-    it and the standard library of the execution platform, `<name>__cargo` and
-    `<name>__clippy`. None declares toolchains; the repositories of the target
-    triples do, pointing here.
+    They are `<name>__rustc`, holding the compiler and the tools which run
+    beside it, `<name>__cargo` and `<name>__clippy`. None declares toolchains;
+    the repositories of the target triples do, pointing here.
 
     Args:
         name (str): The prefix of the repository names.
         exec_triple (str): The Rust-style triple the tools run on.
         version (str): The version of the release, as passed to `rust_toolchain_tools_repository`.
         dlltool (str): A `dlltool` label which replaces the one of `rust-mingw`, or `None`.
-        dev_components (bool): Whether to download `rustc-dev` for the execution platform.
         aliases (dict[str, str]): Replacement repository names, keyed by the names declared here.
             Entries used are removed.
         compact_windows_names (bool): Whether to hash the names of repositories for Windows
@@ -836,30 +835,44 @@ def _shared_tool_repositories(
             components = components,
             declare_toolchains = False,
             dlltool = dlltool if is_compiler else None,
-            dev_components = dev_components if is_compiler else False,
             # Clippy links the compiler's libraries beside `clippy-driver`.
             rustc_anchor = None if is_compiler else repositories[COMPONENT.rustc],
             **kwargs
         )
     return repositories
 
-def _target_components(exec_triple, target_triple, shared):
-    """What a target triple's repository downloads and where its standard library is.
+def _std_repository(*, toolchain_name, exec_triple, target_triple, version, dev_components, **kwargs):
+    """Declare the standard library repository of a target triple.
 
-    The execution platform's own standard library lives in the compiler
-    repository; every other target triple fetches its own.
+    `<toolchain_name>_std` holds the standard library of `target_triple`, the
+    execution platform's included, and its `rustc-dev` with
+    `dev_components`. The `rust_toolchain` in `_tools` names it beside the
+    compiler repository, so a build fetches the two in parallel rather than
+    one after the other.
 
     Args:
+        toolchain_name (str): The name of the toolchain, without the `_tools` suffix.
         exec_triple (str): The Rust-style triple the tools run on.
         target_triple (str): The Rust-style triple the toolchain builds for.
-        shared (dict[str, str]): The shared repositories, from `_shared_tool_repositories`.
+        version (str): The version of the release, as passed to `rust_toolchain_tools_repository`.
+        dev_components (bool): Whether to download `rustc-dev` for `target_triple`.
+        **kwargs: Download settings for `rust_toolchain_tools_repository` (`sha256s`, `urls`, `auth`, ...).
 
     Returns:
-        dict: `components` and `std_anchor` for `rust_toolchain_tools_repository`.
+        str: A label at the root of the repository, for `std_anchor`.
     """
-    if target_triple == exec_triple:
-        return {"components": [], "std_anchor": shared[COMPONENT.rustc]}
-    return {"components": TARGET_COMPONENTS, "std_anchor": None}
+    std_repo_name = "{}_std".format(toolchain_name)
+    rust_toolchain_tools_repository(
+        name = std_repo_name,
+        exec_triple = exec_triple,
+        target_triple = target_triple,
+        version = version,
+        components = STD_COMPONENTS,
+        declare_toolchains = False,
+        dev_components = dev_components,
+        **kwargs
+    )
+    return "@{}//:BUILD.bazel".format(std_repo_name)
 
 _RUST_ANALYZER_TOOLCHAIN_TOOLS_REPOSITORY_ATTRS = {
     "auth": attr.string_dict(
@@ -1175,11 +1188,11 @@ def rust_repository_set(
     """Assembles the repositories for the given toolchain params and returns the details \
     the hub needs to declare their toolchains.
 
-    Per channel in `versions`, the release is spread over `<name>__<channel>__rustc` (the compiler,
-    the tools beside it and the standard library of the execution platform, shared by every target
-    triple), `<name>__<channel>__cargo` and `<name>__<channel>__clippy` (fetched only by targets
-    running Cargo or Clippy), and one `<name>__<target_triple>__<channel>_tools` per target triple
-    holding the toolchain declarations and, for another target triple, its standard library.
+    Per channel in `versions`, the release is spread over `<name>__<channel>__rustc` (the compiler
+    and the tools beside it, shared by every target triple), `<name>__<channel>__cargo` and
+    `<name>__<channel>__clippy` (fetched only by targets running Cargo or Clippy), and per target
+    triple `<name>__<target_triple>__<channel>_std`, its standard library, fetched in parallel with
+    the compiler, and `<name>__<target_triple>__<channel>_tools`, the toolchain declarations.
 
     Args:
         name (str): The name of the generated repository
@@ -1238,7 +1251,6 @@ def rust_repository_set(
                 exec_triple = exec_triple,
                 version = toolchain.channel.version,
                 dlltool = dlltool,
-                dev_components = dev_components,
                 aliases = aliases,
                 compact_windows_names = compact_windows_names,
                 sha256s = sha256s,
@@ -1273,7 +1285,6 @@ def rust_repository_set(
             target_triple = toolchain.target_triple,
             version = toolchain.channel.version,
             edition = edition,
-            dev_components = dev_components,
             extra_rustc_flags = toolchain_extra_rustc_flags,
             extra_exec_rustc_flags = toolchain_extra_exec_rustc_flags,
             opt_level = opt_level.get(toolchain.target_triple) if opt_level != None else None,
@@ -1286,7 +1297,20 @@ def rust_repository_set(
             rustc_anchor = shared[COMPONENT.rustc],
             cargo_anchor = shared[COMPONENT.cargo],
             clippy_anchor = shared[COMPONENT.clippy],
-            **_target_components(exec_triple, toolchain.target_triple, shared)
+            std_anchor = _std_repository(
+                toolchain_name = toolchain.name,
+                exec_triple = exec_triple,
+                target_triple = toolchain.target_triple,
+                version = toolchain.channel.version,
+                dev_components = dev_components,
+                sha256s = sha256s,
+                urls = urls,
+                auth = auth,
+                netrc = netrc,
+                auth_patterns = auth_patterns,
+            ),
+            # Every component is in a repository of its own.
+            components = [],
         )
 
         tools_toolchain_label = "@{}//:rust_toolchain".format(tools_repo_name)
