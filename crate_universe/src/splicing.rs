@@ -510,7 +510,7 @@ mod test {
 
     #[test]
     fn deserialize_splicing_manifest() {
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         let path = runfiles::rlocation!(
             runfiles,
             "rules_rust/crate_universe/test_data/serialized_configs/splicing_manifest.json"
@@ -597,7 +597,7 @@ mod test {
 
     #[test]
     fn splicing_manifest_resolve() {
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         let path = runfiles::rlocation!(
             runfiles,
             "rules_rust/crate_universe/test_data/serialized_configs/splicing_manifest.json"
@@ -643,7 +643,7 @@ mod test {
 
     #[test]
     fn splicing_metadata_workspace_path() {
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         let workspace_manifest_path = runfiles::rlocation!(
             runfiles,
             "rules_rust/crate_universe/test_data/metadata/workspace_path/Cargo.toml"
