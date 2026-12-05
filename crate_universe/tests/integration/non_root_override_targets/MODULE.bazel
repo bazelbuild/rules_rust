@@ -1,0 +1,24 @@
+module(
+    name = "cu_test_non_root_override_targets",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.0.0")
+local_path_override(
+    module_name = "rules_rust",
+    path = "../../../..",
+)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# A non-root module with two crate universes, one of which overrides a crate
+# with a target of the other. Its lockfiles were pinned while it was the root
+# module, so they record the override as `@@+crate+real_crates//:cfg-if`.
+bazel_dep(name = "cu_test_non_root_override_targets_dep", version = "0.0.0")
+local_path_override(
+    module_name = "cu_test_non_root_override_targets_dep",
+    path = "dep",
+)

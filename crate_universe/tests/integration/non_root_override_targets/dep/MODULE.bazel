@@ -1,0 +1,54 @@
+module(
+    name = "cu_test_non_root_override_targets_dep",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.0.0")
+local_path_override(
+    module_name = "rules_rust",
+    path = "../../../../..",
+)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# The repositories of an extension defined in this module are named after
+# this module, `+crate+<name>` as the root module and
+# `cu_test_non_root_override_targets_dep++crate+<name>` as a dependency.
+crate = use_extension("//:extensions.bzl", "crate")
+crate.spec(
+    package = "cfg-if",
+    repositories = ["real_crates"],
+    version = "=1.0.0",
+)
+crate.from_cargo(
+    name = "real_crates",
+    cargo_lockfile = "//:real_crates.Cargo.lock",
+    lockfile = "//:real_crates.cargo-bazel-lock.json",
+)
+
+# Points into another repository of this module. Pinned with this module as
+# root, the lockfile records it as `@@+crate+real_crates//:cfg-if`, which does
+# not exist once this module is a dependency.
+crate.annotation(
+    crate = "cfg-if",
+    override_target_lib = "@real_crates//:cfg-if",
+    repositories = ["overridden_crates"],
+)
+crate.spec(
+    package = "cfg-if",
+    repositories = ["overridden_crates"],
+    version = "=1.0.0",
+)
+crate.from_cargo(
+    name = "overridden_crates",
+    cargo_lockfile = "//:overridden_crates.Cargo.lock",
+    lockfile = "//:overridden_crates.cargo-bazel-lock.json",
+)
+use_repo(
+    crate,
+    "overridden_crates",
+    "real_crates",
+)

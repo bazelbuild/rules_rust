@@ -715,6 +715,24 @@ tasks:
     test_targets:
       - "//..."
 
+  # --- non_root_override_targets ---
+  cu_integ_non_root_override_targets_ubuntu2204:
+    name: Crate Universe - non_root_override_targets
+    platform: ubuntu2204
+    working_directory: crate_universe/tests/integration/non_root_override_targets
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+  cu_integ_non_root_override_targets_macos:
+    name: Crate Universe - non_root_override_targets
+    platform: macos_arm64
+    working_directory: crate_universe/tests/integration/non_root_override_targets
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+
   # --- remove_internal_deps ---
   cu_integ_remove_internal_deps_ubuntu2204:
     name: Crate Universe - remove_internal_deps
