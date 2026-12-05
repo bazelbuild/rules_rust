@@ -11,6 +11,7 @@ _BUILDIFIER_INTEGRITY = {
     "buildifier-linux-amd64": "sha256-iHN3/GTSOoUPTRigd7XbBbGZE/S5mycNGT88czS1qac=",
     "buildifier-linux-arm64": "sha256-lHv2cA1wgCayBXsJvqCau8PK/BXZ7Oo1uziFxLCczQQ=",
     "buildifier-windows-amd64.exe": "sha256-9Oy5xz3ivDi4RdTuJ2aPYkjEgTpmR9tLSTGnVWBS5OE=",
+    "buildifier-linux-s390x": "sha256-+Ql1zxr9ezRyq1WcHOKzeFsJnlPmaGjXuvD2tlgqfJg=",
 }
 
 def crates_vendor_deps():
@@ -72,6 +73,12 @@ def crates_vendor_deps_targets():
         visibility = ["//visibility:public"],
     )
 
+    native.config_setting(
+        name = "linux_s390x",
+        constraint_values = ["@platforms//os:linux", "@platforms//cpu:s390x"],
+        visibility = ["//visibility:public"],
+    )
+
     native.alias(
         name = "buildifier",
         actual = select({
@@ -80,6 +87,7 @@ def crates_vendor_deps_targets():
             ":macos_amd64": "@cargo_bazel.buildifier-darwin-amd64//file",
             ":macos_arm64": "@cargo_bazel.buildifier-darwin-arm64//file",
             ":windows": "@cargo_bazel.buildifier-windows-amd64.exe//file",
+            ":linux_s390x": "@cargo_bazel.buildifier-linux-s390x//file",
         }),
         visibility = ["//visibility:public"],
     )

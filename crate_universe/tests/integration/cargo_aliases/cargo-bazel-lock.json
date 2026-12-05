@@ -1,5 +1,5 @@
 {
-  "checksum": "9f462e46d3aaa4b23c00b8b6945c153ed1ae6da4551432e911466ed07f1983d7",
+  "checksum": "a5074448f22f892870e045cf076894e7a05dbd6337176a4283e3c5788a7df860",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -15,6 +15,7 @@
     "cfg(unix)": [
       "aarch64-apple-darwin",
       "aarch64-unknown-linux-gnu",
+      "s390x-unknown-linux-gnu",
       "x86_64-unknown-linux-gnu",
       "x86_64-unknown-nixos-gnu"
     ],
@@ -22,6 +23,9 @@
       "x86_64-pc-windows-msvc"
     ],
     "i686-pc-windows-gnu": [],
+    "s390x-unknown-linux-gnu": [
+      "s390x-unknown-linux-gnu"
+    ],
     "wasm32-unknown-unknown": [
       "wasm32-unknown-unknown"
     ],
@@ -1490,6 +1494,12 @@
               }
             ],
             "aarch64-unknown-linux-gnu": [
+              {
+                "id": "libc 0.2.139",
+                "target": "libc"
+              }
+            ],
+            "s390x-unknown-linux-gnu": [
               {
                 "id": "libc 0.2.139",
                 "target": "libc"

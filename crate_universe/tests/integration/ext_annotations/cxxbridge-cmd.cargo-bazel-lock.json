@@ -1,5 +1,5 @@
 {
-  "checksum": "2fecdf13f9b3748e1f1d01849c6bccc48d28df6e2833bf855f15d7b3341c658b",
+  "checksum": "cf04f3c35c90dcfdf9b6ba61f2d6d76b6c411024db7ca953eac65f9c3b7d1132",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -12,6 +12,9 @@
       "x86_64-pc-windows-msvc"
     ],
     "i686-pc-windows-gnu": [],
+    "s390x-unknown-linux-gnu": [
+      "s390x-unknown-linux-gnu"
+    ],
     "wasm32-unknown-unknown": [
       "wasm32-unknown-unknown"
     ],
@@ -383,6 +386,9 @@
             "aarch64-unknown-linux-gnu": [
               "proc-macro"
             ],
+            "s390x-unknown-linux-gnu": [
+              "proc-macro"
+            ],
             "x86_64-pc-windows-msvc": [
               "proc-macro"
             ],
@@ -446,6 +452,9 @@
               "proc-macro"
             ],
             "aarch64-unknown-linux-gnu": [
+              "proc-macro"
+            ],
+            "s390x-unknown-linux-gnu": [
               "proc-macro"
             ],
             "x86_64-pc-windows-msvc": [
@@ -682,6 +691,10 @@
               "proc-macro"
             ],
             "aarch64-unknown-linux-gnu": [
+              "derive",
+              "proc-macro"
+            ],
+            "s390x-unknown-linux-gnu": [
               "derive",
               "proc-macro"
             ],

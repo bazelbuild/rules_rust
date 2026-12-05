@@ -1,5 +1,5 @@
 {
-  "checksum": "4164c58260fc461af9d4068060b9e1761950fe5d6af2923a43a40fb390e4e6a1",
+  "checksum": "7127db1735d1fc8fb86e7f546b06faf238e868aaaa9de88a9a529b8491d9d16b",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -9,8 +9,12 @@
     ],
     "cfg(target_os = \"linux\")": [
       "aarch64-unknown-linux-gnu",
+      "s390x-unknown-linux-gnu",
       "x86_64-unknown-linux-gnu",
       "x86_64-unknown-nixos-gnu"
+    ],
+    "s390x-unknown-linux-gnu": [
+      "s390x-unknown-linux-gnu"
     ],
     "wasm32-unknown-unknown": [
       "wasm32-unknown-unknown"
