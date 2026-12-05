@@ -13,13 +13,6 @@ current_xcode_config(
     name = "current_xcode_config",
 )
 
-# Generated `rust_toolchain`s take llvm-tools only under `bazel coverage`, so
-# other builds never fetch them.
-config_setting(
-    name = "collect_code_coverage",
-    values = {"collect_code_coverage": "true"},
-)
-
 toolchain_files(
     name = "current_clippy_files",
     tool = "clippy",

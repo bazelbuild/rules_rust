@@ -406,11 +406,12 @@ rust_toolchain(
 
 _APPLE_SYSTEMS = ["ios", "macos", "tvos", "visionos", "watchos"]
 
-def _when_collecting_coverage(label):
-    """A `select` taking `label` only under `bazel coverage`, so other builds do not fetch its repository."""
+def _when_including_llvm_tools(label):
+    """A `select` taking `label` only under `bazel coverage` or `//rust/settings:always_include_llvm_tools`, \
+    so other builds do not fetch its repository."""
     if not label:
         return repr(None)
-    return 'select({{"@rules_rust//rust/toolchain:collect_code_coverage": "{}", "//conditions:default": None}})'.format(label)
+    return 'select({{"@rules_rust//rust/private:include_llvm_tools": "{}", "//conditions:default": None}})'.format(label)
 
 def BUILD_for_rust_toolchain(
         name,
@@ -529,9 +530,9 @@ def BUILD_for_rust_toolchain(
         exec_triple = exec_triple.str,
         target_triple = target_triple.str,
         xcode_config = repr(xcode_config),
-        llvm_cov_label = _when_collecting_coverage(llvm_cov_label),
-        llvm_profdata_label = _when_collecting_coverage(llvm_profdata_label),
-        llvm_lib_label = _when_collecting_coverage(llvm_lib_label),
+        llvm_cov_label = _when_including_llvm_tools(llvm_cov_label),
+        llvm_profdata_label = _when_including_llvm_tools(llvm_profdata_label),
+        llvm_lib_label = _when_including_llvm_tools(llvm_lib_label),
         linker_label = repr(linker_label),
         linker_type = repr(linker_type),
         rust_objcopy_label = repr(rust_objcopy_label),
