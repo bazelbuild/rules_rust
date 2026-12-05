@@ -553,6 +553,20 @@ def incompatible_do_not_include_transitive_data_in_compile_inputs():
         issue = "https://github.com/bazelbuild/rules_rust/issues/3915",
     )
 
+# buildifier: disable=unnamed-macro
+def incompatible_do_not_include_link_inputs_in_rlib_compile_inputs():
+    """A flag to control whether an action which only produces an rlib or metadata takes link inputs.
+
+    Such an action never runs the linker. When enabled, the C++ toolchain's linker files and runtime
+    libraries and the `compile_data` of the build scripts of dependencies are only inputs of actions
+    which link.
+    """
+    incompatible_flag(
+        name = "incompatible_do_not_include_link_inputs_in_rlib_compile_inputs",
+        build_setting_default = True,
+        issue = "https://github.com/bazelbuild/rules_rust/issues/TODO",
+    )
+
 def codegen_units():
     """The default value for `--codegen-units` which also affects resource allocation for rustc actions.
 
