@@ -4,12 +4,12 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 # Compiling is the check: running would need `librustc_driver` at run time,
 # which nothing here puts in the runfiles.
 rust_library(
-    name = "rustc_private",
-    srcs = ["rustc_private.rs"],
+    name = "rustc_dev",
+    srcs = ["rustc_dev.rs"],
     edition = "2021",
 )
 
 build_test(
-    name = "rustc_private_test",
-    targets = [":rustc_private"],
+    name = "rustc_dev_test",
+    targets = [":rustc_dev"],
 )
