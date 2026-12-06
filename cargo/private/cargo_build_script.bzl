@@ -714,7 +714,7 @@ def _cargo_build_script_impl(ctx):
         tools = [
             ctx.attr.script[DefaultInfo].files_to_run,
             tools,
-        ],
+        ] + [tool[DefaultInfo].files_to_run for tool in ctx.attr.tools],
         inputs = depset(build_script_inputs, transitive = [runfiles_inputs]),
         mnemonic = "CargoBuildScriptRun",
         progress_message = "Running Cargo build script %{label} (CargoBuildScriptRun)",
