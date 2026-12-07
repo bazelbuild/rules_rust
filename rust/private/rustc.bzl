@@ -228,6 +228,8 @@ def collect_deps(
     direct_metadata_outputs = []
     transitive_metadata_outputs = []
 
+    transitive_srcs = []
+
     crate_deps = []
     for dep in deps + proc_macro_deps:
         crate_group = getattr(dep, "crate_group_info", None)
@@ -274,6 +276,9 @@ def collect_deps(
                 # Track transitive non-macro data in case a proc macro depends on this crate.
                 transitive_data.append(crate_info.data)
                 transitive_data.append(dep_info.transitive_data)
+
+                # rustc reads a dep's sources when `format_args!` expands in its `macro_rules!`, and the spans reach the SVH.
+                transitive_srcs.extend([crate_info.srcs, dep_info.transitive_srcs])
 
             # If this dependency produces metadata, add it to the metadata outputs.
             # If it doesn't (for example a custom library that exports crate_info),
@@ -356,6 +361,9 @@ def collect_deps(
             link_search_path_files = depset(
                 direct_link_search_paths,
                 transitive = transitive_link_search_paths,
+            ),
+            transitive_srcs = depset(
+                transitive = transitive_srcs,
             ),
             dep_env = build_info.dep_env if build_info else None,
         ),
@@ -895,6 +903,7 @@ def collect_inputs(
             transitive_crate_outputs,
             crate_info.compile_data,
             dep_info.transitive_proc_macro_data,
+            dep_info.transitive_srcs,
         ] + toolchain_files + ([] if experimental_use_cc_common_link else [
             runtime_libs,
             linker_depset,
