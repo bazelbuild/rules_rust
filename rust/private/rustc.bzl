@@ -786,7 +786,10 @@ def collect_inputs(
         dep_info (DepInfo): The target Crate's dependency information.
         build_info (BuildInfo): The target Crate's build settings.
         lint_files (list): List of files with rustc args for the Crate's lint settings.
-        stamp (bool, optional): Whether or not workspace status stamping is enabled. For more details see
+        stamp (bool, optional): Whether or not to unconditionally include workspace status files in
+            `compile_inputs`. Callers that rely on `construct_arguments` gating should pass
+            `stamp = False` and attach `[ctx.version_file, ctx.info_file]` only when
+            `args.uses_stamp` is True. For more details see
             https://docs.bazel.build/versions/main/user-manual.html#flag--stamp
         depend_on_metadata (bool, optional): Whether dependencies are metadata (`.rmeta`) rather than objects
             (`.rlib`). `True` for actions that only emit metadata, `False` to force objects even for libraries
@@ -1049,6 +1052,42 @@ def dlltool_path_from_linker_path(linker_path):
     suffix = linker_path[-4:].lower()
     return "{}dlltool{}".format(linker_path[:sep + 1], suffix if suffix == ".exe" else "")
 
+_PROCESS_WRAPPER_SUBST_TOKENS = (
+    "${pwd}",
+    "${cargo_manifest_dir}",
+    "${exec_root}",
+    "${output_base}",
+    "${out_dir}",
+)
+
+def _has_stamp_placeholder(env_dict):
+    """Returns True if any env value may contain a `{KEY}` stamp placeholder.
+
+    `process_wrapper` substitutes `{KEY}` workspace status entries before
+    `${...}` substitution tokens (see `util/process_wrapper/options.rs`), so a
+    generic `${` prefix cannot be stripped (values such as `${BUILD_USER}` are
+    still stamp-substituted). Only the known `process_wrapper` `${...}` tokens
+    are stripped before scanning for a `{...}` pair, assuming no custom
+    `--workspace_status_command` emits keys literally named `pwd`,
+    `cargo_manifest_dir`, `exec_root`, `output_base`, or `out_dir`.
+
+    Args:
+        env_dict (dict[str, str]): Environment variables to inspect.
+
+    Returns:
+        bool: True if any value contains `{...}` after stripping known tokens.
+    """
+    for value in env_dict.values():
+        cleaned = value
+        for token in _PROCESS_WRAPPER_SUBST_TOKENS:
+            # Replace with a space rather than "" so nested patterns like
+            # "${cargo_manifest_${pwd}dir}" cannot splice into another known token.
+            cleaned = cleaned.replace(token, " ")
+        idx = cleaned.find("{")
+        if idx != -1 and cleaned.find("}", idx + 1) != -1:
+            return True
+    return False
+
 def construct_arguments(
         *,
         ctx,
@@ -1149,7 +1188,12 @@ def construct_arguments(
             to the commandline as opposed to -L.
         add_flags_for_binary (bool, optional): Whether to add "bin" link flags to the command regardless of `emit` and `crate_type`.
         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
-        stamp (bool, optional): Whether or not workspace status stamping is enabled. For more details see
+        stamp (bool, optional): Whether or not workspace status stamping is enabled. When True,
+            workspace status flags are only added to `process_wrapper_flags` (and `args.uses_stamp`
+            is set to True) if `build_env_files` is non-empty or a value in `env` or
+            `ctx.configuration.default_shell_env` may contain a `{KEY}` stamp placeholder.
+            Environment entries mutated by the caller after `construct_arguments` returns are not
+            scanned. For more details see
             https://docs.bazel.build/versions/main/user-manual.html#flag--stamp
         remap_path_prefix (str, optional): A value used to remap `${pwd}`, `${exec_root}`, and `${output_base}` to.
             If set to None, no remapping will be applied. On macOS, also adds `-oso_prefix` to strip absolute paths
@@ -1172,9 +1216,13 @@ def construct_arguments(
                 - process_wrapper_flags (Args): Arguments for the process wrapper
                 - rustc_path (Args): Arguments for invoking rustc via the process wrapper
                 - rustc_flags (Args): Rust flags for the Rust compiler
+                - uses_stamp (bool): Whether workspace status files (`ctx.version_file` and
+                    `ctx.info_file`) were passed to `process_wrapper` and must be included in
+                    the action's inputs
                 - all (list): A list of all `Args` objects in the order listed above.
                     This is to be passed to the `arguments` parameter of actions
-            - (dict): Common rustc environment variables
+            - (dict): Common rustc environment variables (mutations made by callers after
+                `construct_arguments` returns are not scanned for stamp placeholders)
     """
     if build_metadata and not use_json_output:
         fail("build_metadata requires parse_json_output")
@@ -1217,11 +1265,6 @@ def construct_arguments(
     process_wrapper_flags.add("--subst", "pwd=${pwd}")
     process_wrapper_flags.add("--subst", "exec_root=${exec_root}")
     process_wrapper_flags.add("--subst", "output_base=${output_base}")
-
-    # If stamping is enabled, enable the functionality in the process wrapper
-    if stamp:
-        process_wrapper_flags.add("--volatile-status-file", ctx.version_file)
-        process_wrapper_flags.add("--stable-status-file", ctx.info_file)
 
     if crate_info.root.is_source:
         # Both ctx.label.workspace_root and ctx.label.package are relative paths
@@ -1691,6 +1734,19 @@ def construct_arguments(
     # Needed for bzlmod-aware runfiles resolution.
     env["REPOSITORY_NAME"] = ctx.label.workspace_name
 
+    # Only pass workspace status files to process_wrapper when stamping is
+    # enabled and an env file or env value can actually consume `{KEY}` stamp
+    # placeholders. This avoids invalidating `Rustc` action caches whenever
+    # `stable-status.txt` differs for binaries that only need C++ linkstamps.
+    rustc_needs_stamp = stamp and (
+        bool(build_env_files) or
+        _has_stamp_placeholder(env) or
+        _has_stamp_placeholder(ctx.configuration.default_shell_env)
+    )
+    if rustc_needs_stamp:
+        process_wrapper_flags.add("--volatile-status-file", ctx.version_file)
+        process_wrapper_flags.add("--stable-status-file", ctx.info_file)
+
     # Create a struct which keeps the arguments separate so each may be tuned or
     # replaced where necessary. `Args` objects cannot be merged with one
     # another, so a caller-supplied `rust_flags` `Args` lives on the
@@ -1721,6 +1777,7 @@ def construct_arguments(
         extra_rustc_flags = rust_flags_args,
         supports_path_mapping = not target_has_location_expansion,
         execution_requirements = execution_requirements,
+        uses_stamp = rustc_needs_stamp,
         all = all_args,
     )
 
@@ -1917,7 +1974,9 @@ def rustc_compile_action(
         dep_info = dep_info,
         build_info = build_info,
         lint_files = lint_files,
-        stamp = stamp,
+        # Workspace status files are added per action below based on
+        # `args.uses_stamp` / `args_metadata.uses_stamp`.
+        stamp = False,
         experimental_use_cc_common_link = experimental_use_cc_common_link,
     )
 
@@ -2108,10 +2167,12 @@ def rustc_compile_action(
         action_outputs.append(dwo_outputs)  # buildifier: disable=uninitialized
 
     if ctx.executable._process_wrapper:
+        rustc_inputs = depset([ctx.version_file, ctx.info_file], transitive = [compile_inputs]) if args.uses_stamp else compile_inputs
+
         # Run as normal
         ctx.actions.run(
             executable = ctx.executable._process_wrapper,
-            inputs = compile_inputs,
+            inputs = rustc_inputs,
             outputs = action_outputs,
             env = env,
             arguments = args.all,
@@ -2122,9 +2183,10 @@ def rustc_compile_action(
             execution_requirements = _execution_requirements(args),
         )
         if args_metadata:
+            metadata_inputs = depset([ctx.version_file, ctx.info_file], transitive = [compile_inputs]) if args_metadata.uses_stamp else compile_inputs
             ctx.actions.run(
                 executable = ctx.executable._process_wrapper,
-                inputs = compile_inputs,
+                inputs = metadata_inputs,
                 outputs = [build_metadata] + [x for x in [rustc_rmeta_output] if x],
                 env = env,
                 arguments = args_metadata.all,
@@ -2135,7 +2197,7 @@ def rustc_compile_action(
             )
     elif hasattr(ctx.executable, "_bootstrap_process_wrapper"):
         # Run without process_wrapper
-        if build_env_files or build_flags_files or stamp or build_metadata:
+        if build_env_files or build_flags_files or args.uses_stamp or build_metadata:
             fail("build_env_files, build_flags_files, stamp, build_metadata are not supported when building without process_wrapper")
         ctx.actions.run(
             executable = ctx.executable._bootstrap_process_wrapper,
