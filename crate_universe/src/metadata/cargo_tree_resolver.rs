@@ -16,6 +16,7 @@ use url::Url;
 use crate::config::CrateId;
 use crate::metadata::cargo_bin::Cargo;
 use crate::select::{Select, SelectableScalar};
+use crate::utils::copy_writable;
 use crate::utils::symlink::symlink;
 use crate::utils::target_triple::TargetTriple;
 
@@ -537,7 +538,7 @@ impl TreeResolver {
                 })?;
             }
         }
-        std::fs::copy(
+        copy_writable(
             pristine_root.join("Cargo.lock"),
             output_dir.join("Cargo.lock"),
         )

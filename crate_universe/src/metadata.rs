@@ -13,6 +13,8 @@ use anyhow::{bail, Context, Result};
 use camino::Utf8Path;
 use tracing::debug;
 
+use crate::utils::copy_writable;
+
 pub(crate) use self::cargo_bin::*;
 pub(crate) use self::cargo_tree_resolver::*;
 pub(crate) use self::dependency::*;
@@ -146,7 +148,7 @@ impl LockGenerator {
             if generated_lockfile_path.exists() {
                 fs::remove_file(&generated_lockfile_path)?;
             }
-            fs::copy(lock, &generated_lockfile_path)?;
+            copy_writable(lock, &generated_lockfile_path)?;
 
             if let Some(request) = update_request {
                 request.update(manifest_path.as_std_path(), &self.cargo_bin)?;
