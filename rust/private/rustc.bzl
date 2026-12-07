@@ -1890,13 +1890,13 @@ def rustc_compile_action(
     if not cc_toolchain or not _are_linkstamps_supported(feature_configuration = feature_configuration):
         linkstamps = depset([])
 
-    # `cc_common.link` needs a C++ toolchain. The toolchain wide setting falls
-    # back to linking with rustc so it does not break the targets of a
-    # platform that has none; a target that asks for it explicitly fails.
+    # `cc_common.link` needs a C++ toolchain.
     if experimental_use_cc_common_link and not cc_toolchain:
-        if getattr(ctx.attr, "experimental_use_cc_common_link", -1) == 1:
-            fail("{} sets `experimental_use_cc_common_link = 1` but no C++ toolchain is available to link it.".format(ctx.label))
-        experimental_use_cc_common_link = False
+        fail((
+            "{} is linked with `cc_common.link` but no C++ toolchain is available for it. Either register one for the " +
+            "target platform, set `experimental_use_cc_common_link = 0` on the target, or disable " +
+            "`--@rules_rust//rust/settings:experimental_use_cc_common_link`."
+        ).format(ctx.label))
 
     # Determine if the build is currently running with --stamp
     stamp = is_stamping_enabled(ctx, attr)

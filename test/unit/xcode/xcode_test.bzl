@@ -33,23 +33,9 @@ def _no_xcode_env_test_impl(ctx):
 
     return analysistest.end(env)
 
-def _cc_common_link_fallback_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    action = _rustc_action(env)
-
-    # `cc_common.link` needs a C++ toolchain. With none, the setting falls
-    # back to rustc driving the link, which still needs the SDK.
-    actions = analysistest.target_actions(env)
-    asserts.equals(env, [], [a.mnemonic for a in actions if a.mnemonic.startswith("CppLink")])
-    emit = [arg for arg in action.argv if arg.startswith("--emit=link")]
-    asserts.equals(env, 1, len(emit), "Expected rustc to link in {}".format(action.argv))
-    asserts.equals(env, "MacOSX", action.env.get("APPLE_SDK_PLATFORM"))
-
-    return analysistest.end(env)
-
 def _cc_common_link_required_test_impl(ctx):
     env = analysistest.begin(ctx)
-    asserts.expect_failure(env, "sets `experimental_use_cc_common_link = 1` but no C++ toolchain is available")
+    asserts.expect_failure(env, "is linked with `cc_common.link` but no C++ toolchain is available for it")
     return analysistest.end(env)
 
 def _toolchain_requirements_test_impl(ctx):
@@ -123,20 +109,19 @@ _linux_exec_no_xcode_env_test = analysistest.make(
     config_settings = _config_settings(":macos_from_linux"),
 )
 
-_CC_COMMON_LINK = {
-    str(Label("//rust/settings:experimental_use_cc_common_link")): True,
-}
-
-# The toolchain wide setting must not break a platform with no C++ toolchain.
-_cc_common_link_fallback_test = analysistest.make(
-    _cc_common_link_fallback_test_impl,
-    config_settings = _config_settings(":macos", **_CC_COMMON_LINK),
-)
-
-# A target that asks for `cc_common.link` itself cannot fall back.
-_cc_common_link_required_test = analysistest.make(
+# `cc_common.link` cannot link without a C++ toolchain, whether a target asks
+# for it or the toolchain wide setting does.
+_cc_common_link_attr_test = analysistest.make(
     _cc_common_link_required_test_impl,
     config_settings = _config_settings(":macos"),
+    expect_failure = True,
+)
+
+_cc_common_link_setting_test = analysistest.make(
+    _cc_common_link_required_test_impl,
+    config_settings = _config_settings(":macos", **{
+        str(Label("//rust/settings:experimental_use_cc_common_link")): True,
+    }),
     expect_failure = True,
 )
 
@@ -226,6 +211,8 @@ def xcode_test_suite(name):
         name = "bin",
         srcs = ["main.rs"],
         edition = "2021",
+        # There is no C++ toolchain for `cc_common.link` to use.
+        experimental_use_cc_common_link = 0,
         tags = ["manual"],
     )
     rust_binary(
@@ -233,6 +220,12 @@ def xcode_test_suite(name):
         srcs = ["main.rs"],
         edition = "2021",
         experimental_use_cc_common_link = 1,
+        tags = ["manual"],
+    )
+    rust_binary(
+        name = "cc_common_link_default_bin",
+        srcs = ["main.rs"],
+        edition = "2021",
         tags = ["manual"],
     )
     rust_library(
@@ -267,13 +260,13 @@ def xcode_test_suite(name):
         target_under_test = ":bin",
     )
 
-    _cc_common_link_fallback_test(
-        name = "cc_common_link_fallback_test",
-        target_under_test = ":bin",
-    )
-    _cc_common_link_required_test(
-        name = "cc_common_link_required_test",
+    _cc_common_link_attr_test(
+        name = "cc_common_link_attr_test",
         target_under_test = ":cc_common_link_bin",
+    )
+    _cc_common_link_setting_test(
+        name = "cc_common_link_setting_test",
+        target_under_test = ":cc_common_link_default_bin",
     )
 
     _toolchain_requirements_test(
@@ -290,8 +283,8 @@ def xcode_test_suite(name):
     native.test_suite(
         name = name,
         tests = [
-            ":cc_common_link_fallback_test",
-            ":cc_common_link_required_test",
+            ":cc_common_link_attr_test",
+            ":cc_common_link_setting_test",
             ":ios_simulator_xcode_env_test",
             ":linux_exec_no_xcode_env_test",
             ":linux_exec_toolchain_requirements_test",
