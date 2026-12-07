@@ -70,6 +70,7 @@ DepInfo = provider(
         "transitive_proc_macro_build_infos": "depset[BuildInfo]: Proc-macro build scripts excluded from compilation but retained for rust-analyzer.",
         "transitive_proc_macro_data": "depset[File]: Data of all transitive proc-macro dependencies, and non-macro dependencies of those macros.",
         "transitive_proc_macro_outputs": "depset[File]: The libraries of all transitive proc-macro dependencies, those of the dependencies of proc-macros included. rust-analyzer loads them to expand macros.",
+        "transitive_srcs": "depset[File]: Sources of all transitive non-proc-macro dependencies. rustc reads them when it expands their `macro_rules!` macros.",
     },
 )
 
