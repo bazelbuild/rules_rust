@@ -42,3 +42,17 @@
 pub fn answer() -> u32 {
     42
 }
+
+/// Declares functions whose doctests all sit on the line of the macro call.
+macro_rules! documented {
+    ($(($name:ident, $attributes:literal, $body:literal)),* $(,)?) => {
+        $(
+            #[doc = concat!("```", $attributes, "\n", $body, "\n```")]
+            pub fn $name() {}
+        )*
+    };
+}
+
+// Doctests that share a line must each keep their own attributes.
+#[rustfmt::skip]
+documented!((shared_ignore, "ignore", "this is never compiled"), (shared_plain, "", "assert_eq!(doctest_edition_2024::answer(), 42);"), (shared_should_panic, "should_panic", "panic!(\"only this doctest may panic\");"), (shared_no_run, "no_run", "std::process::exit(7);"), (shared_last, "", "assert_eq!(doctest_edition_2024::answer(), 42);"));

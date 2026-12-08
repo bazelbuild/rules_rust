@@ -129,25 +129,34 @@ fn parse_test_names(stdout: &str) -> Vec<String> {
 /// alphanumeric sanitization of the whole name.
 fn mangle_test_name(human_name: &str, counts: &mut HashMap<(String, String), usize>) -> String {
     if let Some(TestName { file, line }) = split_test_name(human_name) {
-        let mangled: String = file
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-            .collect();
-        // Macro expansion can produce multiple doc tests that share
-        // the same source file and line. rustdoc assigns each one a
-        // sequential suffix in the order it emits them, so we mirror
-        // that here to keep the mangled name in sync with the
-        // persisted directory name.
-        let key = (mangled.clone(), line.to_string());
-        let index = counts.entry(key).or_insert(0);
-        let result = format!("{}_{}_{}", mangled, line, *index);
-        *index += 1;
-        return result;
+        return persisted_dir_name(file, line, counts);
     }
     human_name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect()
+}
+
+/// Names the `--persist-doctests` directory of the next doctest at
+/// `file` and `line`.
+fn persisted_dir_name(
+    file: &str,
+    line: &str,
+    counts: &mut HashMap<(String, String), usize>,
+) -> String {
+    let mangled: String = file
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    // Macro expansion can produce multiple doc tests that share the same
+    // source file and line. rustdoc gives each one a sequential suffix, so
+    // we mirror that here to keep the mangled name in sync with the
+    // persisted directory name.
+    let key = (mangled.clone(), line.to_string());
+    let index = counts.entry(key).or_insert(0);
+    let result = format!("{}_{}_{}", mangled, line, *index);
+    *index += 1;
+    result
 }
 
 /// Doctest attributes that change how a persisted binary must be treated.
@@ -157,28 +166,42 @@ struct DoctestAttributes {
     no_run: bool,
 }
 
-/// Reads `rustdoc --output-format=doctest` JSON into a `(file, line)` map.
+/// One entry of `rustdoc --output-format=doctest`.
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+struct Doctest {
+    file: String,
+    line: String,
+    /// The human-readable name, `<file> - <item> (line <n>)`.
+    name: String,
+    attributes: DoctestAttributes,
+}
+
+/// Reads the doctests out of `rustdoc --output-format=doctest` JSON, in the
+/// order rustdoc lists them.
 ///
 /// Only the fields the runner needs are read. Anything unexpected in the
-/// document yields an empty map rather than an error: the metadata then
-/// simply lacks attributes and the runner treats every test as a plain one,
-/// which is the pre-existing behavior.
-fn parse_doctest_attributes(json: &str) -> HashMap<(String, String), DoctestAttributes> {
-    let mut attributes = HashMap::new();
+/// document yields no doctests rather than an error: the metadata is then
+/// built from rustdoc's stdout and the runner treats every test as a plain
+/// one, which is the pre-existing behavior.
+fn parse_doctests(json: &str) -> Vec<Doctest> {
     let value = match json::parse(json) {
         Some(value) => value,
-        None => return attributes,
+        None => return Vec::new(),
     };
     let doctests = match value.get("doctests").and_then(json::Value::as_array) {
         Some(doctests) => doctests,
-        None => return attributes,
+        None => return Vec::new(),
     };
+    let mut parsed = Vec::new();
     for doctest in doctests {
         let file = doctest.get("file").and_then(json::Value::as_str);
         let line = doctest.get("line").and_then(json::Value::as_integer);
-        let (file, line) = match (file, line) {
-            (Some(file), Some(line)) => (file, line),
-            _ => continue,
+        let name = doctest.get("name").and_then(json::Value::as_str);
+        // The position of every entry matters, so one that can't be read
+        // invalidates the whole document.
+        let (file, line, name) = match (file, line, name) {
+            (Some(file), Some(line), Some(name)) => (file, line, name),
+            _ => return Vec::new(),
         };
         let flag = |name: &str| {
             doctest
@@ -187,53 +210,63 @@ fn parse_doctest_attributes(json: &str) -> HashMap<(String, String), DoctestAttr
                 .and_then(json::Value::as_bool)
                 .unwrap_or(false)
         };
-        attributes.insert(
-            (file.to_string(), line.to_string()),
-            DoctestAttributes {
+        parsed.push(Doctest {
+            file: file.to_string(),
+            line: line.to_string(),
+            name: name.to_string(),
+            attributes: DoctestAttributes {
                 should_panic: flag("should_panic"),
                 no_run: flag("no_run"),
             },
-        );
+        });
     }
-    attributes
+    parsed
 }
 
 /// Writes the `<mangled-dir-name>=<human-name>` mapping consumed by
 /// `rustdoc_test_runner`, with tab separated attribute flags appended to
 /// the human name when known.
 ///
+/// The mapping is built from `doctests` when rustdoc listed any. rustdoc
+/// numbers the persisted directories of doctests that share a file and line
+/// in that order, counting ones it never compiles (`ignore`), while the
+/// `test ...` lines on stdout arrive in whatever order compilation
+/// finished. Stdout is only used when there are no `doctests`, where tests
+/// sharing a line can be mislabeled.
+///
 /// Lines are sorted by mangled name (via `BTreeSet`) to keep the output
-/// stable across builds, even though the per-(file, line) suffixes
-/// themselves are still assigned in rustdoc-emit order. Write failures are
-/// intentionally swallowed — the runner falls back to using the directory
-/// name as the test name if the metadata file is missing or malformed.
-fn render_test_metadata(
-    stdout: &str,
-    attributes: &HashMap<(String, String), DoctestAttributes>,
-) -> String {
-    let names = parse_test_names(stdout);
+/// stable across builds. Write failures are intentionally swallowed — the
+/// runner falls back to using the directory name as the test name if the
+/// metadata file is missing or malformed.
+fn render_test_metadata(stdout: &str, doctests: &[Doctest]) -> String {
     let mut counts: HashMap<(String, String), usize> = HashMap::new();
-    let entries: BTreeSet<(String, String)> = names
-        .iter()
-        .map(|name| {
-            let mangled = mangle_test_name(name, &mut counts);
-            // `--no-run` labels every test `- compile`; the runner adds
-            // its own suffixes when reporting.
-            let human = name.strip_suffix(" - compile").unwrap_or(name);
-            let mut entry = human.to_string();
-            if let Some(TestName { file, line }) = split_test_name(human) {
-                if let Some(attrs) = attributes.get(&(file.to_string(), line.to_string())) {
-                    if attrs.should_panic {
-                        entry.push_str("\tshould_panic");
-                    }
-                    if attrs.no_run {
-                        entry.push_str("\tno_run");
-                    }
+    let entries: BTreeSet<(String, String)> = if doctests.is_empty() {
+        parse_test_names(stdout)
+            .iter()
+            .map(|name| {
+                let mangled = mangle_test_name(name, &mut counts);
+                // `--no-run` labels every test `- compile`; the runner
+                // adds its own suffixes when reporting.
+                let human = name.strip_suffix(" - compile").unwrap_or(name);
+                (mangled, human.to_string())
+            })
+            .collect()
+    } else {
+        doctests
+            .iter()
+            .map(|doctest| {
+                let mangled = persisted_dir_name(&doctest.file, &doctest.line, &mut counts);
+                let mut entry = doctest.name.clone();
+                if doctest.attributes.should_panic {
+                    entry.push_str("\tshould_panic");
                 }
-            }
-            (mangled, entry)
-        })
-        .collect();
+                if doctest.attributes.no_run {
+                    entry.push_str("\tno_run");
+                }
+                (mangled, entry)
+            })
+            .collect()
+    };
 
     let mut content = String::new();
     for (mangled, human) in &entries {
@@ -323,14 +356,14 @@ fn main() {
     });
 
     if let Some(ref path) = args.test_metadata_path {
-        let attributes = args
+        let doctests = args
             .doctests_path
             .as_deref()
             .and_then(|path| fs::read_to_string(path).ok())
-            .map(|json| parse_doctest_attributes(&json))
+            .map(|json| parse_doctests(&json))
             .unwrap_or_default();
         let stdout_str = String::from_utf8_lossy(&stdout_buf);
-        let _ = fs::write(path, render_test_metadata(&stdout_str, &attributes));
+        let _ = fs::write(path, render_test_metadata(&stdout_str, &doctests));
     }
 
     let code = status.code().unwrap_or(1);
@@ -650,42 +683,96 @@ mod tests {
     }"#;
 
     #[test]
-    fn attributes_are_read_from_doctest_json() {
-        let attributes = parse_doctest_attributes(DOCTESTS_JSON);
+    fn doctests_are_read_from_doctest_json() {
+        let doctests = parse_doctests(DOCTESTS_JSON);
         assert_eq!(
-            attributes.get(&("src/lib.rs".to_string(), "3".to_string())),
-            Some(&DoctestAttributes {
-                should_panic: true,
-                no_run: false
-            })
+            doctests,
+            vec![
+                Doctest {
+                    file: "src/lib.rs".to_string(),
+                    line: "3".to_string(),
+                    name: "src/lib.rs - (line 3)".to_string(),
+                    attributes: DoctestAttributes {
+                        should_panic: true,
+                        no_run: false
+                    },
+                },
+                Doctest {
+                    file: "src/lib.rs".to_string(),
+                    line: "12".to_string(),
+                    name: "src/lib.rs - answer (line 12)".to_string(),
+                    attributes: DoctestAttributes {
+                        should_panic: false,
+                        no_run: true
+                    },
+                },
+                Doctest {
+                    file: "src/lib.rs".to_string(),
+                    line: "20".to_string(),
+                    name: "src/lib.rs - plain (line 20)".to_string(),
+                    attributes: DoctestAttributes::default(),
+                },
+            ]
         );
-        assert_eq!(
-            attributes.get(&("src/lib.rs".to_string(), "12".to_string())),
-            Some(&DoctestAttributes {
-                should_panic: false,
-                no_run: true
-            })
-        );
-        assert_eq!(attributes.len(), 3);
     }
 
     #[test]
-    fn malformed_json_yields_no_attributes() {
-        assert!(parse_doctest_attributes("{\"doctests\": [").is_empty());
-        assert!(parse_doctest_attributes("[]").is_empty());
+    fn malformed_json_yields_no_doctests() {
+        assert!(parse_doctests("{\"doctests\": [").is_empty());
+        assert!(parse_doctests("[]").is_empty());
+        assert!(parse_doctests(r#"{"doctests": [{"file": "src/lib.rs", "line": 3}]}"#).is_empty());
     }
 
     #[test]
-    fn metadata_carries_attributes_and_drops_compile_suffix() {
+    fn metadata_carries_attributes() {
         let stdout = "test src/lib.rs - plain (line 20) - compile ... ok\n\
             test src/lib.rs - (line 3) - compile ... ok\n\
             test src/lib.rs - answer (line 12) - compile ... ok\n";
-        let metadata = render_test_metadata(stdout, &parse_doctest_attributes(DOCTESTS_JSON));
+        let metadata = render_test_metadata(stdout, &parse_doctests(DOCTESTS_JSON));
         assert_eq!(
             metadata,
             "src_lib_rs_12_0=src/lib.rs - answer (line 12)\tno_run\n\
              src_lib_rs_20_0=src/lib.rs - plain (line 20)\n\
              src_lib_rs_3_0=src/lib.rs - (line 3)\tshould_panic\n"
+        );
+    }
+
+    #[test]
+    fn metadata_without_doctests_drops_compile_suffix() {
+        let stdout = "test src/lib.rs - plain (line 20) - compile ... ok\n\
+            test src/lib.rs - (line 3) - compile ... ok\n";
+        assert_eq!(
+            render_test_metadata(stdout, &[]),
+            "src_lib_rs_20_0=src/lib.rs - plain (line 20)\n\
+             src_lib_rs_3_0=src/lib.rs - (line 3)\n"
+        );
+    }
+
+    /// A macro can expand several doctests at one line. Their directories
+    /// are numbered in the order of the JSON, `ignore` included, and each
+    /// keeps its own attributes whatever order stdout reports them in.
+    #[test]
+    fn doctests_sharing_a_line_keep_their_own_attributes() {
+        let json = r#"{"format_version": 2, "doctests": [
+            {"file": "lib.rs", "line": 12, "name": "lib.rs - ignored (line 12)",
+             "doctest_attributes": {"should_panic": false, "no_run": false, "ignore": "All"}},
+            {"file": "lib.rs", "line": 12, "name": "lib.rs - panics (line 12)",
+             "doctest_attributes": {"should_panic": true, "no_run": false}},
+            {"file": "lib.rs", "line": 12, "name": "lib.rs - norun (line 12)",
+             "doctest_attributes": {"should_panic": false, "no_run": true}},
+            {"file": "lib.rs", "line": 12, "name": "lib.rs - plain (line 12)",
+             "doctest_attributes": {"should_panic": false, "no_run": false}}
+        ]}"#;
+        let stdout = "test lib.rs - ignored (line 12) ... ignored\n\
+            test lib.rs - plain (line 12) - compile ... ok\n\
+            test lib.rs - norun (line 12) - compile ... ok\n\
+            test lib.rs - panics (line 12) - compile ... ok\n";
+        assert_eq!(
+            render_test_metadata(stdout, &parse_doctests(json)),
+            "lib_rs_12_0=lib.rs - ignored (line 12)\n\
+             lib_rs_12_1=lib.rs - panics (line 12)\tshould_panic\n\
+             lib_rs_12_2=lib.rs - norun (line 12)\tno_run\n\
+             lib_rs_12_3=lib.rs - plain (line 12)\n"
         );
     }
 
