@@ -3540,6 +3540,7 @@ error_format = rule(
         "flag from the command line with `--@rules_rust//rust/settings:error_format`. See rustc documentation for valid values."
     ),
     implementation = _error_format_impl,
+    attrs = {"scope": attr.string(default = "universal")},
     build_setting = config.string(flag = True),
 )
 
@@ -3594,6 +3595,7 @@ rustc_output_diagnostics = rule(
         "You can find these using `bazel cquery`"
     ),
     implementation = _rustc_output_diagnostics_impl,
+    attrs = {"scope": attr.string(default = "universal")},
     build_setting = config.bool(flag = True),
 )
 
