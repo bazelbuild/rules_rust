@@ -1,5 +1,5 @@
 {
-  "checksum": "91aa4abef8f65cc3b70ac1a00b058079d0264d45d9276ba2496a541c82b4aced",
+  "checksum": "f6487af6c7bb64c04fdbb30ebd26ffdc7823185e28778de0cb97d2d1ecd6ca5d",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -10,6 +10,7 @@
     "cfg(not(target_os = \"emscripten\"))": [
       "aarch64-apple-darwin",
       "aarch64-unknown-linux-gnu",
+      "s390x-unknown-linux-gnu",
       "wasm32-unknown-unknown",
       "wasm32-wasip1",
       "x86_64-pc-windows-msvc",
@@ -27,6 +28,7 @@
     "cfg(unix)": [
       "aarch64-apple-darwin",
       "aarch64-unknown-linux-gnu",
+      "s390x-unknown-linux-gnu",
       "x86_64-unknown-linux-gnu",
       "x86_64-unknown-nixos-gnu"
     ],
@@ -34,6 +36,9 @@
       "x86_64-pc-windows-msvc"
     ],
     "i686-pc-windows-gnu": [],
+    "s390x-unknown-linux-gnu": [
+      "s390x-unknown-linux-gnu"
+    ],
     "wasm32-unknown-unknown": [
       "wasm32-unknown-unknown"
     ],
@@ -70,6 +75,7 @@
       },
       "library_target_name": "ansi_term",
       "license": "MIT",
+      "license_file": "LICENCE",
       "license_ids": [
         "MIT"
       ],
@@ -249,6 +255,12 @@
               }
             ],
             "aarch64-unknown-linux-gnu": [
+              {
+                "id": "ansi_term 0.12.1",
+                "target": "ansi_term"
+              }
+            ],
+            "s390x-unknown-linux-gnu": [
               {
                 "id": "ansi_term 0.12.1",
                 "target": "ansi_term"
@@ -603,6 +615,12 @@
               {
                 "id": "rand_hc 0.2.0",
                 "target": "rand_hc"
+              }
+            ],
+            "s390x-unknown-linux-gnu": [
+              {
+                "id": "libc 0.2.139",
+                "target": "libc"
               }
             ],
             "x86_64-unknown-linux-gnu": [

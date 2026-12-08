@@ -1,5 +1,5 @@
 {
-  "checksum": "21fac70b48775c5395e6bd5eb004d69c54afe167a5336ddc2e62e021292d5fcb",
+  "checksum": "504c0ae8bb4fc7a6b30ad569c767f2ce99367e0d52148b2464e886edeee40b6d",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -10,6 +10,9 @@
     "cfg(any())": [],
     "cfg(windows)": [
       "x86_64-pc-windows-msvc"
+    ],
+    "s390x-unknown-linux-gnu": [
+      "s390x-unknown-linux-gnu"
     ],
     "wasm32-unknown-unknown": [
       "wasm32-unknown-unknown"
