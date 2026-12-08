@@ -90,6 +90,22 @@ _srcs_installer = rule(
     executable = True,
 )
 
+def source_installer(name, input, dest, **kwargs):
+    """A runnable target which copies a generated file back into the repository.
+
+    Args:
+        name (str): The name of the target.
+        input (Label): The generated file.
+        dest (Label): The file in the current package to overwrite.
+        **kwargs (dict): Additional keyword arguments.
+    """
+    _srcs_installer(
+        name = name,
+        input = input,
+        dest = dest,
+        **kwargs
+    )
+
 def srcs_module(name, dest, **kwargs):
     """A helper rule to ensure the bootstrapping functionality of `cargo-bazel` is always up to date
 
@@ -112,3 +128,22 @@ def srcs_module(name, dest, **kwargs):
         dest = dest,
         tags = tags,
     )
+
+def _cargo_bazel_bootstrap_cache_repository_impl(repository_ctx):
+    # Deliberately not `reproducible`: Bazel moves reproducible repositories
+    # into its repo contents cache, about a hundred characters deeper than
+    # `external/`. rustc links `--extern` crates by their resolved path, and on
+    # Windows that put the deepest rlib of the bootstrap past the 260 character
+    # limit of `link.exe` (LNK1104). The repository has no inputs, so it is
+    # never refetched either way.
+    repository_ctx.file("BUILD.bazel", "")
+
+cargo_bazel_bootstrap_cache_repository = repository_rule(
+    doc = (
+        "The build cache of `@cargo_bazel_bootstrap`. The repository has no inputs, so Bazel never " +
+        "refetches it; the bootstrap keeps Cargo's target directory here and a rebuild after a source " +
+        "change only recompiles what changed. The cache is one directory per workspace and stays in " +
+        "`external/`, where its paths are shortest."
+    ),
+    implementation = _cargo_bazel_bootstrap_cache_repository_impl,
+)

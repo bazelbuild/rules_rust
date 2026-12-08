@@ -1,0 +1,5 @@
+load(":rustfmt_toolchain_test.bzl", "rustfmt_toolchain_test_suite")
+
+rustfmt_toolchain_test_suite(
+    name = "rustfmt_toolchain_test_suite",
+)

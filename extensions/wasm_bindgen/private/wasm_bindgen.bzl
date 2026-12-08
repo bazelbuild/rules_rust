@@ -38,14 +38,12 @@ def rust_wasm_bindgen_action(*, ctx, toolchain, wasm_file, target_output, flags 
                         supported_types,
                     ))
 
-            progress_message_label = target.label
             input_file = crate_info.output
         else:
             wasm_files = wasm_file[0][DefaultInfo].files.to_list()
             if len(wasm_files) != 1:
                 fail("Unexpected number of wasm files: {}".format(wasm_files))
 
-            progress_message_label = wasm_files[0].path
             input_file = wasm_files[0]
     else:
         fail("wasm_file is expected to be a transitioned label attr on `{}`. Got `{}`".format(
@@ -92,7 +90,7 @@ def rust_wasm_bindgen_action(*, ctx, toolchain, wasm_file, target_output, flags 
         inputs = [input_file],
         outputs = outputs,
         mnemonic = "RustWasmBindgen",
-        progress_message = "Generating WebAssembly bindings for {}".format(progress_message_label),
+        progress_message = "Generating WebAssembly bindings for %{label} (RustWasmBindgen)",
         arguments = [args],
         toolchain = str(Label("//:toolchain_type")),
     )
@@ -208,6 +206,12 @@ An example of this rule in use can be seen at [@rules_rust//examples/wasm](../ex
     ],
 )
 
+def _rlocationpath(file, workspace_name):
+    if file.short_path.startswith("../"):
+        return file.short_path[len("../"):]
+
+    return "{}/{}".format(workspace_name, file.short_path)
+
 def _rust_wasm_bindgen_toolchain_impl(ctx):
     all_test_files = depset()
     if ctx.attr.wasm_bindgen_test or ctx.attr.webdriver or ctx.attr.browser_type:
@@ -235,7 +239,20 @@ def _rust_wasm_bindgen_toolchain_impl(ctx):
 
         all_test_files = depset(transitive = all_depsets)
 
-    return platform_common.ToolchainInfo(
+    make_variables = {}
+    if ctx.executable.wasm_bindgen_cli:
+        make_variables.update({
+            "WASM_BINDGEN_CLI": ctx.executable.wasm_bindgen_cli.path,
+            "WASM_BINDGEN_CLI_RLOCATIONPATH": _rlocationpath(ctx.executable.wasm_bindgen_cli, ctx.workspace_name),
+        })
+    if ctx.executable.wasm_bindgen_test_runner:
+        make_variables.update({
+            "WASM_BINDGEN_TEST_RUNNER": ctx.executable.wasm_bindgen_test_runner.path,
+            "WASM_BINDGEN_TEST_RUNNER_RLOCATIONPATH": _rlocationpath(ctx.executable.wasm_bindgen_test_runner, ctx.workspace_name),
+        })
+    make_variable_info = platform_common.TemplateVariableInfo(make_variables)
+
+    toolchain = platform_common.ToolchainInfo(
         wasm_bindgen_cli = ctx.executable.wasm_bindgen_cli,
         wasm_bindgen_test = ctx.attr.wasm_bindgen_test,
         wasm_bindgen_test_runner = ctx.executable.wasm_bindgen_test_runner,
@@ -245,10 +262,16 @@ def _rust_wasm_bindgen_toolchain_impl(ctx):
         browser_type = ctx.attr.browser_type,
         browser = ctx.executable.browser,
         all_test_files = all_test_files,
+        make_variables = make_variable_info,
 
         # Deprecated
         bindgen = ctx.executable.wasm_bindgen_cli,
     )
+
+    return [
+        toolchain,
+        make_variable_info,
+    ]
 
 rust_wasm_bindgen_toolchain = rule(
     implementation = _rust_wasm_bindgen_toolchain_impl,
@@ -280,6 +303,11 @@ register_toolchains("//my/toolchains:wasm_bindgen_toolchain")
 ```
 
 For additional information, see the [Bazel toolchains documentation][toolchains].
+
+`$(WASM_BINDGEN_CLI)` and `$(WASM_BINDGEN_CLI_RLOCATIONPATH)` and, when
+`wasm_bindgen_test_runner` is set, `$(WASM_BINDGEN_TEST_RUNNER)` and
+`$(WASM_BINDGEN_TEST_RUNNER_RLOCATIONPATH)` are available as Make variables to
+targets which list `@rules_rust_wasm_bindgen//:toolchain_type` in `toolchains`.
 
 [toolchains]: https://docs.bazel.build/versions/master/toolchains.html
 """,

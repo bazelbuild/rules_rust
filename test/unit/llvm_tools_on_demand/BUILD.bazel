@@ -1,0 +1,5 @@
+load(":llvm_tools_on_demand_test.bzl", "llvm_tools_on_demand_test_suite")
+
+llvm_tools_on_demand_test_suite(
+    name = "llvm_tools_on_demand_test_suite",
+)

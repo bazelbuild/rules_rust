@@ -1,5 +1,6 @@
 """Utilities directly related to the `generate` step of `cargo-bazel`."""
 
+load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
 load(
     ":common_utils.bzl",
     "CARGO_BAZEL_DEBUG",
@@ -49,6 +50,13 @@ def get_generator(repository_ctx, host_triple):
     if not use_environ and repository_ctx.attr.generator:
         generator = repository_ctx.path(Label(repository_ctx.attr.generator))
 
+        # A bootstrapped generator carries the executable's extension on
+        # Windows; a label naming it without one still finds it.
+        if not generator.exists and "win" in repository_ctx.os.name:
+            with_extension = generator.dirname.get_child(generator.basename + ".exe")
+            if with_extension.exists:
+                generator = with_extension
+
         # Resolve a few levels of symlinks to ensure we're accessing the direct binary
         for _ in range(1, 100):
             real_generator = generator.realpath
@@ -78,6 +86,7 @@ def get_generator(repository_ctx, host_triple):
             url = generator_url,
             sha256 = generator_sha256,
             executable = True,
+            auth = get_auth(repository_ctx, [generator_url]),
         )
         return output, None
 
@@ -85,6 +94,7 @@ def get_generator(repository_ctx, host_triple):
         output = output,
         url = generator_url,
         executable = True,
+        auth = get_auth(repository_ctx, [generator_url]),
     )
 
     return output, {host_triple: result.sha256}
@@ -145,7 +155,11 @@ def render_config(
             keys are [`{triple}`].
         regen_command (str, optional): An optional command to demonstrate how generated files should be regenerated.
         vendor_mode (str, optional): An optional configuration for rendirng content to be rendered into repositories.
-        generate_rules_license_metadata (bool, optional): Whether to generate rules license metadata
+        generate_rules_license_metadata (bool, optional): Whether every crate's BUILD file declares its
+            identity and license through the `package_metadata` module (a `package_metadata` target with
+            the crate's `purl` and a `license` attribute). The rules load and the license kinds
+            resolve through `@rules_rust`, so a module holding generated BUILD files needs no
+            dependency of its own.
         incompatible_no_root_alias_targets (bool, optional): Incompatibility flag. Suppresses the top-level
             `alias()` rules in the hub repository's root `BUILD.bazel` (e.g. `@crate_index//:clap`). Per-alias
             subpackages (e.g. `@crate_index//clap`) are always emitted, so flipping this flag on lets users

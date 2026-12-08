@@ -186,6 +186,36 @@ rust_binary(
 Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.
 
+### Annotations
+
+An annotation changes how a crate is built, not what resolves. It applies to
+every crate whose name is its `crate` and whose version is its `version`
+exactly or satisfies it as a semver requirement; `version` defaults to `*`,
+every version including prereleases, and `crate = "*"` names every crate.
+
+Its `repositories` are its scope. Without any, it applies to every repository
+of the module declaring it, and the root module's to every repository of
+every module, so the root decides how a crate is built wherever a dependency
+resolved it. Naming repositories narrows it to those, which must be the
+declaring module's. An annotation matching no crate of a repository it
+applies to fails the build, so none goes stale unnoticed.
+
+### License metadata
+
+Every generated crate declares its identity and license through the
+[`package_metadata`](https://github.com/bazel-contrib/supply-chain) module: a `package_metadata`
+with the crate's `purl`, `pkg:cargo/<name>@<version>`, which every target of the crate carries as
+its package's default, and a `license` attribute with the SPDX kind of its license and its
+license text when it ships one. Tools which gather metadata over a dependency graph, such as
+SBOM generators, see them without configuration. Each hub subpackage aliases both next to the
+crate, so `@crates//serde:license` and `@crates//serde:package_metadata` name serde's. The
+module records one license per package, so a crate offered under a choice of licenses is
+recorded under the first of them `package_metadata` has a kind for.
+The rules load and the license kinds resolve through `@rules_rust`, so a module holding
+generated BUILD files, a path crate's or a vendored tree's, needs no dependency of its own.
+`render_config(generate_rules_license_metadata = False)` turns this off; `crates_vendor` keeps
+opting in.
+
 ### Binary Dependencies
 
 With cargo you `can install` binary dependencies (bindeps) as well with `cargo install` command.
@@ -224,6 +254,15 @@ bazel run @bindeps//:cargo-machete__cargo-machete
 
 Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.
+
+### Offline builds
+
+A release publishes a `cargo-bazel` binary per platform, and the `crate`
+extension runs the host's when it evaluates. Each is a repository, so
+`bazel fetch --all` collects every platform's binary along with the crate
+sources and toolchains a module needs. A repository cache or vendor
+directory filled that way serves a machine of any supported platform
+without network access, and without anything specific to rules_rust.
 
 ### Vendored Dependencies
 
@@ -378,6 +417,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:structs.bzl", "structs")
 load("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_netrc", "read_user_netrc", "use_netrc")
 load(
     "//crate_universe/private:common_utils.bzl",
     "new_cargo_bazel_fn",
@@ -402,13 +442,14 @@ load(
     "execute_generator",
     generate_render_config = "render_config",
 )
+load("//crate_universe/private:generator.bzl", "cargo_bazel_binary_name", "cargo_bazel_repository_name")
 load("//crate_universe/private:local_crate_mirror.bzl", "local_crate_mirror")
 load(
     "//crate_universe/private:splicing_utils.bzl",
     "splice_workspace_manifest",
     generate_splicing_config = "splicing_config",
 )
-load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_SHA256S", "CARGO_BAZEL_URLS")
+load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_URLS")
 load("//rust/platform:triple.bzl", "get_host_triple")
 load("//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
 
@@ -423,21 +464,38 @@ def _get_or_insert(d, key, value):
         d[key] = value
     return d[key]
 
-def _annotations_for_repo(module_annotations, repo_specific_annotations):
-    """Merges the set of global annotations with the repo-specific ones
+def _annotations_for_repo(global_annotations, module_annotations, repo_specific_annotations):
+    """Merges the annotations which apply to a repository, broadest scope first.
 
     Args:
-        module_annotations (dict): The annotation tags that apply to all repos, keyed by crate.
-        repo_specific_annotations (dict): The annotation tags that apply to only this repo, keyed by crate.
+        global_annotations (dict): The root module's annotations without `repositories`, keyed by crate.
+        module_annotations (dict): The annotations of the repository's own module, keyed by crate.
+        repo_specific_annotations (dict): The annotations naming this repository, keyed by crate.
+
+    Returns:
+        dict: The merged annotations, keyed by crate.
     """
-
-    if not repo_specific_annotations:
-        return module_annotations
-
-    annotations = dict(module_annotations)
-    for crate, values in repo_specific_annotations.items():
-        _get_or_insert(annotations, crate, []).extend(values)
+    annotations = {}
+    for scoped in [global_annotations, module_annotations, repo_specific_annotations]:
+        for crate, values in (scoped or {}).items():
+            _get_or_insert(annotations, crate, []).extend(values)
     return annotations
+
+# Defaults the extension sets differently from `render_config()`. Generated BUILD
+# files reach the `package_metadata` rules and kinds through rules_rust's own
+# dependency, so license metadata costs the module nothing. `crates_vendor`
+# keeps opting in, as vendored trees are regenerated by hand.
+_EXTENSION_RENDER_DEFAULTS = {
+    "generate_rules_license_metadata": True,
+}
+
+def _render_defaults():
+    """The render settings of an extension hub before any `render_config` tag.
+
+    Returns:
+        dict: `render_config()`'s values with `_EXTENSION_RENDER_DEFAULTS` applied.
+    """
+    return json.decode(generate_render_config()) | _EXTENSION_RENDER_DEFAULTS
 
 def _collect_render_config(module, repository):
     """Collect the render_config for the given crate_universe module.
@@ -488,7 +546,7 @@ def _collect_render_config(module, repository):
         config = json.decode(generate_render_config(**config_kwargs))
 
     if not config:
-        config = json.decode(generate_render_config())
+        config = _render_defaults()
 
     if not config["regen_command"]:
         config["regen_command"] = "bazel mod show_repo '{}'".format(module.name)
@@ -528,6 +586,42 @@ def _collect_splicing_config(module, repository):
         config = json.decode(generate_splicing_config())
 
     return config
+
+def _strip_canonical_repo(label):
+    """Strips a label's canonical repository, leaving `//pkg:file`; mirrors `normalize_labels_for_digest`."""
+    if label.startswith("@@"):  # buildifier: disable=canonical-repository
+        idx = label.find("//")
+        if idx >= 0:
+            return label[idx:]
+    return label
+
+def _fresh_patch_index(annotations):
+    """Maps (crate, repo-stripped patch label) to the label resolved in the current context.
+
+    Labels stored in `cargo-bazel-lock.json` are canonical strings from whichever module was
+    root when the lockfile was pinned, and the digest ignores the repository
+    part, so a lockfile pinned in one context is reused verbatim in another and a label of the
+    main repository then points at the wrong one. The annotation tags are resolved against the module
+    points at the wrong main repository. The annotation tags are resolved against the module
+    that declared them, so prefer those.
+    """
+    index = {}
+    for crate, encoded_annotations in annotations.items():
+        for encoded in encoded_annotations:
+            _version, data = json.decode(encoded)
+            for patch in data.get("patches") or []:
+                key = crate + "|" + _strip_canonical_repo(patch)
+                if key not in index:
+                    index[key] = patch
+    return index
+
+def _resolve_patches(index, crate, patches):
+    if not patches:
+        return patches
+    return [
+        index.get(crate + "|" + _strip_canonical_repo(patch), patch)
+        for patch in patches
+    ]
 
 def _generate_hub_and_spokes(
         *,
@@ -730,6 +824,7 @@ def _generate_hub_and_spokes(
     )
 
     contents = json.decode(module_ctx.read(lockfile))
+    fresh_patches = _fresh_patch_index(annotations)
 
     for crate in contents["crates"].values():
         repo = crate["repository"]
@@ -753,7 +848,7 @@ def _generate_hub_and_spokes(
                 name = crate_repo_name,
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
-                patches = repo.get("patches", None),
+                patches = _resolve_patches(fresh_patches, name, repo.get("patches", None)),
                 remote_patch_strip = 1,
                 sha256 = repo.get("sha256", None),
                 type = "tar.gz",
@@ -776,7 +871,7 @@ def _generate_hub_and_spokes(
                 init_submodules = True,
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
-                patches = repo.get("patches", None),
+                patches = _resolve_patches(fresh_patches, name, repo.get("patches", None)),
                 shallow_since = repo.get("shallow_since", None),
                 remote = repo["remote"],
                 build_file_content = build_file_content,
@@ -792,7 +887,7 @@ def _generate_hub_and_spokes(
             }
             kwargs = {}
             if len(CARGO_BAZEL_URLS) == 0:
-                kwargs["generator"] = "@cargo_bazel_bootstrap//:cargo-bazel"
+                kwargs["generator"] = "@cargo_bazel_bootstrap//:" + _bootstrap_binary(module_ctx)
             local_crate_mirror(
                 name = crate_repo_name,
                 options_json = json.encode(options),
@@ -810,6 +905,29 @@ def _package_to_json(p):
         for k, v in structs.to_dict(p).items()
         if v or k == "default_features"
     })
+
+def _get_auth(module_ctx, urls):
+    """Build the `auth` dict for `module_ctx.download` from the user's netrc.
+
+    `get_auth` from `bazel_tools` reads `ctx.attr`, which a `module_ctx` does not
+    have, so the netrc lookup is repeated here without the attribute overrides.
+    """
+    if "NETRC" in module_ctx.os.environ:
+        netrc = read_netrc(module_ctx, module_ctx.os.environ["NETRC"])
+    else:
+        netrc = read_user_netrc(module_ctx)
+    return use_netrc(netrc, urls, {})
+
+def _bootstrap_binary(module_ctx):
+    """The file name of the generator `@cargo_bazel_bootstrap` builds, `cargo-bazel.exe` on Windows.
+
+    Args:
+        module_ctx (module_ctx): The module extension's context.
+
+    Returns:
+        str: The file name.
+    """
+    return "cargo-bazel.exe" if "win" in module_ctx.os.name else "cargo-bazel"
 
 def _get_generator(module_ctx, host_triple):
     """Query Network Resources to local a `cargo-bazel` binary.
@@ -836,22 +954,27 @@ def _get_generator(module_ctx, host_triple):
         # For Bazel 7 and below, `module_ctx.path` will also watch files so to avoid
         # volatility in lock files caused by referencing host specific files, direct
         # references are avoided.
-        return module_ctx.path(Label("@cargo_bazel_bootstrap//:BUILD.bazel")).dirname.get_child("cargo-bazel")
-
+        return module_ctx.path(Label("@cargo_bazel_bootstrap//:BUILD.bazel")).dirname.get_child(_bootstrap_binary(module_ctx))
+    elif host_triple.str in CARGO_BAZEL_URLS:
+        # A release's binary is a repository, so `bazel fetch --all` collects
+        # every platform's and an offline machine finds its own. Resolving
+        # through the BUILD file keeps the binary out of what is watched, as
+        # above: the file is the same on every host, the binary is not.
+        repository = cargo_bazel_repository_name(host_triple.str)
+        build_file = module_ctx.path(Label("@{}//file:BUILD.bazel".format(repository)))
+        return build_file.dirname.get_child(cargo_bazel_binary_name(host_triple.str))
     else:
-        generator_sha256 = CARGO_BAZEL_SHA256S.get(host_triple.str)
-        generator_url = CARGO_BAZEL_URLS.get(host_triple.str)
-
-    if not generator_url:
         fail((
-            "No generator URL was found either in the `CARGO_BAZEL_GENERATOR_URL` " +
-            "environment variable or for the `{}` triple in the `generator_urls` attribute"
+            "This release of rules_rust publishes no `cargo-bazel` for `{}`. Build one and " +
+            "name it in the `CARGO_BAZEL_GENERATOR_URL` environment variable, with its " +
+            "sha256 in `CARGO_BAZEL_GENERATOR_SHA256`."
         ).format(host_triple.str))
 
     output = module_ctx.path("cargo-bazel.exe" if "win" in module_ctx.os.name else "cargo-bazel")
 
     # Download the file into place
     download_kwargs = {
+        "auth": _get_auth(module_ctx, [generator_url]),
         "executable": True,
         "output": output,
         "url": generator_url,
@@ -905,6 +1028,106 @@ def _update_annotations(store, crate, version, triples, annotation_select_dict):
                 field,
                 value,
             )
+
+def _annotation_tag_to_dict(annotation_tag):
+    """Converts an `annotation` tag into the keyword arguments of `crate.annotation`.
+
+    Args:
+        annotation_tag (struct): The tag.
+
+    Returns:
+        tuple: The crate name, version, `repositories` and the annotation dict.
+    """
+    annotation_dict = structs.to_dict(annotation_tag)
+    if "build_script_data_select" in annotation_dict:
+        annotation_dict["build_script_data"] = struct(
+            common = annotation_dict["build_script_data"],
+            selects = annotation_dict["build_script_data_select"],
+        )
+        annotation_dict.pop("build_script_data_select")
+    if "build_script_env_select" in annotation_dict:
+        annotation_dict["build_script_env"] = struct(
+            common = annotation_dict["build_script_env"],
+            selects = {
+                k: json.decode(v)
+                for k, v in annotation_dict["build_script_env_select"].items()
+            },
+        )
+        annotation_dict.pop("build_script_env_select")
+
+    repositories = annotation_dict.pop("repositories")
+    crate = annotation_dict.pop("crate")
+    version = annotation_dict.pop("version")
+
+    # `label_injections` is left on `annotation_dict` so it flows through
+    # to the cargo-bazel config JSON. The Rust side reads it during
+    # config load and substitutes apparent labels for their canonical
+    # form across every string in this annotation, then strips the
+    # field. See `crate_universe/src/config/label_injection.rs`.
+    annotation_dict["label_injections"] = sanitize_label_injections(
+        annotation_dict.pop("label_injections", {}),
+    )
+
+    # The crate.annotation function can take in either a list or a bool.
+    # For the tag-based method, because it has type safety, we have to
+    # split it into two parameters.
+    if annotation_dict.pop("gen_all_binaries"):
+        annotation_dict["gen_binaries"] = True
+    annotation_dict["gen_build_script"] = _OPT_BOOL_VALUES[annotation_dict["gen_build_script"]]
+
+    # Convert the tri-state string values ("auto"/"on"/"off") into the
+    # `int` representation understood by `crate.annotation` (`None`, `1`,
+    # or `0` respectively).
+    for opt_bool_key in (
+        "build_script_use_cc_toolchain",
+        "build_script_use_default_shell_env",
+    ):
+        bool_value = _OPT_BOOL_VALUES[annotation_dict[opt_bool_key]]
+        if bool_value == None:
+            annotation_dict.pop(opt_bool_key)
+        else:
+            annotation_dict[opt_bool_key] = int(bool_value)
+
+    # Process the override targets for the annotation.
+    # In the non-bzlmod approach, this is given as a dict
+    # with the possible keys "`proc-macro`, `custom-build`, `lib`, `bin`".
+    # With the tag-based approach used in Bzlmod, we run into an issue
+    # where there is no dict type that takes a string as a key and a Label as the value.
+    # To work around this, we split the override option into four, and reconstruct the
+    # dictionary here during processing
+    annotation_dict["override_targets"] = dict()
+    replacement = annotation_dict.pop("override_target_lib")
+    if replacement:
+        annotation_dict["override_targets"]["lib"] = str(replacement)
+
+    replacement = annotation_dict.pop("override_target_proc_macro")
+    if replacement:
+        annotation_dict["override_targets"]["proc-macro"] = str(replacement)
+
+    replacement = annotation_dict.pop("override_target_build_script")
+    if replacement:
+        annotation_dict["override_targets"]["custom-build"] = str(replacement)
+
+    replacement = annotation_dict.pop("override_target_bin")
+    if replacement:
+        annotation_dict["override_targets"]["bin"] = str(replacement)
+
+    return crate, version, repositories, annotation_dict
+
+def _scope_of(mod, repositories):
+    """Classifies the `repositories` of an annotation tag.
+
+    Args:
+        mod (bazel_module): The module which declared the tag.
+        repositories (list): The tag's `repositories` attribute.
+
+    Returns:
+        str: `"global"` when empty in the root module, `"module"` when empty in another
+            module and `"repositories"` otherwise.
+    """
+    if not repositories:
+        return "global" if mod.is_root else "module"
+    return "repositories"
 
 def _insert_annotation(store, crate, version, annotation):
     """Insert `annotation` (dict) into `store[crate][version]`.
@@ -996,6 +1219,12 @@ def _crate_impl(module_ctx):
 
     all_repos = []
 
+    # Annotations the root module declares without `repositories`, which apply
+    # to every crate repository of every module. The root module is always
+    # first in `module_ctx.modules`, so these are complete before any other
+    # module's repositories are generated.
+    global_annotations = {}
+
     for mod in module_ctx.modules:
         if not mod.tags.from_cargo and not mod.tags.from_specs:
             fail("`.from_cargo` or `.from_specs` are required. Please update {}".format(mod.name))
@@ -1004,81 +1233,11 @@ def _crate_impl(module_ctx):
         module_annotations = {}
         repo_specific_annotations = {}
         for annotation_tag in mod.tags.annotation:
-            annotation_dict = structs.to_dict(annotation_tag)
-            if "build_script_data_select" in annotation_dict:
-                annotation_dict["build_script_data"] = struct(
-                    common = annotation_dict["build_script_data"],
-                    selects = annotation_dict["build_script_data_select"],
-                )
-                annotation_dict.pop("build_script_data_select")
-            if "build_script_env_select" in annotation_dict:
-                annotation_dict["build_script_env"] = struct(
-                    common = annotation_dict["build_script_env"],
-                    selects = {
-                        k: json.decode(v)
-                        for k, v in annotation_dict["build_script_env_select"].items()
-                    },
-                )
-                annotation_dict.pop("build_script_env_select")
-
-            repositories = annotation_dict.pop("repositories")
-            crate = annotation_dict.pop("crate")
-            version = annotation_dict.pop("version")
-
-            # `label_injections` is left on `annotation_dict` so it flows through
-            # to the cargo-bazel config JSON. The Rust side reads it during
-            # config load and substitutes apparent labels for their canonical
-            # form across every string in this annotation, then strips the
-            # field. See `crate_universe/src/config/label_injection.rs`.
-            annotation_dict["label_injections"] = sanitize_label_injections(
-                annotation_dict.pop("label_injections", {}),
-            )
-
-            # The crate.annotation function can take in either a list or a bool.
-            # For the tag-based method, because it has type safety, we have to
-            # split it into two parameters.
-            if annotation_dict.pop("gen_all_binaries"):
-                annotation_dict["gen_binaries"] = True
-            annotation_dict["gen_build_script"] = _OPT_BOOL_VALUES[annotation_dict["gen_build_script"]]
-
-            # Convert the tri-state string values ("auto"/"on"/"off") into the
-            # `int` representation understood by `crate.annotation` (`None`, `1`,
-            # or `0` respectively).
-            for opt_bool_key in (
-                "build_script_use_cc_toolchain",
-                "build_script_use_default_shell_env",
-            ):
-                bool_value = _OPT_BOOL_VALUES[annotation_dict[opt_bool_key]]
-                if bool_value == None:
-                    annotation_dict.pop(opt_bool_key)
-                else:
-                    annotation_dict[opt_bool_key] = int(bool_value)
-
-            # Process the override targets for the annotation.
-            # In the non-bzlmod approach, this is given as a dict
-            # with the possible keys "`proc-macro`, `custom-build`, `lib`, `bin`".
-            # With the tag-based approach used in Bzlmod, we run into an issue
-            # where there is no dict type that takes a string as a key and a Label as the value.
-            # To work around this, we split the override option into four, and reconstruct the
-            # dictionary here during processing
-            annotation_dict["override_targets"] = dict()
-            replacement = annotation_dict.pop("override_target_lib")
-            if replacement:
-                annotation_dict["override_targets"]["lib"] = str(replacement)
-
-            replacement = annotation_dict.pop("override_target_proc_macro")
-            if replacement:
-                annotation_dict["override_targets"]["proc-macro"] = str(replacement)
-
-            replacement = annotation_dict.pop("override_target_build_script")
-            if replacement:
-                annotation_dict["override_targets"]["custom-build"] = str(replacement)
-
-            replacement = annotation_dict.pop("override_target_bin")
-            if replacement:
-                annotation_dict["override_targets"]["bin"] = str(replacement)
-
-            if not repositories:
+            crate, version, repositories, annotation_dict = _annotation_tag_to_dict(annotation_tag)
+            scope = _scope_of(mod, repositories)
+            if scope == "global":
+                _insert_annotation(global_annotations, crate, version, annotation_dict)
+            elif scope == "module":
                 _insert_annotation(module_annotations, crate, version, annotation_dict)
             else:
                 for repo in repositories:
@@ -1093,7 +1252,12 @@ def _crate_impl(module_ctx):
             triples = annotation_select_dict.pop("triples")
             version = annotation_select_dict.pop("version")
 
-            if repositories:
+            scope = _scope_of(mod, repositories)
+            if scope == "global":
+                _update_annotations(global_annotations, crate, version, triples, annotation_select_dict)
+            elif scope == "module":
+                _update_annotations(module_annotations, crate, version, triples, annotation_select_dict)
+            else:
                 for repo in repositories:
                     _update_annotations(
                         repo_specific_annotations.setdefault(repo, {}),
@@ -1102,17 +1266,10 @@ def _crate_impl(module_ctx):
                         triples,
                         annotation_select_dict,
                     )
-            else:
-                _update_annotations(
-                    module_annotations,
-                    crate,
-                    version,
-                    triples,
-                    annotation_select_dict,
-                )
 
         # Now transform the annotations into a format that the `_generate_hub_and_spokes` function expects.
         repo_specific_annotations, module_annotations = _collapse_versions(repo_specific_annotations, module_annotations)
+        collapsed_global_annotations = _collapse_crate_versions(global_annotations)
         common_specs = []
         repo_specific_specs = {}
         for spec in mod.tags.spec:
@@ -1169,6 +1326,7 @@ def _crate_impl(module_ctx):
             splicing_config = _collect_splicing_config(mod, cfg.name)
 
             annotations = _annotations_for_repo(
+                collapsed_global_annotations,
                 module_annotations,
                 repo_specific_annotations.get(cfg.name),
             )
@@ -1294,7 +1452,11 @@ _ANNOTATION_ATTRS = {
         mandatory = True,
     ),
     "repositories": attr.string_list(
-        doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is applied to. Defaults to all repositories.",
+        doc = (
+            "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
+            "applied to. Defaults to every repository defined by the same module, or to every repository " +
+            "of every module when the root module declares it."
+        ),
         default = [],
     ),
     "version": attr.string(
@@ -1469,7 +1631,10 @@ _ANNOTATION_SELECT_ATTRS = {
 }
 
 _annotation = tag_class(
-    doc = "A collection of extra attributes and settings for a particular crate.",
+    doc = (
+        "Extra attributes and settings for the crates matching `crate` and `version` in the " +
+        "repositories of its scope; see [Annotations](#annotations)."
+    ),
     attrs = _ANNOTATION_ATTRS | _ANNOTATION_NORMAL_ATTRS | _ANNOTATION_SELECT_ATTRS,
 )
 
@@ -1517,7 +1682,7 @@ _spec = tag_class(
             doc = "The local path of the remote crate. Cannot be used with `version` or `git`.",
         ),
         "repositories": attr.string_list(
-            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this spec is applied to. Defaults to all repositories.",
+            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this spec is applied to. Defaults to every repository defined by the same module.",
             default = [],
         ),
         "rev": attr.string(
@@ -1536,7 +1701,10 @@ _splicing_config = tag_class(
     doc = "Various settings used to configure Cargo manifest splicing behavior.",
     attrs = {
         "repositories": attr.string_list(
-            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is applied to. Defaults to all repositories.",
+            doc = (
+                "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
+                "applied to. Defaults to every repository defined by the same module."
+            ),
             default = [],
         ),
     } | {
@@ -1565,7 +1733,10 @@ can be found below where the supported keys for each template can be found in th
 """,
     attrs = {
         "repositories": attr.string_list(
-            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is applied to. Defaults to all repositories.",
+            doc = (
+                "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
+                "applied to. Defaults to every repository defined by the same module."
+            ),
             default = [],
         ),
     } | {
@@ -1612,8 +1783,14 @@ can be found below where the supported keys for each template can be found in th
             default = True,
         ),
         "generate_rules_license_metadata": attr.bool(
-            doc = "Whether to generate rules license metadata.",
-            default = False,
+            doc = (
+                "Whether every crate's BUILD file declares its identity and license through the " +
+                "`package_metadata` module: a `package_metadata` with the crate's `purl` and, when the crate " +
+                "declares a license the module has a kind for, a `license` attribute with that kind and the " +
+                "license text. Each hub subpackage aliases them as `@<hub>//<crate>:package_metadata` and " +
+                "`@<hub>//<crate>:license`."
+            ),
+            default = True,
         ),
         "generate_target_compatible_with": attr.bool(
             doc = "Whether to generate `target_compatible_with` annotations on the generated BUILD files.  This catches a `target_triple` being targeted that isn't declared in `supported_platform_triples`.",

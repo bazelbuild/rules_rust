@@ -6,6 +6,9 @@ load("//cargo:defs.bzl", "cargo_bootstrap_repository")
 load("//cargo/3rdparty/crates:crates.bzl", _cargo_crate_repositories = "crate_repositories")
 load("//crate_universe/3rdparty:third_party_deps.bzl", "third_party_deps")
 load("//crate_universe/3rdparty/crates:crates.bzl", _vendor_crate_repositories = "crate_repositories")
+load("//crate_universe/private:bootstrap_utils.bzl", "cargo_bazel_bootstrap_cache_repository")
+load("//crate_universe/private:generator.bzl", "cargo_bazel_binaries")
+load("//crate_universe/private:spdx_license_kinds.bzl", "spdx_license_kinds_repository")
 load("//crate_universe/private:srcs.bzl", "CARGO_BAZEL_SRCS")
 load("//crate_universe/private:vendor_utils.bzl", "crates_vendor_deps")
 load("//crate_universe/tools/cross_installer:cross_installer_deps.bzl", "cross_installer_deps")
@@ -19,6 +22,7 @@ def _internal_deps_impl(module_ctx):
     third_party_deps()
     direct_deps.extend(_vendor_crate_repositories())
     direct_deps.extend(crates_vendor_deps())
+    direct_deps.extend(cargo_bazel_binaries())
 
     # We call this, so that crate_universe users get the deps, but we _don't_ add them to direct_deps.
     # For bzlmod these deps were already added as rules_rust internal deps, and if we add them here we get warnings about duplicates.
@@ -49,8 +53,14 @@ def _internal_non_reproducible_deps_impl(module_ctx):
     direct_deps = []
 
     maybe(
+        cargo_bazel_bootstrap_cache_repository,
+        name = "cargo_bazel_bootstrap_cache",
+    )
+
+    maybe(
         cargo_bootstrap_repository,
         name = "cargo_bazel_bootstrap",
+        cache = "@cargo_bazel_bootstrap_cache//:BUILD.bazel",
         srcs = CARGO_BAZEL_SRCS,
         binary = "cargo-bazel",
         cargo_lockfile = "@rules_rust//crate_universe:Cargo.lock",
@@ -93,12 +103,15 @@ def _internal_dev_deps_impl(module_ctx):
         compressed_windows_toolchain_names = False,
     ))
 
+    # The SPDX license kinds `cargo-bazel` renders are recorded from this.
+    spdx_license_kinds_repository(name = "spdx_license_kinds")
+
     # is_dev_dep is ignored here. It's not relevant for internal_deps, as dev
     # dependencies are only relevant for module extensions that can be used
     # by other MODULES.
     return module_ctx.extension_metadata(
         root_module_direct_deps = [],
-        root_module_direct_dev_deps = [repo.repo for repo in direct_deps],
+        root_module_direct_dev_deps = [repo.repo for repo in direct_deps] + ["spdx_license_kinds"],
     )
 
 # This is named a single character to reduce the size of path names when running build scripts, to reduce the chance

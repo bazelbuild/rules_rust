@@ -266,12 +266,17 @@ def _rust_library_common(ctx, crate_type):
     else:
         output_hash = determine_output_hash(crate_root, ctx.label)
 
-    rust_lib_name = determine_lib_name(
+    crate_lib_name = determine_lib_name(
         crate_name,
         crate_type,
         toolchain,
         output_hash,
     )
+    lib_name = getattr(ctx.attr, "lib_name", "")
+    if lib_name:
+        rust_lib_name = determine_lib_name(lib_name, crate_type, toolchain)
+    else:
+        rust_lib_name = crate_lib_name
     rust_lib = ctx.actions.declare_file(rust_lib_name)
     rust_metadata = None
     rustc_rmeta_output = None
@@ -283,7 +288,7 @@ def _rust_library_common(ctx, crate_type):
         disable_pipelining = getattr(ctx.attr, "disable_pipelining", False),
     ):
         rust_metadata = ctx.actions.declare_file(
-            paths.replace_extension(rust_lib_name, ".rmeta"),
+            paths.replace_extension(crate_lib_name, ".rmeta"),
             sibling = rust_lib,
         )
         rustc_rmeta_output = generate_output_diagnostics(ctx, rust_metadata)
@@ -394,6 +399,8 @@ def _rust_binary_impl(ctx):
             owner = ctx.label,
             cfgs = _collect_cfgs(ctx, toolchain, crate_root, ctx.attr.crate_type, crate_is_test = False),
         ),
+        stripped_binary = getattr(ctx.outputs, "stripped_binary", None),
+        dwp_file = getattr(ctx.outputs, "dwp_file", None),
     )
 
     providers.append(RunEnvironmentInfo(
@@ -1114,10 +1121,23 @@ rust_library = rule(
         """),
 )
 
+_LIB_NAME_ATTRS = {
+    "lib_name": attr.string(
+        doc = dedent("""\
+            Override the resulting library file name. By default, the library file will be named using the crate name,
+            however sometimes that is not desirable, for example when the name must contain characters that are not
+            valid in a crate name such as `-`. The platform specific prefix and extension are still added, so for a
+            shared library, `lib_name = "foo-bar"` produces `libfoo-bar.so` on Linux, `libfoo-bar.dylib` on macOS and
+            `foo-bar.dll` on Windows. The name is used as is, without the hash that is otherwise added to Rust dylib
+            file names.
+        """),
+    ),
+}
+
 rust_dylib_library = rule(
     implementation = _rust_dylib_library_impl,
     provides = COMMON_PROVIDERS,
-    attrs = _COMMON_ATTRS | {
+    attrs = _COMMON_ATTRS | _LIB_NAME_ATTRS | {
         "disable_pipelining": attr.bool(
             default = False,
             doc = dedent("""\
@@ -1197,7 +1217,7 @@ _rust_static_library_transition = transition(
 
 rust_static_library = rule(
     implementation = _rust_static_library_impl,
-    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS,
+    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _LIB_NAME_ATTRS,
     fragments = ["cpp"],
     cfg = _rust_static_library_transition,
     toolchains = [
@@ -1237,7 +1257,7 @@ _rust_shared_library_transition = transition(
 
 rust_cdylib_library = rule(
     implementation = _rust_cdylib_library_impl,
-    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS,
+    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS | _LIB_NAME_ATTRS,
     fragments = ["cpp"],
     cfg = _rust_shared_library_transition,
     toolchains = [
@@ -1347,6 +1367,10 @@ rust_binary = rule(
     toolchains = [
         str(Label("//rust:toolchain_type")),
     ] + use_cc_toolchain(mandatory = False),
+    outputs = {
+        "dwp_file": "%{name}.dwp",
+        "stripped_binary": "%{name}.stripped",
+    },
     doc = dedent("""\
         Builds a Rust binary crate.
 
@@ -1434,6 +1458,10 @@ rust_binary = rule(
         On Windows, a PDB file containing debugging information is available under
         the key `pdb_file` in `OutputGroupInfo`. Similarly on macOS, a dSYM folder
         is available under the key `dsym_folder` in `OutputGroupInfo`.
+
+        Implicit `%{name}.stripped` and `%{name}.dwp` outputs and the
+        `DebugPackageInfo` provider are also declared, and require a configured C++
+        toolchain (`@rules_cc//cc:toolchain_type`).
 """),
 )
 

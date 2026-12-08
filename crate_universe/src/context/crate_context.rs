@@ -15,6 +15,10 @@ use crate::select::Select;
 use crate::utils::sanitize_module_name;
 use crate::utils::starlark::{Glob, Label};
 
+/// The prefixes of the file names a crate's license is found under when its manifest names no
+/// `license-file`, in order of preference, matched case-insensitively.
+const LICENSE_FILE_PREFIXES: [&str; 4] = ["LICENSE", "LICENCE", "COPYING", "UNLICENSE"];
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CrateDependency {
     /// The [CrateId] of the dependency
@@ -427,7 +431,7 @@ impl CrateContext {
         sources_are_present: bool,
     ) -> anyhow::Result<Self> {
         let package: &Package = &packages[&annotation.node.id];
-        let current_crate_id = CrateId::new(package.name.clone(), package.version.clone());
+        let current_crate_id = CrateId::new(package.name.to_string(), package.version.clone());
 
         let new_crate_dep = |dep: Dependency| -> CrateDependency {
             let pkg = &packages[&dep.package_id];
@@ -438,7 +442,7 @@ impl CrateContext {
             let target = sanitize_module_name(&dep.target_name);
 
             CrateDependency {
-                id: CrateId::new(pkg.name.clone(), pkg.version.clone()),
+                id: CrateId::new(pkg.name.to_string(), pkg.version.clone()),
                 target,
                 alias: dep.alias,
                 local_path: match source_annotations.get(&dep.package_id) {
@@ -589,7 +593,7 @@ impl CrateContext {
 
         // Create the crate's context and apply extra settings
         Ok(CrateContext {
-            name: package.name.clone(),
+            name: package.name.to_string(),
             version: package.version.clone(),
             license: package.license.clone(),
             license_ids,
@@ -850,11 +854,19 @@ impl CrateContext {
                 .map(|r| r.unwrap())
                 .collect();
             paths.sort_by_key(|dir| dir.path());
-            for path in paths {
-                if let Some(file_name) = path.file_name().to_str() {
-                    if file_name.to_uppercase().starts_with("LICENSE") {
-                        return Some(file_name.to_string());
-                    }
+            let file_names: Vec<String> = paths
+                .iter()
+                .filter_map(|path| path.file_name().to_str().map(str::to_owned))
+                .collect();
+            // A `LICENSE` file is preferred, as it always has been. Failing one, the other names
+            // crates publish their license under: the British spelling, the GNU convention's
+            // `COPYING`, and the Unlicense's `UNLICENSE`.
+            for prefix in LICENSE_FILE_PREFIXES {
+                if let Some(file_name) = file_names
+                    .iter()
+                    .find(|file_name| file_name.to_uppercase().starts_with(prefix))
+                {
+                    return Some(file_name.clone());
                 }
             }
         }
@@ -901,7 +913,7 @@ impl CrateContext {
                     let crate_name = sanitize_module_name(&target.name);
 
                     if !target.src_path.starts_with(package_root) {
-                        return Some(Err(anyhow::anyhow!("Package {:?} target {:?} had an absolute source path {:?}, which is not supported", package.name, target.name, target.src_path)));
+                        return Some(Err(anyhow::anyhow!("Package {:?} target {:?} had an absolute source path {:?}, which is not supported", package.name.as_str(), target.name, target.src_path)));
                     }
 
                     // Locate the crate's root source file relative to the package root normalized for unix
@@ -961,6 +973,8 @@ impl CrateContext {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    use std::fs;
 
     use camino::Utf8Path;
     use semver::Version;
@@ -1362,6 +1376,64 @@ mod test {
                 assert_eq!(context.license_file, Some("LICENSE.txt".to_owned()));
             },
         );
+    }
+
+    /// The license file [CrateContext::locate_license_file] finds for a crate whose root holds
+    /// `files` and whose manifest names no `license-file`.
+    fn located_license_file(files: &[&str]) -> Option<String> {
+        let root = tempfile::tempdir().unwrap();
+        for file in files {
+            fs::write(root.path().join(file), "").unwrap();
+        }
+        let manifest = root.path().join("Cargo.toml");
+        fs::write(&manifest, "").unwrap();
+
+        let annotations = common_annotations();
+        let mut package = annotations
+            .metadata
+            .packages
+            .values()
+            .next()
+            .unwrap()
+            .clone();
+        package.license_file = None;
+        package.manifest_path = Utf8PathBuf::from_path_buf(manifest).unwrap();
+        CrateContext::locate_license_file(&package)
+    }
+
+    #[test]
+    fn license_file_is_found_under_each_conventional_name() {
+        for name in [
+            "LICENSE",
+            "LICENSE-MIT",
+            "LICENCE",
+            "COPYING",
+            "UNLICENSE",
+            "license.md",
+        ] {
+            assert_eq!(
+                located_license_file(&["Cargo.toml.orig", "README.md", name]),
+                Some(name.to_owned()),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn license_file_prefers_license_over_the_other_names() {
+        assert_eq!(
+            located_license_file(&["COPYING", "LICENSE-MIT", "UNLICENSE"]),
+            Some("LICENSE-MIT".to_owned())
+        );
+        assert_eq!(
+            located_license_file(&["UNLICENSE", "COPYING"]),
+            Some("COPYING".to_owned())
+        );
+    }
+
+    #[test]
+    fn license_file_is_none_without_one() {
+        assert_eq!(located_license_file(&["README.md", "src.rs"]), None);
     }
 
     #[test]

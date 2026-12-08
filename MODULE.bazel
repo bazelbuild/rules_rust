@@ -13,7 +13,7 @@ bazel_dep(name = "bazel_features", version = "1.50.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.9")
-bazel_dep(name = "rules_license", version = "1.0.0")
+bazel_dep(name = "package_metadata", version = "0.0.15")
 bazel_dep(name = "rules_shell", version = "0.6.1")
 bazel_dep(name = "apple_support", version = "1.24.1")
 
@@ -84,6 +84,7 @@ use_repo(
     "rtvsc",
     "rtvsc__serde-1.0.229",
     "rtvsc__serde_json-1.0.154",
+    "rules_rust_test_symlinked_rust",
     "rules_rust_toolchain_test_target_json",
 )
 
@@ -106,12 +107,22 @@ use_repo(
     "cargo_bazel.buildifier-linux-amd64",
     "cargo_bazel.buildifier-linux-arm64",
     "cargo_bazel.buildifier-windows-amd64.exe",
+    "cargo_bazel_aarch64-apple-darwin",
+    "cargo_bazel_aarch64-pc-windows-msvc",
+    "cargo_bazel_aarch64-unknown-linux-gnu",
+    "cargo_bazel_aarch64-unknown-linux-musl",
+    "cargo_bazel_s390x-unknown-linux-gnu",
+    "cargo_bazel_x86_64-apple-darwin",
+    "cargo_bazel_x86_64-pc-windows-gnu",
+    "cargo_bazel_x86_64-pc-windows-msvc",
+    "cargo_bazel_x86_64-unknown-linux-gnu",
+    "cargo_bazel_x86_64-unknown-linux-musl",
     "cui",
     "cui__anyhow-1.0.98",
-    "cui__camino-1.1.9",
+    "cui__camino-1.2.6",
     "cui__cargo-lock-11.1.0",
-    "cui__cargo-platform-0.1.9",
-    "cui__cargo_metadata-0.19.2",
+    "cui__cargo-platform-0.3.3",
+    "cui__cargo_metadata-0.23.1",
     "cui__cargo_toml-0.22.3",
     "cui__cfg-expr-0.18.0",
     "cui__clap-4.5.37",
@@ -127,7 +138,7 @@ use_repo(
     "cui__regex-1.11.1",
     "cui__semver-1.0.26",
     "cui__serde-1.0.229",
-    "cui__serde_json-1.0.140",
+    "cui__serde_json-1.0.154",
     "cui__serde_starlark-0.1.17",
     "cui__sha2-0.10.8",
     "cui__spdx-0.10.8",
@@ -159,6 +170,7 @@ use_repo(
     crate_universe_internal_dev_deps,
     "cross_rs",
     "cross_rs_host_bin",
+    "spdx_license_kinds",
 )
 
 llvm_tools_fixtures = use_extension("//test/unit/repository_utils:llvm_tools_fixtures.bzl", "fixtures", dev_dependency = True)

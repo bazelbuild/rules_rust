@@ -1,0 +1,52 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//rust:defs.bzl", "rust_dylib_library", "rust_shared_library", "rust_static_library", "rust_test")
+load(":lib_name_test.bzl", "lib_name_test_suite")
+
+############################ UNIT TESTS #############################
+lib_name_test_suite(name = "lib_name_test_suite")
+
+######################## INTEGRATION TESTS ##########################
+NOT_WINDOWS = select({
+    "@platforms//os:linux": [],
+    "@platforms//os:macos": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+rust_shared_library(
+    name = "cdylib_custom_name",
+    srcs = ["lib.rs"],
+    edition = "2018",
+    lib_name = "custom-cdylib",
+)
+
+rust_static_library(
+    name = "staticlib_custom_name",
+    srcs = ["lib.rs"],
+    edition = "2018",
+    lib_name = "custom-staticlib",
+)
+
+build_test(
+    name = "lib_name_build_test",
+    targets = [
+        ":cdylib_custom_name",
+        ":staticlib_custom_name",
+    ],
+)
+
+rust_dylib_library(
+    name = "dylib_custom_name",
+    srcs = ["dylib.rs"],
+    edition = "2021",
+    lib_name = "custom-dylib",
+    link_std_dylib = True,
+)
+
+rust_test(
+    name = "dylib_custom_name_test",
+    srcs = ["dylib_test.rs"],
+    edition = "2021",
+    link_std_dylib = True,
+    target_compatible_with = NOT_WINDOWS,
+    deps = [":dylib_custom_name"],
+)
