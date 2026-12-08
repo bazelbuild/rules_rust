@@ -5,7 +5,7 @@ pub fn say_number(num: i32) -> String {
     let number = format!("{num}");
     let buf = Vec::new();
     let mut writer = BufWriter::new(buf);
-    ferris_says::say(number.as_bytes(), number.len(), &mut writer).unwrap();
+    ferris_says::say(&number, number.len(), &mut writer).unwrap();
     String::from_utf8(writer.into_inner().unwrap()).unwrap()
 }
 
