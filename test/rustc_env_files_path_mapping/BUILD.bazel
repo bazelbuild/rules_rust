@@ -1,0 +1,35 @@
+load("//rust:defs.bzl", "rust_library")
+
+genrule(
+    name = "payload",
+    outs = ["payload.txt"],
+    cmd = "echo payload > $@",
+)
+
+# The generated source lives in the output tree, five directories below the
+# execroot (`bazel-out/<config>/bin/test/<pkg>`), with or without path mapping.
+genrule(
+    name = "lib",
+    outs = ["lib.rs"],
+    cmd = "echo 'pub const PAYLOAD: &str = include_str!(env!(\"PAYLOAD\"));' > $@",
+)
+
+# The env file names `payload.txt` by its execroot-relative output path, which
+# includes the configuration segment. Nothing rewrites the content of a file
+# produced by a genrule, so with path mapping it names a file that does not
+# exist in the action's sandbox.
+genrule(
+    name = "env_file",
+    srcs = [":payload"],
+    outs = ["env_file.txt"],
+    cmd = "echo PAYLOAD=../../../../../$(execpath :payload) > $@",
+)
+
+rust_library(
+    name = "reads_payload",
+    srcs = [":lib"],
+    compile_data = [":payload"],
+    crate_root = ":lib.rs",
+    edition = "2021",
+    rustc_env_files = [":env_file"],
+)

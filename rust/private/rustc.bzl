@@ -1770,12 +1770,16 @@ def construct_arguments(
         if rustc_env_attr:
             target_has_location_expansion = has_location_expansion(rustc_env_attr.values())
 
+    # A generated env file is read as text by the process wrapper, so path
+    # mapping cannot rewrite output paths written into it.
+    target_has_generated_env_files = any([not f.is_source for f in crate_info.rustc_env_files])
+
     args = struct(
         process_wrapper_flags = process_wrapper_flags,
         rustc_path = rustc_path,
         rustc_flags = rustc_flags,
         extra_rustc_flags = rust_flags_args,
-        supports_path_mapping = not target_has_location_expansion,
+        supports_path_mapping = not target_has_location_expansion and not target_has_generated_env_files,
         execution_requirements = execution_requirements,
         uses_stamp = rustc_needs_stamp,
         all = all_args,
