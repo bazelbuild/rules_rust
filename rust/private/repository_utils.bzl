@@ -399,9 +399,19 @@ rust_toolchain(
     version = "{version}",
     channel = "{channel}",
     iso_date = {iso_date},
+    xcode_config = {xcode_config},
     tags = ["rust_version={version}"],
 )
 """
+
+_APPLE_SYSTEMS = ["ios", "macos", "tvos", "visionos", "watchos"]
+
+def _when_including_llvm_tools(label):
+    """A `select` taking `label` only under `bazel coverage` or `//rust/settings:always_include_llvm_tools`, \
+    so other builds do not fetch its repository."""
+    if not label:
+        return repr(None)
+    return 'select({{"@rules_rust//rust/private:include_llvm_tools": "{}", "//conditions:default": None}})'.format(label)
 
 def BUILD_for_rust_toolchain(
         name,
@@ -423,7 +433,8 @@ def BUILD_for_rust_toolchain(
         opt_level = None,
         strip_level = None,
         tools_repository = None,
-        std_repository = None):
+        std_repository = None,
+        llvm_tools_repository = None):
     """Emits a toolchain declaration to match an existing compiler and stdlib.
 
     Args:
@@ -450,16 +461,18 @@ def BUILD_for_rust_toolchain(
         opt_level (dict, optional): Optimization level config for this toolchain.
         strip_level (dict, optional): Strip level config for this toolchain.
         tools_repository (str, optional): The canonical name of the repository holding the compiler, its
-            libraries and the tools beside it (`llvm-tools`), when it is not the repository this
-            declaration is written to.
+            libraries and the tools beside it, when it is not the repository this declaration is written to.
         std_repository (str, optional): The canonical name of the repository holding the standard library
             for `target_triple`, when it is not the repository this declaration is written to.
+        llvm_tools_repository (str, optional): The canonical name of the repository holding `llvm-tools`,
+            when it is not the repository this declaration is written to.
 
     Returns:
         str: A rendered template of a `rust_toolchain` declaration
     """
     tools = "@@{}//:".format(tools_repository) if tools_repository else "//:"  # buildifier: disable=canonical-repository
     std = "@@{}//:".format(std_repository) if std_repository else "//:"  # buildifier: disable=canonical-repository
+    llvm_tools = "@@{}//:".format(llvm_tools_repository) if llvm_tools_repository else "//:"  # buildifier: disable=canonical-repository
 
     if stdlib_linkflags == None:
         stdlib_linkflags = ", ".join([
@@ -475,9 +488,9 @@ def BUILD_for_rust_toolchain(
     llvm_profdata_label = None
     llvm_lib_label = None
     if include_llvm_tools:
-        llvm_cov_label = tools + "llvm_cov_bin"
-        llvm_profdata_label = tools + "llvm_profdata_bin"
-        llvm_lib_label = tools + "llvm_lib"
+        llvm_cov_label = llvm_tools + "llvm_cov_bin"
+        llvm_profdata_label = llvm_tools + "llvm_profdata_bin"
+        llvm_lib_label = llvm_tools + "llvm_lib"
     allocator_library_label = None
     if allocator_library:
         allocator_library_label = allocator_library
@@ -495,6 +508,12 @@ def BUILD_for_rust_toolchain(
     if include_objcopy:
         rust_objcopy_label = tools + "rust-objcopy"
 
+    # Only toolchains that can run Xcode and link against an Apple SDK depend
+    # on the Xcode configuration, so no other platform ever loads it.
+    xcode_config = None
+    if exec_triple.system == "macos" and target_triple.system in _APPLE_SYSTEMS:
+        xcode_config = "@rules_rust//rust/toolchain:current_xcode_config"
+
     return _build_file_for_rust_toolchain_template.format(
         toolchain_name = name,
         rust_std_label = std + "rust_std-" + target_triple.str,
@@ -510,9 +529,10 @@ def BUILD_for_rust_toolchain(
         default_edition = default_edition,
         exec_triple = exec_triple.str,
         target_triple = target_triple.str,
-        llvm_cov_label = repr(llvm_cov_label),
-        llvm_profdata_label = repr(llvm_profdata_label),
-        llvm_lib_label = repr(llvm_lib_label),
+        xcode_config = repr(xcode_config),
+        llvm_cov_label = _when_including_llvm_tools(llvm_cov_label),
+        llvm_profdata_label = _when_including_llvm_tools(llvm_profdata_label),
+        llvm_lib_label = _when_including_llvm_tools(llvm_lib_label),
         linker_label = repr(linker_label),
         linker_type = repr(linker_type),
         rust_objcopy_label = repr(rust_objcopy_label),
