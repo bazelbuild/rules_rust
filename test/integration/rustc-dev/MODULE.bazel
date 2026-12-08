@@ -10,6 +10,10 @@ local_path_override(
 )
 
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+# `@buildkite_config`, which the RBE job uses, names `@platforms`.
+bazel_dep(name = "platforms", version = "1.1.0")
+
 bazel_dep(name = "bazel_ci_rules", version = "1.0.0", dev_dependency = True)
 
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
