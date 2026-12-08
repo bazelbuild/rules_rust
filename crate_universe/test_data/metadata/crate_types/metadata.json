@@ -1356,30 +1356,6 @@
             "dependencies": [
                 {
                     "features": [],
-                    "kind": null,
-                    "name": "cfg-if",
-                    "optional": false,
-                    "registry": null,
-                    "rename": null,
-                    "req": "^1",
-                    "source": "registry+https://github.com/rust-lang/crates.io-index",
-                    "target": null,
-                    "uses_default_features": true
-                },
-                {
-                    "features": [],
-                    "kind": null,
-                    "name": "lazy_static",
-                    "optional": true,
-                    "registry": null,
-                    "rename": null,
-                    "req": "^1.4.0",
-                    "source": "registry+https://github.com/rust-lang/crates.io-index",
-                    "target": null,
-                    "uses_default_features": true
-                },
-                {
-                    "features": [],
                     "kind": "dev",
                     "name": "rand",
                     "optional": false,
@@ -1409,7 +1385,7 @@
                     "optional": true,
                     "registry": null,
                     "rename": null,
-                    "req": "^0.5",
+                    "req": "^0.7.1",
                     "source": "registry+https://github.com/rust-lang/crates.io-index",
                     "target": "cfg(crossbeam_loom)",
                     "uses_default_features": true
@@ -1417,24 +1393,19 @@
             ],
             "description": "Utilities for concurrent programming",
             "documentation": null,
-            "edition": "2018",
+            "edition": "2021",
             "features": {
                 "default": [
                     "std"
-                ],
-                "lazy_static": [
-                    "dep:lazy_static"
                 ],
                 "loom": [
                     "dep:loom"
                 ],
                 "nightly": [],
-                "std": [
-                    "lazy_static"
-                ]
+                "std": []
             },
             "homepage": "https://github.com/crossbeam-rs/crossbeam/tree/master/crossbeam-utils",
-            "id": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6",
+            "id": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23",
             "keywords": [
                 "scoped",
                 "thread",
@@ -1444,13 +1415,13 @@
             "license": "MIT OR Apache-2.0",
             "license_file": null,
             "links": null,
-            "manifest_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/Cargo.toml",
+            "manifest_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/Cargo.toml",
             "metadata": null,
             "name": "crossbeam-utils",
             "publish": null,
             "readme": "README.md",
             "repository": "https://github.com/crossbeam-rs/crossbeam",
-            "rust_version": "1.36",
+            "rust_version": "1.60",
             "source": "registry+https://github.com/rust-lang/crates.io-index",
             "targets": [
                 {
@@ -1459,12 +1430,12 @@
                     ],
                     "doc": true,
                     "doctest": true,
-                    "edition": "2018",
+                    "edition": "2021",
                     "kind": [
                         "lib"
                     ],
                     "name": "crossbeam_utils",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/src/lib.rs",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/src/lib.rs",
                     "test": true
                 },
                 {
@@ -1473,12 +1444,12 @@
                     ],
                     "doc": false,
                     "doctest": false,
-                    "edition": "2018",
+                    "edition": "2021",
                     "kind": [
                         "test"
                     ],
-                    "name": "wait_group",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/tests/wait_group.rs",
+                    "name": "atomic_cell",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/tests/atomic_cell.rs",
                     "test": true
                 },
                 {
@@ -1487,40 +1458,12 @@
                     ],
                     "doc": false,
                     "doctest": false,
-                    "edition": "2018",
-                    "kind": [
-                        "test"
-                    ],
-                    "name": "sharded_lock",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/tests/sharded_lock.rs",
-                    "test": true
-                },
-                {
-                    "crate_types": [
-                        "bin"
-                    ],
-                    "doc": false,
-                    "doctest": false,
-                    "edition": "2018",
-                    "kind": [
-                        "test"
-                    ],
-                    "name": "thread",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/tests/thread.rs",
-                    "test": true
-                },
-                {
-                    "crate_types": [
-                        "bin"
-                    ],
-                    "doc": false,
-                    "doctest": false,
-                    "edition": "2018",
+                    "edition": "2021",
                     "kind": [
                         "test"
                     ],
                     "name": "cache_padded",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/tests/cache_padded.rs",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/tests/cache_padded.rs",
                     "test": true
                 },
                 {
@@ -1529,26 +1472,12 @@
                     ],
                     "doc": false,
                     "doctest": false,
-                    "edition": "2018",
-                    "kind": [
-                        "test"
-                    ],
-                    "name": "atomic_cell",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/tests/atomic_cell.rs",
-                    "test": true
-                },
-                {
-                    "crate_types": [
-                        "bin"
-                    ],
-                    "doc": false,
-                    "doctest": false,
-                    "edition": "2018",
+                    "edition": "2021",
                     "kind": [
                         "test"
                     ],
                     "name": "parker",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/tests/parker.rs",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/tests/parker.rs",
                     "test": true
                 },
                 {
@@ -1557,12 +1486,54 @@
                     ],
                     "doc": false,
                     "doctest": false,
-                    "edition": "2018",
+                    "edition": "2021",
+                    "kind": [
+                        "test"
+                    ],
+                    "name": "sharded_lock",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/tests/sharded_lock.rs",
+                    "test": true
+                },
+                {
+                    "crate_types": [
+                        "bin"
+                    ],
+                    "doc": false,
+                    "doctest": false,
+                    "edition": "2021",
+                    "kind": [
+                        "test"
+                    ],
+                    "name": "thread",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/tests/thread.rs",
+                    "test": true
+                },
+                {
+                    "crate_types": [
+                        "bin"
+                    ],
+                    "doc": false,
+                    "doctest": false,
+                    "edition": "2021",
+                    "kind": [
+                        "test"
+                    ],
+                    "name": "wait_group",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/tests/wait_group.rs",
+                    "test": true
+                },
+                {
+                    "crate_types": [
+                        "bin"
+                    ],
+                    "doc": false,
+                    "doctest": false,
+                    "edition": "2021",
                     "kind": [
                         "bench"
                     ],
                     "name": "atomic_cell",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/benches/atomic_cell.rs",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/benches/atomic_cell.rs",
                     "test": false
                 },
                 {
@@ -1571,16 +1542,16 @@
                     ],
                     "doc": false,
                     "doctest": false,
-                    "edition": "2018",
+                    "edition": "2021",
                     "kind": [
                         "custom-build"
                     ],
                     "name": "build-script-build",
-                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.6/build.rs",
+                    "src_path": "{CARGO_HOME}/registry/src/index.crates.io-6f17d22bba15001f/crossbeam-utils-0.8.23/build.rs",
                     "test": false
                 }
             ],
-            "version": "0.8.6"
+            "version": "0.8.23"
         },
         {
             "authors": [
@@ -4321,7 +4292,7 @@
             {
                 "dependencies": [
                     "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.0",
-                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
                 ],
                 "deps": [
                     {
@@ -4342,7 +4313,7 @@
                             }
                         ],
                         "name": "crossbeam_utils",
-                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
                     }
                 ],
                 "features": [
@@ -4356,7 +4327,7 @@
                 "dependencies": [
                     "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.0",
                     "registry+https://github.com/rust-lang/crates.io-index#crossbeam-epoch@0.9.6",
-                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
                 ],
                 "deps": [
                     {
@@ -4387,7 +4358,7 @@
                             }
                         ],
                         "name": "crossbeam_utils",
-                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
                     }
                 ],
                 "features": [
@@ -4401,7 +4372,7 @@
             {
                 "dependencies": [
                     "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.0",
-                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6",
+                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23",
                     "registry+https://github.com/rust-lang/crates.io-index#lazy_static@1.4.0",
                     "registry+https://github.com/rust-lang/crates.io-index#memoffset@0.6.5",
                     "registry+https://github.com/rust-lang/crates.io-index#scopeguard@1.1.0"
@@ -4425,7 +4396,7 @@
                             }
                         ],
                         "name": "crossbeam_utils",
-                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
                     },
                     {
                         "dep_kinds": [
@@ -4466,38 +4437,13 @@
                 "id": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-epoch@0.9.6"
             },
             {
-                "dependencies": [
-                    "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.0",
-                    "registry+https://github.com/rust-lang/crates.io-index#lazy_static@1.4.0"
-                ],
-                "deps": [
-                    {
-                        "dep_kinds": [
-                            {
-                                "kind": null,
-                                "target": null
-                            }
-                        ],
-                        "name": "cfg_if",
-                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.0"
-                    },
-                    {
-                        "dep_kinds": [
-                            {
-                                "kind": null,
-                                "target": null
-                            }
-                        ],
-                        "name": "lazy_static",
-                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#lazy_static@1.4.0"
-                    }
-                ],
+                "dependencies": [],
+                "deps": [],
                 "features": [
                     "default",
-                    "lazy_static",
                     "std"
                 ],
-                "id": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                "id": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
             },
             {
                 "dependencies": [],
@@ -4681,7 +4627,7 @@
                 "dependencies": [
                     "registry+https://github.com/rust-lang/crates.io-index#crossbeam-channel@0.5.2",
                     "registry+https://github.com/rust-lang/crates.io-index#crossbeam-deque@0.8.1",
-                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6",
+                    "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23",
                     "registry+https://github.com/rust-lang/crates.io-index#lazy_static@1.4.0",
                     "registry+https://github.com/rust-lang/crates.io-index#num_cpus@1.13.1"
                 ],
@@ -4714,7 +4660,7 @@
                             }
                         ],
                         "name": "crossbeam_utils",
-                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.6"
+                        "pkg": "registry+https://github.com/rust-lang/crates.io-index#crossbeam-utils@0.8.23"
                     },
                     {
                         "dep_kinds": [
