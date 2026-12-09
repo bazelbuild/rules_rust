@@ -10,10 +10,10 @@ crate_universe/tests/integration/vendor/remote_pkgs/crates/** linguist-generated
 examples/crate_universe_unnamed/vendor_remote_manifests/crates/** linguist-generated
 examples/crate_universe_unnamed/vendor_remote_pkgs/crates/** linguist-generated
 examples/hello_world/third-party/crates/** linguist-generated
-examples/sys/basic/3rdparty/crates/** linguist-generated
-examples/sys/complex/3rdparty/crates/** linguist-generated
 extensions/bindgen/3rdparty/crates/** linguist-generated
 extensions/prost/private/3rdparty/crates/** linguist-generated
 extensions/wasm_bindgen/3rdparty/crates/** linguist-generated
 tools/rust_analyzer/3rdparty/crates/** linguist-generated
 util/import/3rdparty/crates/** linguist-generated
+test/sys_crates/basic/3rdparty/crates/** linguist-generated
+test/sys_crates/complex/3rdparty/crates/** linguist-generated
