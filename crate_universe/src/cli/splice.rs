@@ -156,9 +156,10 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
     })?;
 
     // Write metadata to the workspace for future reuse
+    let cargo_metadata = locked_metadata(&cargo, manifest_path.as_path_buf().as_std_path(), false)?;
     std::fs::write(
         opt.output_dir.join("metadata.json"),
-        locked_metadata(&cargo, manifest_path.as_path_buf().as_std_path(), false)?,
+        serde_json::to_string(&cargo_metadata).context("Failed to serialize cargo metadata")?,
     )
     .context("Failed to write cargo metadata")?;
 

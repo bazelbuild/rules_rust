@@ -127,9 +127,8 @@ impl CargoResolver {
     /// dependencies nothing enables by default, and the feature resolver needs
     /// the complete graph to narrow.
     fn cargo_metadata(&self, manifest_path: &Utf8Path) -> Result<Metadata> {
-        let json = locked_metadata(&self.cargo_bin, manifest_path.as_std_path(), true)?;
-        serde_json::from_str(&json)
-            .with_context(|| format!("Failed to parse the metadata of '{manifest_path}'"))
+        locked_metadata(&self.cargo_bin, manifest_path.as_std_path(), true)
+            .with_context(|| format!("Failed to read the metadata of '{manifest_path}'"))
     }
 }
 

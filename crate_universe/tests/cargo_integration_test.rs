@@ -213,7 +213,12 @@ fn binary_only_dependency_is_resolved() {
     // Nothing links against a binary-only package, so the edge carries no
     // extern name, as Cargo reports for artifact dependencies.
     assert_eq!(edge["name"], "");
-    assert_eq!(edge["dep_kinds"], json!([{"kind": null, "target": null}]));
+    // The metadata is written from `cargo_metadata::Metadata`, which spells
+    // out the `null` Cargo prints for a normal dependency.
+    assert_eq!(
+        edge["dep_kinds"],
+        json!([{"kind": "normal", "target": null}])
+    );
 }
 
 /// The `cargo_tree` opt-out resolves what the in-process resolver does, but

@@ -20,7 +20,6 @@ pub(crate) struct Cargo {
     path: PathBuf,
     rustc_path: PathBuf,
     full_version: Arc<Mutex<Option<String>>>,
-    cargo_home: Option<PathBuf>,
 }
 
 impl Cargo {
@@ -29,7 +28,6 @@ impl Cargo {
             path,
             rustc_path: rustc,
             full_version: Arc::new(Mutex::new(None)),
-            cargo_home: None,
         }
     }
 
@@ -38,12 +36,9 @@ impl Cargo {
         &self.rustc_path
     }
 
-    /// The `CARGO_HOME` this cargo works in: the one set here, else the
-    /// environment's, else Cargo's default.
+    /// The `CARGO_HOME` this cargo works in: the environment's, else Cargo's
+    /// default.
     pub(crate) fn cargo_home(&self) -> Result<PathBuf> {
-        if let Some(cargo_home) = &self.cargo_home {
-            return Ok(cargo_home.clone());
-        }
         if let Some(cargo_home) = std::env::var_os("CARGO_HOME") {
             return Ok(PathBuf::from(cargo_home));
         }
@@ -159,10 +154,6 @@ impl Cargo {
                 "CARGO_REGISTRIES_CRATES_IO_PROTOCOL".into(),
                 "sparse".into(),
             );
-        }
-
-        if let Some(cargo_home) = &self.cargo_home {
-            map.insert("CARGO_HOME".into(), cargo_home.as_os_str().to_owned());
         }
 
         Ok(map)

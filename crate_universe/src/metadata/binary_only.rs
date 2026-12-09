@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
 use cargo_lock::Lockfile;
+use cargo_metadata::Metadata;
 use semver::VersionReq;
 use serde_json::{json, Value};
 
@@ -30,7 +31,7 @@ pub(crate) fn locked_metadata(
     cargo: &Cargo,
     manifest_path: &Path,
     all_features: bool,
-) -> Result<String> {
+) -> Result<Metadata> {
     let mut options = vec!["--locked".to_owned()];
     if all_features {
         options.push("--all-features".to_owned());
@@ -61,7 +62,7 @@ pub(crate) fn locked_metadata(
 
     Completion::new(cargo, manifest_path, &lockfile, all_features)?.complete(&mut metadata)?;
 
-    serde_json::to_string(&metadata).context("Failed to serialize metadata")
+    serde_json::from_value(metadata).context("Failed to parse the completed cargo metadata")
 }
 
 /// A package as `Cargo.lock` identifies it.
@@ -173,21 +174,20 @@ fn activate(table: &BTreeMap<String, Vec<String>>, request: &Request) -> Activat
 
 /// The `[features]` table of a package.
 fn feature_table(pkg: &Value) -> BTreeMap<String, Vec<String>> {
-    pkg["features"]
-        .as_object()
-        .map(|table| {
-            table
-                .iter()
-                .map(|(feature, enables)| {
-                    let enables = enables
-                        .as_array()
-                        .map(|values| values.iter().map(|v| text(v).to_owned()).collect())
-                        .unwrap_or_default();
-                    (feature.clone(), enables)
-                })
-                .collect()
+    pkg.get("features")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(feature, enables)| {
+            let enables = enables
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|value| text(value).to_owned())
+                .collect();
+            (feature.clone(), enables)
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 fn text(value: &Value) -> &str {
@@ -294,6 +294,10 @@ impl<'a> Completion<'a> {
                     .as_array()
                     .map(|f| f.iter().map(|v| text(v).to_owned()).collect())
                     .unwrap_or_default(),
+                // A node lists the features Cargo resolved for the package,
+                // `default` among them when something enables it. Asking for
+                // the defaults again would enable them on a package whose
+                // dependents all set `default-features = false`.
                 default_features: false,
             };
             let edges: Vec<Edge> = self

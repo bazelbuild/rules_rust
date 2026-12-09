@@ -280,12 +280,7 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     )?;
 
     // Write metadata to the workspace for future reuse
-    let cargo_metadata: cargo_metadata::Metadata = serde_json::from_str(&locked_metadata(
-        &cargo,
-        manifest_path.as_path_buf().as_std_path(),
-        false,
-    )?)
-    .context("Failed to parse cargo metadata")?;
+    let cargo_metadata = locked_metadata(&cargo, manifest_path.as_path_buf().as_std_path(), false)?;
 
     // Annotate metadata
     let annotations = Annotations::new(
