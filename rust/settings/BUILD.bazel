@@ -2,6 +2,7 @@ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load(
     ":settings.bzl",
     "always_enable_metadata_output_groups",
+    "always_include_llvm_tools",
     "capture_clippy_output",
     "clippy_error_format",
     "clippy_flag",
@@ -64,6 +65,8 @@ bzl_library(
 )
 
 always_enable_metadata_output_groups()
+
+always_include_llvm_tools()
 
 capture_clippy_output()
 
