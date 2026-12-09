@@ -424,7 +424,7 @@ def _cargo_build_script_impl(ctx):
         script_data.append(target[DefaultInfo].files)
         script_data.append(target[DefaultInfo].default_runfiles.files)
 
-    workspace_name = ctx.label.workspace_name
+    workspace_name = ctx.label.repo_name
     if not workspace_name:
         workspace_name = ctx.workspace_name
 

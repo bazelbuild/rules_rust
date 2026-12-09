@@ -1732,7 +1732,7 @@ def construct_arguments(
     )
 
     # Needed for bzlmod-aware runfiles resolution.
-    env["REPOSITORY_NAME"] = ctx.label.workspace_name
+    env["REPOSITORY_NAME"] = ctx.label.repo_name
 
     # Only pass workspace status files to process_wrapper when stamping is
     # enabled and an env file or env value can actually consume `{KEY}` stamp

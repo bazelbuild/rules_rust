@@ -21,7 +21,7 @@ def _get_rustfmt_ready_crate_info(target):
     """
 
     # Ignore external targets
-    if target.label.workspace_name:
+    if target.label.repo_name:
         return None
 
     # Obviously ignore any targets that don't contain `CrateInfo`
