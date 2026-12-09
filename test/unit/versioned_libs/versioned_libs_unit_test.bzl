@@ -1,38 +1,39 @@
 """Unit tests for getting the link name of a versioned library."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("@rules_testing//lib:analysis_test.bzl", "test_suite")
+load("@rules_testing//lib:unit_test.bzl", "unit_test")
 
 # buildifier: disable=bzl-visibility
 load("//rust/private:utils.bzl", "get_lib_name_default", "get_lib_name_for_windows")
 
-def _produced_expected_lib_name_test_impl(ctx):
-    env = unittest.begin(ctx)
+def _produced_expected_lib_name_test_impl(env):
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.dylib"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.so"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.a"))).equals("python")
+    env.expect.that_str(get_lib_name_for_windows(struct(basename = "python.dll"))).equals("python")
+    env.expect.that_str(get_lib_name_for_windows(struct(basename = "python.lib"))).equals("python")
 
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.dylib")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.so")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.a")))
-    asserts.equals(env, "python", get_lib_name_for_windows(struct(basename = "python.dll")))
-    asserts.equals(env, "python", get_lib_name_for_windows(struct(basename = "python.lib")))
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython3.dylib"))).equals("python3")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython3.8.dylib"))).equals("python3.8")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython3.a"))).equals("python3")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython3.8.a"))).equals("python3.8")
 
-    asserts.equals(env, "python3", get_lib_name_default(struct(basename = "libpython3.dylib")))
-    asserts.equals(env, "python3.8", get_lib_name_default(struct(basename = "libpython3.8.dylib")))
-    asserts.equals(env, "python3", get_lib_name_default(struct(basename = "libpython3.a")))
-    asserts.equals(env, "python3.8", get_lib_name_default(struct(basename = "libpython3.8.a")))
+    env.expect.that_str(get_lib_name_for_windows(struct(basename = "python38.dll"))).equals("python38")
+    env.expect.that_str(get_lib_name_for_windows(struct(basename = "python38m.dll"))).equals("python38m")
 
-    asserts.equals(env, "python38", get_lib_name_for_windows(struct(basename = "python38.dll")))
-    asserts.equals(env, "python38m", get_lib_name_for_windows(struct(basename = "python38m.dll")))
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.so.3"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.so.3.8"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.so.3.8.0"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.a.3"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.a.3.8"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython.a.3.8.0"))).equals("python")
+    env.expect.that_str(get_lib_name_default(struct(basename = "libpython-3.8.0.so.3.8.0"))).equals("python-3.8.0")
 
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.so.3")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.so.3.8")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.so.3.8.0")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.a.3")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.a.3.8")))
-    asserts.equals(env, "python", get_lib_name_default(struct(basename = "libpython.a.3.8.0")))
-    asserts.equals(env, "python-3.8.0", get_lib_name_default(struct(basename = "libpython-3.8.0.so.3.8.0")))
-
-    return unittest.end(env)
-
-produced_expected_lib_name_test = unittest.make(_produced_expected_lib_name_test_impl)
+def _produced_expected_lib_name_test(name):
+    unit_test(
+        name = name,
+        impl = _produced_expected_lib_name_test_impl,
+    )
 
 def versioned_libs_unit_test_suite(name):
     """Unit tests for getting the link name of a versioned library.
@@ -40,7 +41,9 @@ def versioned_libs_unit_test_suite(name):
     Args:
         name: the test suite name
     """
-    unittest.suite(
-        name,
-        produced_expected_lib_name_test,
+    test_suite(
+        name = name,
+        tests = [
+            _produced_expected_lib_name_test,
+        ],
     )

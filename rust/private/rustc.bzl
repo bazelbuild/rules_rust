@@ -21,6 +21,7 @@ load(
     "CPP_LINK_DYNAMIC_LIBRARY_ACTION_NAME",
     "CPP_LINK_EXECUTABLE_ACTION_NAME",
     "CPP_LINK_STATIC_LIBRARY_ACTION_NAME",
+    "LINKSTAMP_COMPILE_ACTION_NAME",
 )
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_debug_helper.bzl", "create_debug_packager_actions")
@@ -172,8 +173,11 @@ def get_compilation_mode_opts(ctx, toolchain):
     return toolchain.compilation_mode_opts[comp_mode]
 
 def _are_linkstamps_supported(feature_configuration):
-    # Are linkstamps supported by the C++ toolchain?
-    return (cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "linkstamps") and
+    # Can the C++ toolchain compile linkstamps? rustc is handed the compiled
+    # objects directly, so the `linkstamps` feature, which only controls how a
+    # C++ link consumes them, is not needed. Toolchains that opt out of legacy
+    # features, such as the one from `apple_support`, do not define it.
+    return (cc_common.action_is_enabled(feature_configuration = feature_configuration, action_name = LINKSTAMP_COMPILE_ACTION_NAME) and
             # Is Bazel recent enough to support Starlark linkstamps?
             hasattr(cc_common, "register_linkstamp_compile_action"))
 
@@ -782,7 +786,10 @@ def collect_inputs(
         dep_info (DepInfo): The target Crate's dependency information.
         build_info (BuildInfo): The target Crate's build settings.
         lint_files (list): List of files with rustc args for the Crate's lint settings.
-        stamp (bool, optional): Whether or not workspace status stamping is enabled. For more details see
+        stamp (bool, optional): Whether or not to unconditionally include workspace status files in
+            `compile_inputs`. Callers that rely on `construct_arguments` gating should pass
+            `stamp = False` and attach `[ctx.version_file, ctx.info_file]` only when
+            `args.uses_stamp` is True. For more details see
             https://docs.bazel.build/versions/main/user-manual.html#flag--stamp
         depend_on_metadata (bool, optional): Whether dependencies are metadata (`.rmeta`) rather than objects
             (`.rlib`). `True` for actions that only emit metadata, `False` to force objects even for libraries
@@ -1045,6 +1052,42 @@ def dlltool_path_from_linker_path(linker_path):
     suffix = linker_path[-4:].lower()
     return "{}dlltool{}".format(linker_path[:sep + 1], suffix if suffix == ".exe" else "")
 
+_PROCESS_WRAPPER_SUBST_TOKENS = (
+    "${pwd}",
+    "${cargo_manifest_dir}",
+    "${exec_root}",
+    "${output_base}",
+    "${out_dir}",
+)
+
+def _has_stamp_placeholder(env_dict):
+    """Returns True if any env value may contain a `{KEY}` stamp placeholder.
+
+    `process_wrapper` substitutes `{KEY}` workspace status entries before
+    `${...}` substitution tokens (see `util/process_wrapper/options.rs`), so a
+    generic `${` prefix cannot be stripped (values such as `${BUILD_USER}` are
+    still stamp-substituted). Only the known `process_wrapper` `${...}` tokens
+    are stripped before scanning for a `{...}` pair, assuming no custom
+    `--workspace_status_command` emits keys literally named `pwd`,
+    `cargo_manifest_dir`, `exec_root`, `output_base`, or `out_dir`.
+
+    Args:
+        env_dict (dict[str, str]): Environment variables to inspect.
+
+    Returns:
+        bool: True if any value contains `{...}` after stripping known tokens.
+    """
+    for value in env_dict.values():
+        cleaned = value
+        for token in _PROCESS_WRAPPER_SUBST_TOKENS:
+            # Replace with a space rather than "" so nested patterns like
+            # "${cargo_manifest_${pwd}dir}" cannot splice into another known token.
+            cleaned = cleaned.replace(token, " ")
+        idx = cleaned.find("{")
+        if idx != -1 and cleaned.find("}", idx + 1) != -1:
+            return True
+    return False
+
 def construct_arguments(
         *,
         ctx,
@@ -1145,7 +1188,12 @@ def construct_arguments(
             to the commandline as opposed to -L.
         add_flags_for_binary (bool, optional): Whether to add "bin" link flags to the command regardless of `emit` and `crate_type`.
         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
-        stamp (bool, optional): Whether or not workspace status stamping is enabled. For more details see
+        stamp (bool, optional): Whether or not workspace status stamping is enabled. When True,
+            workspace status flags are only added to `process_wrapper_flags` (and `args.uses_stamp`
+            is set to True) if `build_env_files` is non-empty or a value in `env` or
+            `ctx.configuration.default_shell_env` may contain a `{KEY}` stamp placeholder.
+            Environment entries mutated by the caller after `construct_arguments` returns are not
+            scanned. For more details see
             https://docs.bazel.build/versions/main/user-manual.html#flag--stamp
         remap_path_prefix (str, optional): A value used to remap `${pwd}`, `${exec_root}`, and `${output_base}` to.
             If set to None, no remapping will be applied. On macOS, also adds `-oso_prefix` to strip absolute paths
@@ -1168,9 +1216,13 @@ def construct_arguments(
                 - process_wrapper_flags (Args): Arguments for the process wrapper
                 - rustc_path (Args): Arguments for invoking rustc via the process wrapper
                 - rustc_flags (Args): Rust flags for the Rust compiler
+                - uses_stamp (bool): Whether workspace status files (`ctx.version_file` and
+                    `ctx.info_file`) were passed to `process_wrapper` and must be included in
+                    the action's inputs
                 - all (list): A list of all `Args` objects in the order listed above.
                     This is to be passed to the `arguments` parameter of actions
-            - (dict): Common rustc environment variables
+            - (dict): Common rustc environment variables (mutations made by callers after
+                `construct_arguments` returns are not scanned for stamp placeholders)
     """
     if build_metadata and not use_json_output:
         fail("build_metadata requires parse_json_output")
@@ -1213,11 +1265,6 @@ def construct_arguments(
     process_wrapper_flags.add("--subst", "pwd=${pwd}")
     process_wrapper_flags.add("--subst", "exec_root=${exec_root}")
     process_wrapper_flags.add("--subst", "output_base=${output_base}")
-
-    # If stamping is enabled, enable the functionality in the process wrapper
-    if stamp:
-        process_wrapper_flags.add("--volatile-status-file", ctx.version_file)
-        process_wrapper_flags.add("--stable-status-file", ctx.info_file)
 
     if crate_info.root.is_source:
         # Both ctx.label.workspace_root and ctx.label.package are relative paths
@@ -1385,7 +1432,7 @@ def construct_arguments(
 
     emit_without_paths = []
     for kind in emit:
-        if kind == "link" and crate_info.type == "bin":
+        if kind == "link" and (crate_info.type == "bin" or getattr(attr, "lib_name", "")):
             rustc_flags.add(crate_info.output, format = "--emit=link=%s")
         elif type(kind) in ["tuple", "list"] and len(kind) == 2:
             # 'kind' is a (string, File) tuple/list. Passing the File object directly to
@@ -1426,6 +1473,9 @@ def construct_arguments(
     # Use linker_type to determine whether to use direct or indirect linker invocation
     # If linker_type is not explicitly set, infer from which linker is actually being used
     ld_is_direct_driver = False
+
+    # Requirements the action needs beyond its arguments and environment.
+    execution_requirements = {}
 
     # gcc runs dlltool internally when acting as the linker, but rustc drives the linker directly so
     # it needs dlltool's path: apply outside the link-emit gate below since rlib compiles need it too.
@@ -1470,6 +1520,13 @@ def construct_arguments(
             )
 
             env.update(link_env)
+
+            # With no cc_toolchain nothing tells rustc where the Apple SDK is.
+            # Ask Bazel for it the way the Apple C++ toolchain does. An
+            # `SDKROOT` from `--action_env` means the user picked the SDK.
+            if not cc_toolchain and "SDKROOT" not in ctx.configuration.default_shell_env:
+                env.update(toolchain.xcode_env)
+                execution_requirements.update(toolchain.xcode_execution_requirements)
 
             # rustc only learns the Apple deployment target from its environment,
             # so mirror the one the cc_toolchain encodes in its link args. A value
@@ -1677,6 +1734,19 @@ def construct_arguments(
     # Needed for bzlmod-aware runfiles resolution.
     env["REPOSITORY_NAME"] = ctx.label.workspace_name
 
+    # Only pass workspace status files to process_wrapper when stamping is
+    # enabled and an env file or env value can actually consume `{KEY}` stamp
+    # placeholders. This avoids invalidating `Rustc` action caches whenever
+    # `stable-status.txt` differs for binaries that only need C++ linkstamps.
+    rustc_needs_stamp = stamp and (
+        bool(build_env_files) or
+        _has_stamp_placeholder(env) or
+        _has_stamp_placeholder(ctx.configuration.default_shell_env)
+    )
+    if rustc_needs_stamp:
+        process_wrapper_flags.add("--volatile-status-file", ctx.version_file)
+        process_wrapper_flags.add("--stable-status-file", ctx.info_file)
+
     # Create a struct which keeps the arguments separate so each may be tuned or
     # replaced where necessary. `Args` objects cannot be merged with one
     # another, so a caller-supplied `rust_flags` `Args` lives on the
@@ -1700,12 +1770,22 @@ def construct_arguments(
         if rustc_env_attr:
             target_has_location_expansion = has_location_expansion(rustc_env_attr.values())
 
+    # A crate compiled through another rule (`rust_test(crate = ...)`,
+    # `rust_doc_test`) carries an already expanded `crate_info.rustc_env`:
+    # the markers are gone but the expansion left a literal output root
+    # behind. Path mapping never rewrites environment values, so such an
+    # action cannot be mapped either.
+    if not target_has_location_expansion:
+        target_has_location_expansion = any(["bazel-out/" in value for value in env.values()])
+
     args = struct(
         process_wrapper_flags = process_wrapper_flags,
         rustc_path = rustc_path,
         rustc_flags = rustc_flags,
         extra_rustc_flags = rust_flags_args,
         supports_path_mapping = not target_has_location_expansion,
+        execution_requirements = execution_requirements,
+        uses_stamp = rustc_needs_stamp,
         all = all_args,
     )
 
@@ -1902,7 +1982,9 @@ def rustc_compile_action(
         dep_info = dep_info,
         build_info = build_info,
         lint_files = lint_files,
-        stamp = stamp,
+        # Workspace status files are added per action below based on
+        # `args.uses_stamp` / `args_metadata.uses_stamp`.
+        stamp = False,
         experimental_use_cc_common_link = experimental_use_cc_common_link,
     )
 
@@ -2093,10 +2175,12 @@ def rustc_compile_action(
         action_outputs.append(dwo_outputs)  # buildifier: disable=uninitialized
 
     if ctx.executable._process_wrapper:
+        rustc_inputs = depset([ctx.version_file, ctx.info_file], transitive = [compile_inputs]) if args.uses_stamp else compile_inputs
+
         # Run as normal
         ctx.actions.run(
             executable = ctx.executable._process_wrapper,
-            inputs = compile_inputs,
+            inputs = rustc_inputs,
             outputs = action_outputs,
             env = env,
             arguments = args.all,
@@ -2104,23 +2188,24 @@ def rustc_compile_action(
             progress_message = "Compiling Rust {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
             resource_set = get_rustc_resource_set(toolchain),
-            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+            execution_requirements = _execution_requirements(args),
         )
         if args_metadata:
+            metadata_inputs = depset([ctx.version_file, ctx.info_file], transitive = [compile_inputs]) if args_metadata.uses_stamp else compile_inputs
             ctx.actions.run(
                 executable = ctx.executable._process_wrapper,
-                inputs = compile_inputs,
+                inputs = metadata_inputs,
                 outputs = [build_metadata] + [x for x in [rustc_rmeta_output] if x],
                 env = env,
                 arguments = args_metadata.all,
                 mnemonic = "RustcMetadata",
                 progress_message = "Compiling Rust metadata {} %{{label}} (RustcMetadata)".format(crate_info.type),
                 toolchain = "@rules_rust//rust:toolchain_type",
-                execution_requirements = {"supports-path-mapping": ""} if args_metadata.supports_path_mapping else None,
+                execution_requirements = _execution_requirements(args_metadata),
             )
     elif hasattr(ctx.executable, "_bootstrap_process_wrapper"):
         # Run without process_wrapper
-        if build_env_files or build_flags_files or stamp or build_metadata:
+        if build_env_files or build_flags_files or args.uses_stamp or build_metadata:
             fail("build_env_files, build_flags_files, stamp, build_metadata are not supported when building without process_wrapper")
         ctx.actions.run(
             executable = ctx.executable._bootstrap_process_wrapper,
@@ -2132,7 +2217,7 @@ def rustc_compile_action(
             progress_message = "Compiling Rust (without process_wrapper) {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
             resource_set = get_rustc_resource_set(toolchain),
-            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+            execution_requirements = _execution_requirements(args),
         )
     else:
         fail("No process wrapper was defined for {}".format(ctx.label))
@@ -2391,6 +2476,20 @@ def rustc_compile_action(
         providers.append(ctx.attr.lint_config[LintsInfo])
 
     return providers
+
+def _execution_requirements(args):
+    """The execution requirements of a `Rustc` action.
+
+    Args:
+        args (struct): The arguments from `construct_arguments`.
+
+    Returns:
+        dict: The requirements, or `None` when there are none.
+    """
+    requirements = dict(args.execution_requirements)
+    if args.supports_path_mapping:
+        requirements["supports-path-mapping"] = ""
+    return requirements or None
 
 def is_no_std(ctx, toolchain, crate_is_test):
     return not (is_exec_configuration(ctx) or crate_is_test or toolchain._no_std == "off")
