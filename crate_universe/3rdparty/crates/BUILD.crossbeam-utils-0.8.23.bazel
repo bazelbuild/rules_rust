@@ -39,11 +39,10 @@ rust_library(
         ],
     ),
     crate_features = [
-        "default",
         "std",
     ],
     crate_root = "src/lib.rs",
-    edition = "2018",
+    edition = "2021",
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -115,10 +114,9 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.8.16",
+    version = "0.8.23",
     deps = [
         ":build_script_build",
-        "@cui__cfg-if-1.0.0//:cfg_if",
     ],
 )
 
@@ -145,7 +143,6 @@ cargo_build_script(
         ],
     ),
     crate_features = [
-        "default",
         "std",
     ],
     crate_name = "build_script_build",
@@ -162,7 +159,7 @@ cargo_build_script(
             "WORKSPACE.bazel",
         ],
     ),
-    edition = "2018",
+    edition = "2021",
     emit_warnings = False,
     pkg_name = "crossbeam-utils",
     rustc_env_files = [
@@ -178,7 +175,7 @@ cargo_build_script(
         "noclippy",
         "norustfmt",
     ],
-    version = "0.8.16",
+    version = "0.8.23",
     visibility = ["//visibility:private"],
 )
 

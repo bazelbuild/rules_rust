@@ -114,7 +114,7 @@ rust_library(
     version = "0.32.0",
     deps = [
         "@cui__bitflags-2.4.1//:bitflags",
-        "@cui__bstr-1.6.0//:bstr",
+        "@cui__bstr-1.14.0//:bstr",
         "@cui__gix-commitgraph-0.26.0//:gix_commitgraph",
         "@cui__gix-date-0.9.3//:gix_date",
         "@cui__gix-hash-0.16.0//:gix_hash",

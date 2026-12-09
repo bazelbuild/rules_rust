@@ -623,12 +623,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__aho-corasick-1.0.2",
-        sha256 = "43f6cb1bf222025340178f382c426f13757b2960e89779dfcb319c32542a5a41",
+        name = "cui__aho-corasick-1.1.5",
+        sha256 = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/aho-corasick/1.0.2/download"],
-        strip_prefix = "aho-corasick-1.0.2",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.aho-corasick-1.0.2.bazel"),
+        urls = ["https://static.crates.io/crates/aho-corasick/1.1.5/download"],
+        strip_prefix = "aho-corasick-1.1.5",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.aho-corasick-1.1.5.bazel"),
     )
 
     maybe(
@@ -793,12 +793,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__bstr-1.6.0",
-        sha256 = "6798148dccfbff0fae41c7574d2fa8f1ef3492fba0face179de5d8d447d67b05",
+        name = "cui__bstr-1.14.0",
+        sha256 = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/bstr/1.6.0/download"],
-        strip_prefix = "bstr-1.6.0",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.bstr-1.6.0.bazel"),
+        urls = ["https://static.crates.io/crates/bstr/1.14.0/download"],
+        strip_prefix = "bstr-1.14.0",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.bstr-1.14.0.bazel"),
     )
 
     maybe(
@@ -1003,12 +1003,32 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__crossbeam-utils-0.8.16",
-        sha256 = "5a22b2d63d4d1dc0b7f1b6b2747dd0088008a9be28b6ddf0b1e7d335e3037294",
+        name = "cui__crossbeam-deque-0.8.8",
+        sha256 = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/crossbeam-utils/0.8.16/download"],
-        strip_prefix = "crossbeam-utils-0.8.16",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.crossbeam-utils-0.8.16.bazel"),
+        urls = ["https://static.crates.io/crates/crossbeam-deque/0.8.8/download"],
+        strip_prefix = "crossbeam-deque-0.8.8",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.crossbeam-deque-0.8.8.bazel"),
+    )
+
+    maybe(
+        http_archive,
+        name = "cui__crossbeam-epoch-0.9.21",
+        sha256 = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/crossbeam-epoch/0.9.21/download"],
+        strip_prefix = "crossbeam-epoch-0.9.21",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.crossbeam-epoch-0.9.21.bazel"),
+    )
+
+    maybe(
+        http_archive,
+        name = "cui__crossbeam-utils-0.8.23",
+        sha256 = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/crossbeam-utils/0.8.23/download"],
+        strip_prefix = "crossbeam-utils-0.8.23",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.crossbeam-utils-0.8.23.bazel"),
     )
 
     maybe(
@@ -1763,12 +1783,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__globset-0.4.11",
-        sha256 = "1391ab1f92ffcc08911957149833e682aa3fe252b9f45f966d2ef972274c97df",
+        name = "cui__globset-0.4.22",
+        sha256 = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/globset/0.4.11/download"],
-        strip_prefix = "globset-0.4.11",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.globset-0.4.11.bazel"),
+        urls = ["https://static.crates.io/crates/globset/0.4.22/download"],
+        strip_prefix = "globset-0.4.22",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.globset-0.4.22.bazel"),
     )
 
     maybe(
@@ -1953,12 +1973,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__ignore-0.4.18",
-        sha256 = "713f1b139373f96a2e0ce3ac931cd01ee973c3c5dd7c40c0c2efe96ad2b6751d",
+        name = "cui__ignore-0.4.35",
+        sha256 = "df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/ignore/0.4.18/download"],
-        strip_prefix = "ignore-0.4.18",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.ignore-0.4.18.bazel"),
+        urls = ["https://static.crates.io/crates/ignore/0.4.35/download"],
+        strip_prefix = "ignore-0.4.35",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.ignore-0.4.35.bazel"),
     )
 
     maybe(
@@ -2483,32 +2503,22 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__regex-automata-0.3.3",
-        sha256 = "39354c10dd07468c2e73926b23bb9c2caca74c5501e38a35da70406f1d923310",
+        name = "cui__regex-automata-0.4.19",
+        sha256 = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/regex-automata/0.3.3/download"],
-        strip_prefix = "regex-automata-0.3.3",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.regex-automata-0.3.3.bazel"),
+        urls = ["https://static.crates.io/crates/regex-automata/0.4.19/download"],
+        strip_prefix = "regex-automata-0.4.19",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.regex-automata-0.4.19.bazel"),
     )
 
     maybe(
         http_archive,
-        name = "cui__regex-automata-0.4.8",
-        sha256 = "368758f23274712b504848e9d5a6f010445cc8b87a7cdb4d7cbee666c1288da3",
+        name = "cui__regex-syntax-0.8.12",
+        sha256 = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/regex-automata/0.4.8/download"],
-        strip_prefix = "regex-automata-0.4.8",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.regex-automata-0.4.8.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "cui__regex-syntax-0.8.5",
-        sha256 = "2b15c43186be67a4fd63bee50d0303afffcef381492ebe2c5d87f324e1b8815c",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/regex-syntax/0.8.5/download"],
-        strip_prefix = "regex-syntax-0.8.5",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.regex-syntax-0.8.5.bazel"),
+        urls = ["https://static.crates.io/crates/regex-syntax/0.8.12/download"],
+        strip_prefix = "regex-syntax-0.8.12",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.regex-syntax-0.8.12.bazel"),
     )
 
     maybe(

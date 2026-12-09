@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "regex_automata",
+    name = "aho_corasick",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -35,7 +35,9 @@ rust_library(
         ],
     ),
     crate_features = [
-        "dfa-search",
+        "default",
+        "perf-literal",
+        "std",
     ],
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -47,7 +49,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=regex-automata",
+        "crate-name=aho-corasick",
         "manual",
         "noclippy",
         "norustfmt",
@@ -110,5 +112,8 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.3.3",
+    version = "1.1.5",
+    deps = [
+        "@cui__memchr-2.8.3//:memchr",
+    ],
 )

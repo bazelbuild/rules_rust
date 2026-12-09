@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "regex_syntax",
+    name = "bstr",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -35,16 +35,9 @@ rust_library(
         ],
     ),
     crate_features = [
-        "default",
+        "alloc",
         "std",
         "unicode",
-        "unicode-age",
-        "unicode-bool",
-        "unicode-case",
-        "unicode-gencat",
-        "unicode-perl",
-        "unicode-script",
-        "unicode-segment",
     ],
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -56,7 +49,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=regex-syntax",
+        "crate-name=bstr",
         "manual",
         "noclippy",
         "norustfmt",
@@ -119,5 +112,9 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.8.5",
+    version = "1.14.0",
+    deps = [
+        "@cui__memchr-2.8.3//:memchr",
+        "@cui__regex-automata-0.4.19//:regex_automata",
+    ],
 )

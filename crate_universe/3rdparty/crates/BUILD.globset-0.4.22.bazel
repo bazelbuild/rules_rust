@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "aho_corasick",
+    name = "globset",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -36,11 +36,10 @@ rust_library(
     ),
     crate_features = [
         "default",
-        "perf-literal",
-        "std",
+        "log",
     ],
     crate_root = "src/lib.rs",
-    edition = "2021",
+    edition = "2024",
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -49,7 +48,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=aho-corasick",
+        "crate-name=globset",
         "manual",
         "noclippy",
         "norustfmt",
@@ -112,8 +111,12 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "1.0.2",
+    version = "0.4.22",
     deps = [
-        "@cui__memchr-2.8.3//:memchr",
+        "@cui__aho-corasick-1.1.5//:aho_corasick",
+        "@cui__bstr-1.14.0//:bstr",
+        "@cui__log-0.4.35//:log",
+        "@cui__regex-automata-0.4.19//:regex_automata",
+        "@cui__regex-syntax-0.8.12//:regex_syntax",
     ],
 )

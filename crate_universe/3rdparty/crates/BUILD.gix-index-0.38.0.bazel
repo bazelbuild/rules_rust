@@ -110,7 +110,7 @@ rust_library(
     version = "0.38.0",
     deps = [
         "@cui__bitflags-2.4.1//:bitflags",
-        "@cui__bstr-1.6.0//:bstr",
+        "@cui__bstr-1.14.0//:bstr",
         "@cui__filetime-0.2.22//:filetime",
         "@cui__fnv-1.0.7//:fnv",
         "@cui__gix-bitmap-0.2.14//:gix_bitmap",

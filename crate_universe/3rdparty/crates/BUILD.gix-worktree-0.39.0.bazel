@@ -112,7 +112,7 @@ rust_library(
     }),
     version = "0.39.0",
     deps = [
-        "@cui__bstr-1.6.0//:bstr",
+        "@cui__bstr-1.14.0//:bstr",
         "@cui__gix-attributes-0.24.0//:gix_attributes",
         "@cui__gix-features-0.40.0//:gix_features",
         "@cui__gix-fs-0.13.0//:gix_fs",
