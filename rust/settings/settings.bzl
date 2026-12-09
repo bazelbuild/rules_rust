@@ -139,22 +139,6 @@ def experimental_use_cc_common_link():
         },
     )
 
-def cc_common_supports_path_mapping():
-    """A flag to declare that Bazel path maps what `cc_common` expands for the C++ toolchain.
-
-    Under `--experimental_output_paths=strip`, a linker, link argument or link environment variable \
-    of the C++ toolchain that names a generated file (the `cc_wrapper.sh` of `apple_support`, a \
-    linker script, a sysroot) is only rewritten by a Bazel that includes \
-    https://github.com/bazelbuild/bazel/pull/30789. Without it the link would fail to find the \
-    file, so Rustc actions with such a path do not advertise `supports-path-mapping`. Enable this \
-    flag on a Bazel that includes the change to path map those actions too.
-    """
-    bool_flag(
-        name = "cc_common_supports_path_mapping",
-        build_setting_default = False,
-        visibility = ["//visibility:public"],
-    )
-
 # buildifier: disable=unnamed-macro
 def default_allocator_library():
     """A flag that determines the default allocator library for `rust_toolchain` targets."""
@@ -257,6 +241,30 @@ def experimental_use_coverage_metadata_files():
     bool_flag(
         name = "experimental_use_coverage_metadata_files",
         build_setting_default = True,
+    )
+
+def experimental_cc_common_supports_path_mapping():
+    """A flag to declare that Bazel path maps what `cc_common` expands for the C++ toolchain.
+
+    Under `--experimental_output_paths=strip`, a linker or link argument of the C++ toolchain that \
+    names a generated file (the `cc_wrapper.sh` of `apple_support`, a linker script, a sysroot) is \
+    only rewritten by a Bazel that includes https://github.com/bazelbuild/bazel/pull/30789. Without \
+    it the link would fail to find the file, so Rustc actions with such a path do not advertise \
+    `supports-path-mapping`. Enable this flag on a Bazel that includes the change to path map those \
+    actions too.
+
+    A generated path in the link environment of the C++ toolchain keeps an action from being path \
+    mapped either way, since Bazel does not rewrite the environment of an action.
+
+    This flag is temporary. It goes away once `bazel_features` can tell whether Bazel includes the \
+    change.
+    """
+    bool_flag(
+        name = "experimental_cc_common_supports_path_mapping",
+        build_setting_default = False,
+        # This describes Bazel, so it has to hold for exec configured actions too.
+        scope = "universal",
+        visibility = ["//visibility:public"],
     )
 
 def experimental_compile_rustdoc_tests():

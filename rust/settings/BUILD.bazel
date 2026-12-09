@@ -4,7 +4,6 @@ load(
     "always_enable_metadata_output_groups",
     "always_include_llvm_tools",
     "capture_clippy_output",
-    "cc_common_supports_path_mapping",
     "clippy_error_format",
     "clippy_flag",
     "clippy_flags",
@@ -14,6 +13,7 @@ load(
     "collect_cfgs",
     "default_allocator_library",
     "error_format",
+    "experimental_cc_common_supports_path_mapping",
     "experimental_compile_rustdoc_tests",
     "experimental_link_std_dylib",
     "experimental_use_allocator_libraries_with_mangled_symbols",
@@ -72,8 +72,6 @@ always_include_llvm_tools()
 
 capture_clippy_output()
 
-cc_common_supports_path_mapping()
-
 clippy_flag()
 
 clippy_flags()
@@ -91,6 +89,8 @@ default_allocator_library()
 error_format()
 
 clippy_error_format()
+
+experimental_cc_common_supports_path_mapping()
 
 experimental_compile_rustdoc_tests()
 

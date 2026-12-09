@@ -514,8 +514,23 @@ def _get_linker_env(linker_config):
 def _get_linker_args(linker_config):
     """Expands the linker arguments. Usable as a `map_each` callback.
 
+    The environment is expanded here too, so that the `LIB` directories that
+    are passed as arguments are path mapped along with the rest.
+
     Args:
         linker_config (_LinkerConfigInfo): The linker configuration.
+
+    Returns:
+        list[str]: The arguments to pass to the linker.
+    """
+    return _expand_linker_args(linker_config, _get_linker_env(linker_config))
+
+def _expand_linker_args(linker_config, link_env):
+    """Expands the linker arguments.
+
+    Args:
+        linker_config (_LinkerConfigInfo): The linker configuration.
+        link_env (dict): The result of `_get_linker_env` for `linker_config`.
 
     Returns:
         list[str]: The arguments to pass to the linker.
@@ -587,7 +602,6 @@ def _get_linker_args(linker_config):
                     filtered_args.append(processed_arg)
             link_args = filtered_args
 
-    link_env = _get_linker_env(linker_config)
     if "LIB" in link_env:
         # Needed to ensure that link.exe will use msvcrt.lib from the cc_toolchain,
         # and not a non-hermetic system version.
@@ -635,11 +649,12 @@ def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_config
         rpaths,
         add_flags_for_binary = add_flags_for_binary,
     )
+    link_env = _get_linker_env(linker_config)
     return (
         _get_linker_path(linker_config),
         linker_config.is_direct_driver,
-        _get_linker_args(linker_config),
-        _get_linker_env(linker_config),
+        _expand_linker_args(linker_config, link_env),
+        link_env,
     )
 
 def _has_generated_path(ctx, values):
@@ -647,23 +662,23 @@ def _has_generated_path(ctx, values):
 
     Bazel only applies an action's path mapper to `cc_common` once it includes
     https://github.com/bazelbuild/bazel/pull/30789, which
-    `--@rules_rust//rust/settings:cc_common_supports_path_mapping` declares.
-    Until then a generated
-    linker (the `cc_wrapper.sh` of `apple_support`), linker script or sysroot
-    keeps its configuration specific path under
-    `--experimental_output_paths=strip` while the file is staged under
-    `bazel-out/cfg`.
+    `--@rules_rust//rust/settings:experimental_cc_common_supports_path_mapping`
+    declares. Until then a generated linker (the `cc_wrapper.sh` of
+    `apple_support`), linker script or sysroot keeps its configuration
+    specific path under `--experimental_output_paths=strip` while the file is
+    staged under `bazel-out/cfg`. The environment of an action is never
+    mapped.
 
     Args:
         ctx (ctx): The current target's context object
-        values (list): Strings from `cc_common`: the linker, its arguments and its environment.
+        values (list): Strings from `cc_common`: the linker, `dlltool`, the link arguments or the link environment.
 
     Returns:
         bool: True if any value names a generated file.
     """
     output_root = ctx.bin_dir.path.split("/")[0] + "/"
     for value in values:
-        if output_root in value:
+        if output_root in value.replace("\\", "/"):
             return True
     return False
 
@@ -1654,6 +1669,13 @@ def construct_arguments(
     # Requirements the action needs beyond its arguments and environment.
     execution_requirements = {}
 
+    # Generated paths that come out of `cc_common` as strings are only path
+    # mapped by a Bazel that includes
+    # https://github.com/bazelbuild/bazel/pull/30789. An action that has one
+    # that is not mapped can not be path mapped either.
+    cc_common_maps_paths = toolchain._experimental_cc_common_supports_path_mapping
+    has_unmapped_link_paths = False
+
     # gcc runs dlltool internally when acting as the linker, but rustc drives the linker directly so
     # it needs dlltool's path: apply outside the link-emit gate below since rlib compiles need it too.
     if toolchain.target_os == "windows" and toolchain.target_abi != "msvc":
@@ -1665,9 +1687,10 @@ def construct_arguments(
                 map_each = _get_dlltool_path,
                 format_each = "--codegen=dlltool=%s",
             )
+            if not cc_common_maps_paths:
+                has_unmapped_link_paths = _has_generated_path(ctx, [_get_dlltool_path(feature_configuration) or ""])
 
     # Link!
-    has_unmapped_link_paths = False
     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
         # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
         # linker since it won't understand.
@@ -1697,18 +1720,20 @@ def construct_arguments(
             ld_is_direct_driver = linker_config.is_direct_driver
 
             link_env = _get_linker_env(linker_config)
-            link_args = _get_linker_args(linker_config)
             env.update(link_env)
 
-            # Generated paths that come out of `cc_common` as strings are not
-            # path mapped, so an action that has any can not be mapped either.
+            # The environment of an action is never path mapped, so a
+            # generated path in it rules mapping out on any Bazel.
+            if _has_generated_path(ctx, link_env.values()):
+                has_unmapped_link_paths = True
+
             # `rust_toolchain.linker` is a `File` and is always mapped.
-            has_unmapped_link_paths = not toolchain._cc_common_supports_path_mapping and _has_generated_path(
+            link_args = _expand_linker_args(linker_config, link_env)
+            if not cc_common_maps_paths and _has_generated_path(
                 ctx,
-                ([] if linker_config.rust_linker else [_get_linker_path(linker_config)]) +
-                link_args +
-                link_env.values(),
-            )
+                ([] if linker_config.rust_linker else [_get_linker_path(linker_config)]) + link_args,
+            ):
+                has_unmapped_link_paths = True
 
             # With no cc_toolchain nothing tells rustc where the Apple SDK is.
             # Ask Bazel for it the way the Apple C++ toolchain does. An
@@ -1725,13 +1750,16 @@ def construct_arguments(
                 if key not in ctx.configuration.default_shell_env:
                     env[key] = value
 
-            # The linker and its arguments are expanded in `map_each` callbacks
-            # so that generated paths in them are path mapped.
-            rustc_flags.add_all(
-                [linker_config],
-                map_each = _get_linker_path,
-                format_each = "--codegen=linker=%s",
-            )
+            # The C++ linker and the link arguments are expanded in `map_each`
+            # callbacks so that generated paths in them are path mapped.
+            if linker_config.rust_linker:
+                rustc_flags.add(linker_config.rust_linker, format = "--codegen=linker=%s")
+            else:
+                rustc_flags.add_all(
+                    [linker_config],
+                    map_each = _get_linker_path,
+                    format_each = "--codegen=linker=%s",
+                )
 
             # Split link args into individual "--codegen=link-arg=" flags to handle nested spaces.
             # Additional context: https://github.com/rust-lang/rust/pull/36574
