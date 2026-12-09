@@ -445,6 +445,14 @@ features by default, with the possibility to explicitly re-enable them selective
 --@rules_rust//rust/settings:rustc_output_diagnostics
 </pre>
 <p>This setting may be changed from the command line to generate rustc diagnostics.</p>
+<p><a id="rustdoc_flag"></a></p>
+<h2 id="rustdoc_flag"><a class="header" href="#rustdoc_flag">rustdoc_flag</a></h2>
+<pre>
+--@rules_rust//rust/settings:rustdoc_flag
+</pre>
+<p>Pass an extra flag to rustdoc with <code>--@rules_rust//rust/settings:rustdoc_flag</code>.</p>
+<p>Repeated values are passed in command-line order, before the target's
+<code>rustdoc_flags</code>.</p>
 <p><a id="rustfmt_toml"></a></p>
 <h2 id="rustfmt_toml"><a class="header" href="#rustfmt_toml">rustfmt_toml</a></h2>
 <pre>
