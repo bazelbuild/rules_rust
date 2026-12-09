@@ -418,6 +418,9 @@ rust_doc_test = rule(
             default = Label("//rust/private/rustdoc:rustdoc_compile_wrapper"),
             executable = True,
         ),
+        "_rustdoc_flag": attr.label(
+            default = Label("//rust/settings:rustdoc_flag"),
+        ),
         "_test_runner_bin": attr.label(
             doc = "A binary used for running compiled doc test binaries.",
             cfg = config.exec("test"),

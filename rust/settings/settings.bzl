@@ -7,6 +7,7 @@ load(
     "@bazel_skylib//rules:common_settings.bzl",
     "bool_flag",
     "int_flag",
+    "repeatable_string_flag",
     "string_flag",
 )
 load(
@@ -469,6 +470,18 @@ def clippy_flag():
     """
     _clippy_flag(
         name = "clippy_flag",
+        build_setting_default = [],
+    )
+
+# buildifier: disable=unnamed-macro
+def rustdoc_flag():
+    """Pass an extra flag to rustdoc with `--@rules_rust//rust/settings:rustdoc_flag`.
+
+    Repeated values are passed in command-line order, before the target's
+    `rustdoc_flags`.
+    """
+    repeatable_string_flag(
+        name = "rustdoc_flag",
         build_setting_default = [],
     )
 
