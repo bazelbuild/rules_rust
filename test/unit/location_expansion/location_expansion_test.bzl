@@ -105,8 +105,8 @@ def _location_expansion_test():
         rustc_flags = [
             "@$(execpath :flag_generator_execpath)",
             "@$(execpaths :flag_generator_execpaths)",
-            "@$(location :flag_generator_location)",
-            "@$(locations :flag_generator_locations)",
+            "@$(location :flag_generator_location)",  # buildifier: disable=make-location
+            "@$(locations :flag_generator_locations)",  # buildifier: disable=make-location
         ],
         compile_data = [
             ":flag_generator_execpath",

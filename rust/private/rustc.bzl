@@ -1012,6 +1012,7 @@ def _extract_allowed_unstable_features_from_flags(rust_flags, all_allowed_unstab
             other_flags.append(flag)
     return other_flags
 
+# buildifier: disable=make-location
 def has_location_expansion(values):
     """Return True if any string in `values` contains a Bazel location-expansion directive.
 
