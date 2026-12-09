@@ -36,6 +36,7 @@ load(
     "rename_first_party_crates",
     "require_explicit_unstable_features",
     "rustc_output_diagnostics",
+    "rustdoc_flag",
     "rustfmt_toml",
     "skip_fission_for_rust",
     "third_party_dir",
@@ -132,6 +133,8 @@ rename_first_party_crates()
 require_explicit_unstable_features()
 
 rustc_output_diagnostics()
+
+rustdoc_flag()
 
 rustfmt_toml()
 

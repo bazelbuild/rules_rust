@@ -127,6 +127,18 @@ def _rustdoc_with_args_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _rustdoc_with_global_flags_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = _get_rustdoc_action(env, analysistest.target_under_test(env))
+
+    asserts.equals(env, [
+        "--warn=rustdoc::broken_intra_doc_links",
+        "--deny=rustdoc::broken_intra_doc_links",
+        "--allow=rustdoc::broken_intra_doc_links",
+    ], [arg for arg in action.argv if arg.endswith("=rustdoc::broken_intra_doc_links")])
+
+    return analysistest.end(env)
+
 def _rustdoc_zip_output_test_impl(ctx):
     env = analysistest.begin(ctx)
     tut = analysistest.target_under_test(env)
@@ -194,6 +206,12 @@ rustdoc_for_lib_with_proc_macro_in_docs_test = analysistest.make(_rustdoc_for_li
 rustdoc_for_bin_with_transitive_proc_macro_test = analysistest.make(_rustdoc_for_bin_with_transitive_proc_macro_test_impl)
 rustdoc_for_lib_with_cc_lib_test = analysistest.make(_rustdoc_for_lib_with_cc_lib_test_impl)
 rustdoc_with_args_test = analysistest.make(_rustdoc_with_args_test_impl)
+rustdoc_with_global_flags_test = analysistest.make(_rustdoc_with_global_flags_test_impl, config_settings = {
+    str(Label("//rust/settings:rustdoc_flag")): [
+        "--warn=rustdoc::broken_intra_doc_links",
+        "--deny=rustdoc::broken_intra_doc_links",
+    ],
+})
 rustdoc_zip_output_test = analysistest.make(_rustdoc_zip_output_test_impl)
 rustdoc_with_json_error_format_test = analysistest.make(_rustdoc_with_json_error_format_test_impl, config_settings = {
     str(Label("//rust/settings:error_format")): "json",
@@ -611,6 +629,11 @@ def rustdoc_test_suite(name):
         target_under_test = ":rustdoc_with_args",
     )
 
+    rustdoc_with_global_flags_test(
+        name = "rustdoc_with_global_flags_test",
+        target_under_test = ":rustdoc_with_args",
+    )
+
     rustdoc_with_json_error_format_test(
         name = "rustdoc_with_json_error_format_test",
         target_under_test = ":lib_doc",
@@ -678,6 +701,7 @@ def rustdoc_test_suite(name):
             ":rustdoc_for_lib_with_proc_macro_test",
             ":rustdoc_for_lib_with_cc_lib_test",
             ":rustdoc_with_args_test",
+            ":rustdoc_with_global_flags_test",
             ":rustdoc_with_json_error_format_test",
             ":rustdoc_test_uses_cc_library_native_lib_test",
             ":compiled_runner_test",

@@ -14,6 +14,7 @@
 
 """Rules for generating documentation with `rustdoc` for Bazel built crates"""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("//rust/private:common.bzl", "rust_common")
 load("//rust/private:pic_utils.bzl", "should_use_pic")
@@ -218,7 +219,7 @@ def rustdoc_compile_action(
         tool_file = None if is_test else rustdoc_toolchain.rustdoc,
         tool_path = rustdoc_toolchain.rustdoc.short_path if is_test else None,
         sysroot_anchor = rustdoc_toolchain.sysroot_anchor,
-        tool_flags = rustdoc_toolchain.extra_rustdoc_flags,
+        tool_flags = rustdoc_toolchain.extra_rustdoc_flags + ctx.attr._rustdoc_flag[BuildSettingInfo].value,
         cc_toolchain = cc_toolchain,
         feature_configuration = feature_configuration,
         crate_info = rustdoc_crate_info,
@@ -466,6 +467,9 @@ rust_doc = rule(
             executable = True,
             allow_single_file = True,
             cfg = "exec",
+        ),
+        "_rustdoc_flag": attr.label(
+            default = Label("//rust/settings:rustdoc_flag"),
         ),
         "_zipper": attr.label(
             doc = "A Bazel provided tool for creating archives",
