@@ -7,6 +7,11 @@
 //! renders such a package like any other, with its binaries as `rust_binary`
 //! targets, so this module puts the dropped packages back from the sources
 //! `cargo fetch` downloads for every package of the lockfile.
+//!
+//! Nothing of Cargo's resolution is redone here. `Cargo.lock` says which
+//! package each dependency resolved to, Cargo's own matching pairs a
+//! declaration with it, and Cargo's feature resolver says which optional
+//! dependencies and features are enabled.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -14,9 +19,13 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, bail, Context, Result};
 use cargo_lock::Lockfile;
 use cargo_metadata::Metadata;
-use semver::VersionReq;
+use cargo_resolver::{
+    DepKind, Dependency, InternedString, PackageId, SourceId, VersionReqMatchMode,
+};
+use semver::Version;
 use serde_json::{json, Value};
 
+use crate::metadata::cargo_resolver::{declarations, package_id, UnifiedResolution};
 use crate::metadata::Cargo;
 use crate::splicing::cargo_config::CargoConfig;
 use crate::splicing::registry_index_url;
@@ -69,125 +78,193 @@ pub(crate) fn locked_metadata(
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct LockKey {
     name: String,
-    version: String,
+    version: Version,
+    /// `None` for a path package, which the lockfile gives no source.
+    source: Option<SourceId>,
 }
 
 impl LockKey {
-    fn of_lock(pkg: &cargo_lock::Package) -> Self {
-        Self {
+    fn of_lock(pkg: &cargo_lock::Package) -> Result<Self> {
+        Ok(Self {
             name: pkg.name.as_str().to_owned(),
-            version: pkg.version.to_string(),
-        }
+            version: pkg.version.clone(),
+            source: pkg
+                .source
+                .as_ref()
+                .map(|source| SourceId::from_url(&source.to_string()))
+                .transpose()?,
+        })
     }
 
-    fn of_package(pkg: &Value) -> Self {
-        Self {
-            name: text(&pkg["name"]).to_owned(),
-            version: text(&pkg["version"]).to_owned(),
-        }
+    fn of_package(pkg: &cargo_metadata::Package) -> Result<Self> {
+        Ok(Self {
+            name: pkg.name.to_string(),
+            version: pkg.version.clone(),
+            source: pkg
+                .source
+                .as_ref()
+                .map(|source| SourceId::from_url(&source.repr))
+                .transpose()?,
+        })
+    }
+
+    /// Whether `declaration` is one this package satisfies, as Cargo matches
+    /// a dependency to a package.
+    fn satisfies(&self, declaration: &Dependency) -> bool {
+        let id = PackageId::new(
+            InternedString::new(&self.name),
+            self.version.clone(),
+            self.source.unwrap_or_else(|| declaration.source_id()),
+        );
+        declaration.matches_id(id, VersionReqMatchMode::Default)
     }
 }
 
-/// What dependents ask of a package: the features they enable on it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Request {
-    features: BTreeSet<String>,
-    default_features: bool,
-}
-
-impl Request {
-    fn merge(&mut self, other: &Request) {
-        self.features.extend(other.features.iter().cloned());
-        self.default_features |= other.default_features;
-    }
-}
-
-/// One declared dependency which Cargo would build, resolved to a lockfile
-/// package.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A dependency of a package on a lockfile package, with the declarations it
+/// resolves, which `cargo metadata` left out.
+#[derive(Clone)]
 struct Edge {
+    /// The `id` of the package depending.
+    from: String,
     to: LockKey,
-    /// The name the dependency is used under, when renamed.
-    rename: Option<String>,
-    /// `resolve.nodes[].deps[].dep_kinds[].kind`.
-    kind: Value,
-    /// `resolve.nodes[].deps[].dep_kinds[].target`.
-    target: Value,
-    request: Request,
+    declarations: Vec<Dependency>,
 }
 
-/// What a package's enabled features imply.
-#[derive(Debug, Default)]
-struct Activation {
-    /// The enabled features.
-    features: BTreeSet<String>,
-    /// The dependencies they enable, by the name used in features. Only
-    /// meaningful for optional dependencies; a `name/feature` entry names a
-    /// dependency which may or may not be optional.
-    optional_deps: BTreeSet<String>,
-    /// The features they enable on dependencies, by the name used in features.
-    dep_features: BTreeMap<String, BTreeSet<String>>,
-}
-
-/// Enable `request` on a package with the given `[features]` table, following
-/// Cargo's feature syntax: `feat`, `dep:name`, `name/feat` and `name?/feat`.
-fn activate(table: &BTreeMap<String, Vec<String>>, request: &Request) -> Activation {
-    let mut activation = Activation::default();
-    let mut pending: Vec<String> = request.features.iter().cloned().collect();
-    if request.default_features && table.contains_key("default") {
-        pending.push("default".to_owned());
+impl Edge {
+    /// The edge with only the declarations Cargo builds, if any.
+    fn built(self, resolution: &UnifiedResolution, from: PackageId) -> Option<Self> {
+        let declarations: Vec<Dependency> = self
+            .declarations
+            .into_iter()
+            .filter(|declaration| resolution.builds(from, declaration))
+            .collect();
+        (!declarations.is_empty()).then_some(Self {
+            declarations,
+            ..self
+        })
     }
 
-    while let Some(feature) = pending.pop() {
-        let Some(enables) = table.get(&feature) else {
-            // Not a feature: an optional dependency named directly.
-            activation.optional_deps.insert(feature);
-            continue;
+    /// The name the dependency is used under, when renamed.
+    fn rename(&self) -> Option<String> {
+        self.declarations
+            .iter()
+            .find_map(|declaration| declaration.explicit_name_in_toml())
+            .map(|rename| rename.to_string())
+    }
+
+    /// `resolve.nodes[].deps[].dep_kinds[]`, one per declaration.
+    fn dep_kinds(&self) -> Vec<Value> {
+        self.declarations
+            .iter()
+            .map(|declaration| {
+                json!({
+                    "kind": match declaration.kind() {
+                        DepKind::Normal => Value::Null,
+                        DepKind::Build => json!("build"),
+                        DepKind::Development => json!("dev"),
+                    },
+                    "target": declaration.platform().map(ToString::to_string),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Add `edges` to the resolve graph of `metadata`, and the packages they lead
+/// to which it does not hold, as `package` gives them. Returns whether
+/// anything was added.
+fn add_edges(
+    metadata: &mut Value,
+    edges: &[Edge],
+    package: &mut dyn FnMut(&LockKey) -> Result<Value>,
+) -> Result<bool> {
+    let mut ids: BTreeMap<LockKey, String> = BTreeMap::new();
+    for package in &packages_of(metadata)?.packages {
+        ids.insert(LockKey::of_package(package)?, package.id.repr.clone());
+    }
+
+    let mut changed = false;
+    for edge in edges {
+        let to_id = match ids.get(&edge.to) {
+            Some(id) => id.clone(),
+            None => {
+                let pkg = package(&edge.to)?;
+                let id = text(&pkg["id"]).to_owned();
+                array_mut(metadata, "/packages")?.push(pkg);
+                array_mut(metadata, "/resolve/nodes")?.push(json!({
+                    "id": id,
+                    "dependencies": [],
+                    "deps": [],
+                    "features": [],
+                }));
+                ids.insert(edge.to.clone(), id.clone());
+                id
+            }
         };
-        if !activation.features.insert(feature) {
-            continue;
+        let name = array_mut(metadata, "/packages")?
+            .iter()
+            .find(|pkg| pkg["id"] == to_id.as_str())
+            .map(|pkg| extern_name(pkg, edge.rename().as_deref()))
+            .unwrap_or_default();
+        let node = array_mut(metadata, "/resolve/nodes")?
+            .iter_mut()
+            .find(|node| node["id"] == edge.from.as_str())
+            .with_context(|| format!("No resolve node for `{}`", edge.from))?;
+        let dependencies = array_mut(node, "/dependencies")?;
+        if !dependencies.contains(&json!(to_id)) {
+            dependencies.push(json!(to_id));
         }
-        for value in enables {
-            if let Some(dep) = value.strip_prefix("dep:") {
-                activation.optional_deps.insert(dep.to_owned());
-            } else if let Some((dep, dep_feature)) = value.split_once('/') {
-                let (dep, weak) = match dep.strip_suffix('?') {
-                    Some(dep) => (dep, true),
-                    None => (dep, false),
-                };
-                if !weak {
-                    activation.optional_deps.insert(dep.to_owned());
-                }
-                activation
-                    .dep_features
-                    .entry(dep.to_owned())
-                    .or_default()
-                    .insert(dep_feature.to_owned());
-            } else {
-                pending.push(value.clone());
+        let deps = array_mut(node, "/deps")?;
+        let position = match deps.iter().position(|dep| dep["pkg"] == to_id.as_str()) {
+            Some(position) => position,
+            None => {
+                deps.push(json!({"name": name, "pkg": to_id, "dep_kinds": []}));
+                deps.len() - 1
+            }
+        };
+        let dep_kinds = array_mut(&mut deps[position], "/dep_kinds")?;
+        for dep_kind in edge.dep_kinds() {
+            if !dep_kinds.contains(&dep_kind) {
+                dep_kinds.push(dep_kind);
+                changed = true;
             }
         }
     }
-
-    activation
+    Ok(changed)
 }
 
-/// The `[features]` table of a package.
-fn feature_table(pkg: &Value) -> BTreeMap<String, Vec<String>> {
-    pkg.get("features")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(feature, enables)| {
-            let enables = enables
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|value| text(value).to_owned())
-                .collect();
-            (feature.clone(), enables)
-        })
-        .collect()
+/// A stand-in for a lockfile package whose manifest has not been read: its
+/// identity and nothing else, which is all Cargo needs to say whether a
+/// dependency on it is built.
+fn placeholder(key: &LockKey, locked: &cargo_lock::Package) -> Value {
+    let source = locked.source.as_ref().map(ToString::to_string);
+    let id = match &source {
+        Some(source) => format!("{source}#{}@{}", key.name, key.version),
+        None => format!("path+file:///{}#{}", key.name, key.version),
+    };
+    json!({
+        "name": key.name,
+        "version": key.version.to_string(),
+        "id": id,
+        "source": source,
+        "dependencies": [],
+        "targets": [],
+        "features": {},
+        "manifest_path": format!("/{}-{}/Cargo.toml", key.name, key.version),
+    })
+}
+
+/// `metadata` as `cargo_metadata` reads it.
+fn packages_of(metadata: &Value) -> Result<Metadata> {
+    serde_json::from_value(metadata.clone()).context("Failed to parse cargo metadata")
+}
+
+/// The array at `pointer` in `value`.
+fn array_mut<'v>(value: &'v mut Value, pointer: &str) -> Result<&'v mut Vec<Value>> {
+    value
+        .pointer_mut(pointer)
+        .and_then(Value::as_array_mut)
+        .with_context(|| format!("`cargo metadata` output has no `{pointer}` list"))
 }
 
 fn text(value: &Value) -> &str {
@@ -216,6 +293,120 @@ fn extern_name(pkg: &Value, rename: Option<&str>) -> String {
         (Some(_), Some(rename)) => sanitize_module_name(rename),
         (Some(target), None) => sanitize_module_name(text(&target["name"])),
     }
+}
+
+/// Add the dropped packages, and the edges to them, to `metadata`. `recover`
+/// gives the `packages[]` entry of a dropped package.
+///
+/// `Cargo.lock` holds every package and what each resolved its
+/// dependencies to. Which of those dependencies Cargo builds is asked of
+/// Cargo's feature resolver, run as `cargo metadata` runs it over the graph
+/// with every candidate edge in it: an optional dependency is only reported
+/// enabled along an edge of the graph. A candidate may lead to a package not
+/// read yet, which a placeholder stands in for. What the resolver builds is
+/// added for real, which can reach further dropped packages, so the two
+/// alternate until nothing is added.
+fn complete(
+    locked: &BTreeMap<LockKey, &cargo_lock::Package>,
+    manifest_dir: &Path,
+    all_features: bool,
+    metadata: &mut Value,
+    recover: &mut dyn FnMut(&LockKey) -> Result<Value>,
+) -> Result<()> {
+    let kept: BTreeSet<LockKey> = packages_of(metadata)?
+        .packages
+        .iter()
+        .map(LockKey::of_package)
+        .collect::<Result<_>>()?;
+    if locked.keys().all(|key| kept.contains(key)) {
+        return Ok(());
+    }
+
+    loop {
+        let known = packages_of(metadata)?;
+        let mut candidates = Vec::new();
+        for package in &known.packages {
+            let key = LockKey::of_package(package)?;
+            let Some(lock_pkg) = locked.get(&key) else {
+                continue;
+            };
+            let is_member = known.workspace_members.contains(&package.id);
+            let declared = declarations(package)?;
+            for lock_dep in &lock_pkg.dependencies {
+                let to = locked_dependency(locked, lock_dep)?;
+                // Cargo reports the edges among the packages it kept.
+                if kept.contains(&key) && kept.contains(&to) {
+                    continue;
+                }
+                let declarations: Vec<Dependency> = declared
+                    .iter()
+                    .filter(|declaration| to.satisfies(declaration))
+                    // Dev-dependencies count for workspace members only.
+                    .filter(|declaration| is_member || declaration.kind() != DepKind::Development)
+                    .cloned()
+                    .collect();
+                if !declarations.is_empty() {
+                    candidates.push((
+                        package_id(package)?,
+                        Edge {
+                            from: package.id.repr.clone(),
+                            to,
+                            declarations,
+                        },
+                    ));
+                }
+            }
+        }
+
+        let mut considered = metadata.clone();
+        let edges: Vec<Edge> = candidates.iter().map(|(_, edge)| edge.clone()).collect();
+        add_edges(&mut considered, &edges, &mut |key| {
+            Ok(placeholder(key, locked[key]))
+        })?;
+        let resolution =
+            UnifiedResolution::new(&packages_of(&considered)?, manifest_dir, all_features)?;
+
+        let built: Vec<Edge> = candidates
+            .into_iter()
+            .filter_map(|(from, edge)| edge.built(&resolution, from))
+            .collect();
+        if !add_edges(metadata, &built, recover)? {
+            // Nothing was added, so `resolution` is of the whole graph.
+            for package in &known.packages {
+                if kept.contains(&LockKey::of_package(package)?) {
+                    continue;
+                }
+                let features = resolution.features(package_id(package)?);
+                let node = array_mut(metadata, "/resolve/nodes")?
+                    .iter_mut()
+                    .find(|node| node["id"] == package.id.repr.as_str())
+                    .with_context(|| format!("No resolve node for `{}`", package.id))?;
+                node["features"] = json!(features);
+            }
+            return Ok(());
+        }
+    }
+}
+
+/// The lockfile package a dependency entry of the lockfile names.
+fn locked_dependency(
+    locked: &BTreeMap<LockKey, &cargo_lock::Package>,
+    dep: &cargo_lock::Dependency,
+) -> Result<LockKey> {
+    let source = dep
+        .source
+        .as_ref()
+        .map(|source| SourceId::from_url(&source.to_string()))
+        .transpose()?;
+    locked
+        .keys()
+        .find(|key| {
+            key.name == dep.name.as_str()
+                && key.version == dep.version
+                && (source.is_none() || key.source == source)
+        })
+        .cloned()
+        .with_context(|| format!("`Cargo.lock` has no package for the dependency `{dep}`"))
 }
 
 struct Completion<'a> {
@@ -254,8 +445,8 @@ impl<'a> Completion<'a> {
             locked: lockfile
                 .packages
                 .iter()
-                .map(|pkg| (LockKey::of_lock(pkg), pkg))
-                .collect(),
+                .map(|pkg| Ok((LockKey::of_lock(pkg)?, pkg)))
+                .collect::<Result<_>>()?,
             all_features,
             fetched: false,
         })
@@ -263,230 +454,18 @@ impl<'a> Completion<'a> {
 
     /// Add the dropped packages, and the edges to them, to `metadata`.
     fn complete(mut self, metadata: &mut Value) -> Result<()> {
-        let members: BTreeSet<String> = metadata["workspace_members"]
-            .as_array()
-            .map(|ids| ids.iter().map(|id| text(id).to_owned()).collect())
-            .unwrap_or_default();
-        let packages = metadata["packages"]
-            .as_array()
-            .cloned()
-            .context("`cargo metadata` output has no `packages`")?;
-        let nodes: BTreeMap<String, Value> = metadata["resolve"]["nodes"]
-            .as_array()
-            .context("`cargo metadata` output has no `resolve`")?
-            .iter()
-            .map(|node| (text(&node["id"]).to_owned(), node.clone()))
-            .collect();
-        let present: BTreeMap<LockKey, Value> = packages
-            .iter()
-            .map(|pkg| (LockKey::of_package(pkg), pkg.clone()))
-            .collect();
-
-        // Edges from the packages Cargo kept to the ones it dropped. A kept
-        // package's node tells which of its features are enabled, so which of
-        // its optional dependencies Cargo would have followed.
-        let mut from_present: BTreeMap<String, Vec<Edge>> = BTreeMap::new();
-        for pkg in &packages {
-            let id = text(&pkg["id"]);
-            let Some(node) = nodes.get(id) else { continue };
-            let request = Request {
-                features: node["features"]
-                    .as_array()
-                    .map(|f| f.iter().map(|v| text(v).to_owned()).collect())
-                    .unwrap_or_default(),
-                // A node lists the features Cargo resolved for the package,
-                // `default` among them when something enables it. Asking for
-                // the defaults again would enable them on a package whose
-                // dependents all set `default-features = false`.
-                default_features: false,
-            };
-            let edges: Vec<Edge> = self
-                .edges_of(pkg, &request, members.contains(id))
-                .into_iter()
-                .filter(|edge| !present.contains_key(&edge.to))
-                .collect();
-            if !edges.is_empty() {
-                from_present.insert(id.to_owned(), edges);
-            }
-        }
-        if from_present.is_empty() {
-            return Ok(());
-        }
-
-        // Recover the dropped packages, then the edges among them. A dropped
-        // package's features depend on everything that depends on it, which
-        // can include other dropped packages, so iterate to a fixed point.
-        let mut dropped: BTreeMap<LockKey, Value> = BTreeMap::new();
-        let mut from_dropped: BTreeMap<LockKey, Vec<Edge>> = BTreeMap::new();
-        loop {
-            let mut requests: BTreeMap<LockKey, Request> = BTreeMap::new();
-            for edge in from_present.values().flatten() {
-                requests
-                    .entry(edge.to.clone())
-                    .or_default()
-                    .merge(&edge.request);
-            }
-            for edge in from_dropped.values().flatten() {
-                if !present.contains_key(&edge.to) {
-                    requests
-                        .entry(edge.to.clone())
-                        .or_default()
-                        .merge(&edge.request);
-                }
-            }
-            for key in requests.keys() {
-                if !dropped.contains_key(key) {
-                    let pkg = self.recover(key)?;
-                    dropped.insert(key.clone(), pkg);
-                }
-            }
-
-            let next: BTreeMap<LockKey, Vec<Edge>> = dropped
-                .iter()
-                .map(|(key, pkg)| {
-                    let request = requests.get(key).cloned().unwrap_or_default();
-                    (key.clone(), self.edges_of(pkg, &request, false))
-                })
-                .collect();
-            let settled = next == from_dropped && next.keys().all(|key| dropped.contains_key(key));
-            from_dropped = next;
-            if settled {
-                break;
-            }
-        }
-
-        let package_of = |key: &LockKey| present.get(key).or_else(|| dropped.get(key));
-        let node_deps = |edges: &[Edge]| -> (Vec<Value>, Vec<Value>) {
-            let mut deps: BTreeMap<String, Value> = BTreeMap::new();
-            for edge in edges {
-                let Some(target) = package_of(&edge.to) else {
-                    continue;
-                };
-                let id = text(&target["id"]).to_owned();
-                let dep = deps.entry(id.clone()).or_insert_with(|| {
-                    json!({
-                        "name": extern_name(target, edge.rename.as_deref()),
-                        "pkg": id,
-                        "dep_kinds": [],
-                    })
-                });
-                let kinds = dep["dep_kinds"].as_array_mut().expect("just created");
-                let kind = json!({"kind": edge.kind, "target": edge.target});
-                if !kinds.contains(&kind) {
-                    kinds.push(kind);
-                }
-            }
-            let dependencies = deps.keys().map(|id| json!(id)).collect();
-            (dependencies, deps.into_values().collect())
-        };
-
-        // The dropped packages and their nodes.
-        let mut new_packages = Vec::new();
-        let mut new_nodes = Vec::new();
-        for (key, pkg) in &dropped {
-            let edges = &from_dropped[key];
-            let request = from_present
-                .values()
-                .chain(from_dropped.values())
-                .flatten()
-                .filter(|edge| &edge.to == key)
-                .fold(Request::default(), |mut request, edge| {
-                    request.merge(&edge.request);
-                    request
-                });
-            let activation = activate(&feature_table(pkg), &request);
-            let (dependencies, deps) = node_deps(edges);
-            new_nodes.push(json!({
-                "id": pkg["id"],
-                "dependencies": dependencies,
-                "deps": deps,
-                "features": activation.features,
-            }));
-            new_packages.push(pkg.clone());
-        }
-
-        let out_nodes = metadata["resolve"]["nodes"]
-            .as_array_mut()
-            .expect("checked above");
-
-        // The edges Cargo dropped from the packages it kept.
-        for node in out_nodes.iter_mut() {
-            let Some(edges) = from_present.get(text(&node["id"])) else {
-                continue;
-            };
-            let (dependencies, deps) = node_deps(edges);
-            node["dependencies"]
-                .as_array_mut()
-                .context("resolve nodes have a `dependencies` list")?
-                .extend(dependencies);
-            node["deps"]
-                .as_array_mut()
-                .context("resolve nodes have a `deps` list")?
-                .extend(deps);
-        }
-        out_nodes.extend(new_nodes);
-        metadata["packages"]
-            .as_array_mut()
-            .expect("checked above")
-            .extend(new_packages);
-
-        Ok(())
-    }
-
-    /// The dependencies of `pkg` Cargo would build given `request`, resolved
-    /// through the lockfile. Dev-dependencies count for workspace members only.
-    fn edges_of(&self, pkg: &Value, request: &Request, include_dev: bool) -> Vec<Edge> {
-        let Some(lock_pkg) = self.locked.get(&LockKey::of_package(pkg)) else {
-            return Vec::new();
-        };
-        let activation = activate(&feature_table(pkg), request);
-        let all_features = self.all_features && include_dev;
-
-        let mut edges = Vec::new();
-        for dep in pkg["dependencies"].as_array().into_iter().flatten() {
-            let kind = dep["kind"].clone();
-            if kind == "dev" && !include_dev {
-                continue;
-            }
-            let name = text(&dep["name"]);
-            let rename = dep["rename"].as_str().map(str::to_owned);
-            let feature_name = rename.as_deref().unwrap_or(name);
-            let optional = dep["optional"].as_bool().unwrap_or(false);
-            if optional && !all_features && !activation.optional_deps.contains(feature_name) {
-                continue;
-            }
-            let Ok(req) = VersionReq::parse(text(&dep["req"])) else {
-                continue;
-            };
-            let Some(to) = lock_pkg
-                .dependencies
-                .iter()
-                .find(|d| d.name.as_str() == name && req.matches(&d.version))
-            else {
-                continue;
-            };
-            let mut features: BTreeSet<String> = dep["features"]
-                .as_array()
-                .map(|f| f.iter().map(|v| text(v).to_owned()).collect())
-                .unwrap_or_default();
-            if let Some(more) = activation.dep_features.get(feature_name) {
-                features.extend(more.iter().cloned());
-            }
-            edges.push(Edge {
-                to: LockKey {
-                    name: to.name.as_str().to_owned(),
-                    version: to.version.to_string(),
-                },
-                rename,
-                kind,
-                target: dep["target"].clone(),
-                request: Request {
-                    features,
-                    default_features: dep["uses_default_features"].as_bool().unwrap_or(true),
-                },
-            });
-        }
-        edges
+        let locked = self.locked.clone();
+        let manifest_dir = self
+            .manifest_path
+            .parent()
+            .expect("manifest paths always have a parent directory");
+        complete(
+            &locked,
+            manifest_dir,
+            self.all_features,
+            metadata,
+            &mut |key| self.recover(key),
+        )
     }
 
     /// The `packages[]` entry of a dropped package, from its downloaded source.
@@ -620,71 +599,6 @@ impl<'a> Completion<'a> {
 mod test {
     use super::*;
 
-    fn table(entries: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
-        entries
-            .iter()
-            .map(|(feature, enables)| {
-                (
-                    feature.to_string(),
-                    enables.iter().map(|e| e.to_string()).collect(),
-                )
-            })
-            .collect()
-    }
-
-    fn request(features: &[&str], default_features: bool) -> Request {
-        Request {
-            features: features.iter().map(|f| f.to_string()).collect(),
-            default_features,
-        }
-    }
-
-    #[test]
-    fn features_follow_cargo_syntax() {
-        let table = table(&[
-            ("default", &["std", "serde"]),
-            ("std", &["alloc", "regex/std"]),
-            ("alloc", &[]),
-            ("serde", &["dep:serde", "chrono?/serde"]),
-            ("full", &["default", "tokio"]),
-        ]);
-
-        let activation = activate(&table, &request(&[], true));
-        assert_eq!(
-            activation.features,
-            ["default", "std", "alloc", "serde"]
-                .into_iter()
-                .map(String::from)
-                .collect()
-        );
-        // `dep:serde` and `regex/std` enable their dependencies; `chrono?/serde`
-        // is weak and does not enable chrono.
-        assert_eq!(
-            activation.optional_deps,
-            BTreeSet::from(["regex".to_owned(), "serde".to_owned()])
-        );
-        assert_eq!(
-            activation.dep_features,
-            BTreeMap::from([
-                ("regex".to_owned(), BTreeSet::from(["std".to_owned()])),
-                ("chrono".to_owned(), BTreeSet::from(["serde".to_owned()])),
-            ])
-        );
-
-        // An optional dependency named as a feature is enabled directly.
-        let activation = activate(&table, &request(&["full"], false));
-        assert!(activation.features.contains("std"));
-        assert_eq!(
-            activation.optional_deps,
-            BTreeSet::from(["regex".to_owned(), "serde".to_owned(), "tokio".to_owned()])
-        );
-
-        // Without default features nothing is enabled.
-        let activation = activate(&table, &request(&[], false));
-        assert!(activation.features.is_empty());
-        assert!(activation.optional_deps.is_empty());
-    }
-
     #[test]
     fn extern_names_prefer_library_targets() {
         let pkg = json!({
@@ -704,5 +618,187 @@ mod test {
         });
         assert_eq!(extern_name(&bin_only, None), "");
         assert_eq!(extern_name(&bin_only, Some("tool")), "");
+    }
+
+    fn package(name: &str, source: Option<&str>, extra: Value) -> Value {
+        let id = match source {
+            Some(source) => format!("{source}#{name}@1.0.0"),
+            None => format!("path+file:///ws/{name}#1.0.0"),
+        };
+        let mut pkg = json!({
+            "name": name,
+            "version": "1.0.0",
+            "id": id,
+            "source": source,
+            "dependencies": [],
+            "targets": [{
+                "name": name,
+                "kind": ["bin"],
+                "crate_types": ["bin"],
+                "src_path": format!("/ws/{name}/src/main.rs"),
+            }],
+            "features": {},
+            "manifest_path": format!("/ws/{name}/Cargo.toml"),
+        });
+        for (field, value) in extra.as_object().unwrap() {
+            pkg[field] = value.clone();
+        }
+        pkg
+    }
+
+    fn dependency(name: &str, optional: bool, features: &[&str]) -> Value {
+        json!({
+            "name": name,
+            "source": CRATES_IO,
+            "req": "^1.0.0",
+            "kind": null,
+            "rename": null,
+            "optional": optional,
+            "uses_default_features": true,
+            "features": features,
+            "target": null,
+            "registry": null,
+        })
+    }
+
+    const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+    /// A workspace member depending on `tool`, which ships only a binary, with
+    /// `features` enabled on it. `tool` always depends on `always` and on
+    /// `extra` behind its `more` feature.
+    fn completed(features: &[&str]) -> Value {
+        let lockfile: Lockfile = format!(
+            r#"
+version = 4
+
+[[package]]
+name = "always"
+version = "1.0.0"
+source = "{CRATES_IO}"
+
+[[package]]
+name = "extra"
+version = "1.0.0"
+source = "{CRATES_IO}"
+
+[[package]]
+name = "root"
+version = "1.0.0"
+dependencies = ["tool"]
+
+[[package]]
+name = "tool"
+version = "1.0.0"
+source = "{CRATES_IO}"
+dependencies = ["always", "extra"]
+"#
+        )
+        .parse()
+        .unwrap();
+        let locked: BTreeMap<LockKey, &cargo_lock::Package> = lockfile
+            .packages
+            .iter()
+            .map(|pkg| (LockKey::of_lock(pkg).unwrap(), pkg))
+            .collect();
+
+        let root = package(
+            "root",
+            None,
+            json!({"dependencies": [dependency("tool", false, features)]}),
+        );
+        let mut metadata = json!({
+            "packages": [root],
+            "workspace_members": [root["id"]],
+            "workspace_default_members": [root["id"]],
+            "resolve": {
+                "nodes": [{"id": root["id"], "dependencies": [], "deps": [], "features": []}],
+                "root": root["id"],
+            },
+            "target_directory": "/ws/target",
+            "version": 1,
+            "workspace_root": "/ws",
+            "metadata": null,
+        });
+
+        let mut recover = |key: &LockKey| -> Result<Value> {
+            Ok(match key.name.as_str() {
+                "tool" => package(
+                    "tool",
+                    Some(CRATES_IO),
+                    json!({
+                        "dependencies": [
+                            dependency("always", false, &[]),
+                            dependency("extra", true, &[]),
+                        ],
+                        "features": {
+                            "more": ["dep:extra"],
+                            "through": ["extra/on"],
+                            "weak": ["extra?/on"],
+                        },
+                    }),
+                ),
+                name => package(name, Some(CRATES_IO), json!({"features": {"on": []}})),
+            })
+        };
+        complete(
+            &locked,
+            Path::new("/ws"),
+            false,
+            &mut metadata,
+            &mut recover,
+        )
+        .unwrap();
+        metadata
+    }
+
+    fn node<'m>(metadata: &'m Value, name: &str) -> Option<&'m Value> {
+        metadata["resolve"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| text(&node["id"]).contains(&format!("#{name}@")))
+    }
+
+    #[test]
+    fn dropped_packages_follow_the_features_cargo_enables() {
+        // Without the feature the optional dependency is not built, so its
+        // package stays out although `Cargo.lock` holds it.
+        let metadata = completed(&[]);
+        let tool = node(&metadata, "tool").expect("`tool` is put back");
+        assert_eq!(tool["features"], json!([]));
+        assert_eq!(
+            tool["dependencies"],
+            json!([format!("{CRATES_IO}#always@1.0.0")])
+        );
+        assert!(node(&metadata, "always").is_some());
+        assert!(node(&metadata, "extra").is_none());
+
+        // The member enabling the feature brings the dependency in.
+        let metadata = completed(&["more"]);
+        let tool = node(&metadata, "tool").unwrap();
+        assert_eq!(tool["features"], json!(["more"]));
+        assert_eq!(
+            tool["dependencies"],
+            json!([
+                format!("{CRATES_IO}#always@1.0.0"),
+                format!("{CRATES_IO}#extra@1.0.0"),
+            ])
+        );
+        assert!(node(&metadata, "extra").is_some());
+
+        // So does a feature of the dependency, which enables the dependency
+        // with it, unless it is asked for weakly.
+        let metadata = completed(&["through"]);
+        assert_eq!(
+            node(&metadata, "tool").unwrap()["features"],
+            json!(["through"])
+        );
+        assert_eq!(node(&metadata, "extra").unwrap()["features"], json!(["on"]));
+        let metadata = completed(&["weak"]);
+        assert_eq!(
+            node(&metadata, "tool").unwrap()["features"],
+            json!(["weak"])
+        );
+        assert!(node(&metadata, "extra").is_none());
     }
 }

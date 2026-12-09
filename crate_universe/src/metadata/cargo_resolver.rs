@@ -291,6 +291,67 @@ fn resolve_pair(
     })
 }
 
+/// The features and optional dependencies Cargo enables when it resolves a
+/// workspace's dependencies: unified over every platform and over host and
+/// target, which is what `cargo metadata` reports.
+pub(crate) struct UnifiedResolution {
+    resolved: ResolvedFeatures,
+}
+
+impl UnifiedResolution {
+    /// Resolves the graph of `metadata` with the default features of the
+    /// workspace members, or with `all_features`.
+    pub(crate) fn new(
+        metadata: &Metadata,
+        manifest_dir: &Path,
+        all_features: bool,
+    ) -> Result<Self> {
+        let graph = ResolveGraph::build(metadata)?;
+        let gctx = GlobalContext::new(Shell::new(), manifest_dir.into(), manifest_dir.into());
+        let mut ws = Workspace::new(&gctx, graph.members.clone());
+        ws.set_resolve_behavior(ResolveBehavior::V1);
+        let package_set = PackageSet::new(graph.packages.clone());
+        // The v1 behavior consults no platform, so the host needs no cfgs.
+        let mut target_data = RustcTargetData::new("host", Vec::new());
+        let resolved = FeatureResolver::resolve(
+            &ws,
+            &mut target_data,
+            &graph.resolve,
+            &package_set,
+            &CliFeatures::new_all(all_features),
+            &[],
+            &[CompileKind::Host],
+            FeatureOpts::new_behavior(ResolveBehavior::V1, HasDevUnits::Yes),
+        )
+        .context("Failed to resolve the features `cargo metadata` reports")?;
+        Ok(Self { resolved })
+    }
+
+    /// Whether Cargo builds `declaration` of `id`: `id` is itself built, and
+    /// the dependency is not optional or a feature enables it.
+    pub(crate) fn builds(&self, id: PackageId, declaration: &Dependency) -> bool {
+        self.resolved
+            .activated_features_unverified(id, FeaturesFor::NormalOrDev)
+            .is_some()
+            && (!declaration.is_optional()
+                || self.resolved.is_dep_activated(
+                    id,
+                    FeaturesFor::NormalOrDev,
+                    declaration.name_in_toml(),
+                ))
+    }
+
+    /// The features enabled on `id`.
+    pub(crate) fn features(&self, id: PackageId) -> Vec<String> {
+        self.resolved
+            .activated_features_unverified(id, FeaturesFor::NormalOrDev)
+            .unwrap_or_default()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+}
+
 /// The dependency graph `cargo metadata` reports, as Cargo's `Resolve`.
 struct ResolveGraph {
     resolve: Resolve,
@@ -400,7 +461,7 @@ impl ResolveGraph {
     }
 }
 
-fn package_id(package: &cargo_metadata::Package) -> Result<PackageId> {
+pub(crate) fn package_id(package: &cargo_metadata::Package) -> Result<PackageId> {
     let source = match &package.source {
         Some(source) => SourceId::from_url(&source.repr)?,
         None => SourceId::for_path(
@@ -444,6 +505,16 @@ fn targets(package: &cargo_metadata::Package) -> Vec<Target> {
             }
         })
         .collect()
+}
+
+/// The dependencies `package` declares, as Cargo holds them.
+pub(crate) fn declarations(package: &cargo_metadata::Package) -> Result<Vec<Dependency>> {
+    package
+        .dependencies
+        .iter()
+        .map(dependency)
+        .collect::<Result<Vec<_>>>()
+        .with_context(|| format!("dependencies of {}", package.id))
 }
 
 fn dependency(dep: &cargo_metadata::Dependency) -> Result<Dependency> {
