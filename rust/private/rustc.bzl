@@ -1788,6 +1788,8 @@ def construct_arguments(
             # callbacks so that generated paths in them are path mapped.
             if linker_config.rust_linker:
                 rustc_flags.add(linker_config.rust_linker, format = "--codegen=linker=%s")
+                if toolchain.linker_flavor:
+                    rustc_flags.add(toolchain.linker_flavor, format = "--codegen=linker-flavor=%s")
             else:
                 rustc_flags.add_all(
                     [linker_config],
