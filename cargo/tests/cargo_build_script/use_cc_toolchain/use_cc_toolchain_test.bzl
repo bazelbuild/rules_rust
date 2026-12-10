@@ -59,33 +59,15 @@ _LINKERLESS_TOOLCHAINS = [
     str(Label(":linkerless_cargo")),
 ]
 
-_LINKERLESS_PLATFORM = str(Label(":linkerless_platform"))
-
 def _linkerless_toolchains(name = "linkerless"):
     """Declares a `rust_toolchain` without a `linker` and a matching `cargo_toolchain`.
 
     The toolchains are only ever used for analysis, so empty executables and an
-    arbitrary file standing in for the standard library are sufficient. Both
-    are only compatible with a synthetic target platform, so the exec
-    configuration (which builds the script itself) keeps the real toolchains.
+    arbitrary file standing in for the standard library are sufficient.
 
     Args:
         name (str): The prefix of the declared targets.
     """
-    native.constraint_setting(
-        name = name + "_os",
-    )
-
-    native.constraint_value(
-        name = name + "_os_value",
-        constraint_setting = name + "_os",
-    )
-
-    native.platform(
-        name = name + "_platform",
-        constraint_values = [name + "_os_value"],
-    )
-
     write_file(
         name = name + "_mock_tool",
         out = name + "/mock_tool.exe",
@@ -100,9 +82,6 @@ def _linkerless_toolchains(name = "linkerless"):
 
     rust_toolchain(
         name = name + "_rust_toolchain",
-        # The default allocator library needs a `cc_toolchain`, and none
-        # targets the synthetic platform.
-        allocator_library = "//rust/private/cc:empty",
         binary_ext = "",
         default_edition = "2021",
         dylib_ext = ".so",
@@ -118,7 +97,6 @@ def _linkerless_toolchains(name = "linkerless"):
 
     native.toolchain(
         name = name + "_rust",
-        target_compatible_with = [name + "_os_value"],
         toolchain = name + "_rust_toolchain",
         toolchain_type = "//rust:toolchain_type",
     )
@@ -131,7 +109,6 @@ def _linkerless_toolchains(name = "linkerless"):
 
     native.toolchain(
         name = name + "_cargo",
-        target_compatible_with = [name + "_os_value"],
         toolchain = name + "_cargo_toolchain",
         toolchain_type = "//cargo:toolchain_type",
     )
@@ -151,7 +128,6 @@ _linker_fallback_test = analysistest.make(
     impl = _assert_linker_fallback_impl,
     config_settings = {
         "//command_line_option:extra_toolchains": _LINKERLESS_TOOLCHAINS,
-        "//command_line_option:platforms": _LINKERLESS_PLATFORM,
     },
 )
 
