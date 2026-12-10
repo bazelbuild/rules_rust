@@ -153,6 +153,11 @@ def _rust_analyzer_aspect_impl(target, ctx):
             if OutputGroupInfo in dep and hasattr(dep[OutputGroupInfo], "rust_generated_srcs"):
                 rust_generated_srcs.append(dep[OutputGroupInfo].rust_generated_srcs)
 
+    # The crate spec can point rust-analyzer at the crate's own generated sources, or
+    # at the bazel-out copies rules_rust makes of its other sources when it mixes the
+    # two (see `transform_sources`), so build those too.
+    rust_generated_srcs.append(depset([src for src in crate_info.srcs.to_list() if not src.is_source]))
+
     rust_analyzer_info = write_rust_analyzer_spec_file(ctx, ctx.rule.attr, ctx.label, RustAnalyzerInfo(
         aliases = aliases,
         crate = crate_info,
