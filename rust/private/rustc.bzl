@@ -2175,6 +2175,12 @@ def rustc_compile_action(
     if use_split_debuginfo:
         action_outputs.append(dwo_outputs)  # buildifier: disable=uninitialized
 
+    exec_group = (
+        "rust_link"
+        if ("link" in emit and crate_info.type not in ("rlib", "lib") and "rust_link" in ctx.exec_groups)
+        else None
+    )
+
     if ctx.executable._process_wrapper:
         rustc_inputs = depset([ctx.version_file, ctx.info_file], transitive = [compile_inputs]) if args.uses_stamp else compile_inputs
 
@@ -2188,6 +2194,7 @@ def rustc_compile_action(
             mnemonic = "Rustc",
             progress_message = "Compiling Rust {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
+            exec_group = exec_group,
             resource_set = get_rustc_resource_set(toolchain),
             execution_requirements = _execution_requirements(args),
         )
@@ -2217,6 +2224,7 @@ def rustc_compile_action(
             mnemonic = "Rustc",
             progress_message = "Compiling Rust (without process_wrapper) {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
+            exec_group = exec_group,
             resource_set = get_rustc_resource_set(toolchain),
             execution_requirements = _execution_requirements(args),
         )
