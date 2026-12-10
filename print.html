@@ -2038,6 +2038,15 @@ format its diagnostics; otherwise, it uses the format set in <code>error_format<
 --@rules_rust//rust/settings:incompatible_do_not_include_data_in_compile_data
 </pre>
 <p>A flag to control whether to include data files in compile_data.</p>
+<p><a id="incompatible_do_not_include_link_inputs_in_rlib_compile_inputs"></a></p>
+<h2 id="incompatible_do_not_include_link_inputs_in_rlib_compile_inputs"><a class="header" href="#incompatible_do_not_include_link_inputs_in_rlib_compile_inputs">incompatible_do_not_include_link_inputs_in_rlib_compile_inputs</a></h2>
+<pre>
+--@rules_rust//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs
+</pre>
+<p>A flag to control whether an action which only produces an rlib or metadata takes link inputs.</p>
+<p>Such an action never runs the linker. When enabled, the C++ toolchain's linker files and runtime
+libraries and the <code>compile_data</code> of the build scripts of dependencies are only inputs of actions
+which link.</p>
 <p><a id="incompatible_do_not_include_transitive_data_in_compile_inputs"></a></p>
 <h2 id="incompatible_do_not_include_transitive_data_in_compile_inputs"><a class="header" href="#incompatible_do_not_include_transitive_data_in_compile_inputs">incompatible_do_not_include_transitive_data_in_compile_inputs</a></h2>
 <pre>
