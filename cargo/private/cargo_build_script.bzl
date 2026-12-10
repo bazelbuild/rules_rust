@@ -505,10 +505,16 @@ def _cargo_build_script_impl(ctx):
         cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
     else:
         cc_toolchain, feature_configuration = None, None
-    linker, _, link_args, linker_env = get_linker_and_args(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None)
-    env.update(**linker_env)
-    env["LD"] = linker
-    env["LDFLAGS"] = " ".join(_pwd_flags(link_args))
+    fallbacks = {}
+    if cc_toolchain or toolchain.linker:
+        linker, _, link_args, linker_env = get_linker_and_args(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None)
+        env.update(**linker_env)
+        env["LD"] = linker
+        env["LDFLAGS"] = " ".join(_pwd_flags(link_args))
+    else:
+        # Neither a C/C++ toolchain nor the Rust toolchain provides a linker.
+        env["LDFLAGS"] = ""
+        fallbacks["LD"] = "_fallback_ld"
 
     # Defaults for cxx flags.
     env["ARFLAGS"] = ""
@@ -516,11 +522,11 @@ def _cargo_build_script_impl(ctx):
     env["CXXFLAGS"] = ""
     fallback_tools = []
     if not cc_toolchain:
-        fallbacks = {
+        fallbacks.update({
             "AR": "_fallback_ar",
             "CC": "_fallback_cc",
             "CXX": "_fallback_cxx",
-        }
+        })
         for key, attr in fallbacks.items():
             tool = getattr(ctx.executable, attr)
             if not tool:
@@ -922,6 +928,12 @@ cargo_build_script = rule(
             executable = True,
             allow_files = True,
             default = Label("//cargo/private:no_cxx"),
+        ),
+        "_fallback_ld": attr.label(
+            cfg = "exec",
+            executable = True,
+            allow_files = True,
+            default = Label("//cargo/private:no_ld"),
         ),
         "_out_dir_volatile_file_basenames": attr.label(
             default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
