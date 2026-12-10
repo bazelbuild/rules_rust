@@ -294,19 +294,31 @@ impl BuildScriptOutput {
         }
     }
 
-    /// Redact for flags (link flags, link search paths): uses the full
-    /// `out_dir` relative path as the substitution key so each build
-    /// script gets a unique token. This avoids collisions when flag files
-    /// are consumed transitively by a target whose `--out-dir` points to
-    /// a different build script. The corresponding `--subst` entries are
-    /// added on the Starlark side for every transitive build info.
+    /// Redact for flags (link flags, link search paths): uses the output
+    /// root that `out_dir` is in (`bazel-out/<configuration>/bin`) as the
+    /// substitution key, so a consumer that reads the flag file
+    /// transitively, including one using path mapping, can substitute its
+    /// own root. The corresponding `--subst` entries are added on the
+    /// Starlark side, one per output root of the transitive build infos.
     fn redact_flags(value: &str, exec_root: &str, out_dir: &str) -> String {
         let with_pwd = Self::redact_exec_root(value, exec_root);
-        if out_dir.is_empty() {
-            with_pwd
-        } else {
-            with_pwd.replace(out_dir, &format!("${{{out_dir}}}"))
+        match Self::output_root(out_dir) {
+            // Any path under the output root (`OUT_DIR`, `CARGO_MANIFEST_DIR`, or another
+            // target's outputs) gets the root as a substitution token, so that a consumer
+            // using path mapping can substitute its own (mapped) root.
+            Some(root) => with_pwd.replace(&format!("{root}/"), &format!("${{{root}}}/")),
+            None => with_pwd,
         }
+    }
+
+    /// Returns the output root (`bazel-out/<configuration>/bin`) that `out_dir` is in.
+    fn output_root(out_dir: &str) -> Option<&str> {
+        let mut components = out_dir.match_indices('/');
+        components.next()?;
+        components.next()?;
+        let end = components.next().map_or(out_dir.len(), |(index, _)| index);
+        let root = &out_dir[..end];
+        (root.starts_with("bazel-out/") && root.ends_with("/bin")).then_some(root)
     }
 
     // The process-wrapper treats trailing backslashes as escapes for following newlines.
@@ -420,12 +432,16 @@ non-assignment-instructions-are-ignored",
             "cargo:rustc-cdylib-link-arg=-first\n\
              cargo::rustc-link-arg-cdylib=-second\n\
              cargo::rustc-link-arg-bins=-before\n\
-             cargo::rustc-link-arg-bin=my-bin=/exec/out/file=with=equals\n\
+             cargo::rustc-link-arg-bin=my-bin=/exec/bazel-out/k8-fastbuild/bin/pkg/bs.out_dir/file=with=equals\n\
              cargo:rustc-link-arg-bin=my_bin=-other\n\
              cargo::rustc-link-arg-bins=-after",
         );
         let result = BuildScriptOutput::outputs_from_reader(BufReader::new(buff), false);
-        let flags = BuildScriptOutput::outputs_to_flags(&result, "/exec", "out");
+        let flags = BuildScriptOutput::outputs_to_flags(
+            &result,
+            "/exec",
+            "bazel-out/k8-fastbuild/bin/pkg/bs.out_dir",
+        );
         assert_eq!(
             flags.cdylib_link_flags,
             "-Clink-arg=-first\n-Clink-arg=-second"
@@ -433,7 +449,7 @@ non-assignment-instructions-are-ignored",
         assert_eq!(
             flags.bin_link_flags,
             "=-Clink-arg=-before\n\
-             my-bin=-Clink-arg=${pwd}/${out}/file=with=equals\n\
+             my-bin=-Clink-arg=${pwd}/${bazel-out/k8-fastbuild/bin}/pkg/bs.out_dir/file=with=equals\n\
              my_bin=-Clink-arg=-other\n\
              =-Clink-arg=-after"
         );
@@ -584,15 +600,18 @@ cargo::include=/abs/exec_root/bazel-out/cfg/bin/pkg/_bs.out_dir/include
         );
     }
 
-    /// Link search paths use the full `out_dir` path as the substitution
-    /// key so each build script gets a unique token. This avoids
-    /// collisions when the flag file is consumed transitively by a target
-    /// whose `--out-dir` points to a different build script.
+    /// Link search paths under the output root use the root as the
+    /// substitution key. The key names the configuration, so tokens from
+    /// build scripts in different configurations stay distinct when the
+    /// flag file is consumed transitively. This covers the build script's
+    /// `out_dir`, its `CARGO_MANIFEST_DIR` (`_bs.cargo_runfiles`), and other targets'
+    /// outputs.
     #[test]
-    fn out_dir_in_flags_uses_full_path_as_substitution_key() {
+    fn output_root_in_flags_is_the_substitution_key() {
         let buff = Cursor::new(
             "
-cargo::rustc-link-search=/abs/exec_root/bazel-out/cfg/bin/pkg/_bs.out_dir
+cargo::rustc-link-search=/abs/exec_root/bazel-out/k8-opt/bin/pkg/_bs.out_dir
+cargo::rustc-link-search=native=/abs/exec_root/bazel-out/k8-opt/bin/pkg/_bs.cargo_runfiles/_main/pkg/lib
 cargo::rustc-link-search=/abs/exec_root/other/path
 ",
         );
@@ -602,13 +621,15 @@ cargo::rustc-link-search=/abs/exec_root/other/path
             BuildScriptOutput::outputs_to_flags(
                 &result,
                 "/abs/exec_root",
-                "bazel-out/cfg/bin/pkg/_bs.out_dir",
+                "bazel-out/k8-opt/bin/pkg/_bs.out_dir",
             ),
             CompileAndLinkFlags {
                 compile_flags: "".to_owned(),
                 link_flags: "".to_owned(),
-                link_search_paths:
-                    "-L${pwd}/${bazel-out/cfg/bin/pkg/_bs.out_dir}\n-L${pwd}/other/path".to_owned(),
+                link_search_paths: "-L${pwd}/${bazel-out/k8-opt/bin}/pkg/_bs.out_dir\n\
+                     -Lnative=${pwd}/${bazel-out/k8-opt/bin}/pkg/_bs.cargo_runfiles/_main/pkg/lib\n\
+                     -L${pwd}/other/path"
+                    .to_owned(),
                 cdylib_link_flags: "".to_owned(),
                 bin_link_flags: "".to_owned(),
             }
