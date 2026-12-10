@@ -1012,23 +1012,6 @@ def _extract_allowed_unstable_features_from_flags(rust_flags, all_allowed_unstab
             other_flags.append(flag)
     return other_flags
 
-# buildifier: disable=make-location
-def has_location_expansion(values):
-    """Return True if any string in `values` contains a Bazel location-expansion directive.
-
-    Args:
-        values: Iterable of strings (e.g. `rustc_flags`, or `rustc_env.values()`).
-
-    Returns:
-        bool: True if any value contains `$(location ...)`, `$(locations ...)`,
-        `$(execpath ...)`, or `$(execpaths ...)`.
-    """
-    for value in values:
-        for directive in ("$(location ", "$(locations ", "$(execpath ", "$(execpaths "):
-            if directive in value:
-                return True
-    return False
-
 def _args_map_bin_dir(file):
     """Extract `bazel-out/<config>/bin` from a File whose path lives in the configuration's bin directory.
 
@@ -1686,7 +1669,7 @@ def construct_arguments(
         rustc_flags.add('--cfg=feature="no_std"')
 
     # Add user-provided `rust_flags` last, so they can override the flags above,
-    # but before the target-provided authored_rustc_flags.
+    # but before the target's own `rustc_flags`.
     #
     # `rust_flags` is either a plain `list[str | (format_string, File)]` or a
     # `ctx.actions.args()` `Args` object.
@@ -1721,16 +1704,13 @@ def construct_arguments(
                     rustc_flags.add(flag)
 
     # Add target specific flags last, so they can override previous flags
-    authored_rustc_flags = getattr(attr, "rustc_flags", [])
-    rustc_flags.add_all(
-        expand_list_element_locations(
-            ctx,
-            authored_rustc_flags,
-            data_paths,
-            {},
-        ),
-        map_each = map_flag,
+    expanded_rustc_flags = expand_list_element_locations(
+        ctx,
+        getattr(attr, "rustc_flags", []),
+        data_paths,
+        {},
     )
+    rustc_flags.add_all(expanded_rustc_flags, map_each = map_flag)
 
     # Needed for bzlmod-aware runfiles resolution.
     env["REPOSITORY_NAME"] = ctx.label.repo_name
@@ -1757,34 +1737,23 @@ def construct_arguments(
     if rust_flags_args != None:
         all_args.append(rust_flags_args)
 
-    # Path mapping must be disabled whenever any input string carries a
-    # `$(location ...)` / `$(execpath ...)` macro: location expansion
-    # runs outside path mapping and would produce configuration-specific
-    # paths inside env values that the sandbox layout no longer matches.
-    # Check both `authored_rustc_flags` and `attr.rustc_env` (raw). We
-    # cannot rely on `crate_info.rustc_env`: `rust_test` pre-expands its
-    # own `rustc_env` inside the rule impl (see `rust.bzl`), so the
-    # markers are gone by the time they reach `crate_info`.
-    target_has_location_expansion = has_location_expansion(authored_rustc_flags)
-    if not target_has_location_expansion:
-        rustc_env_attr = getattr(attr, "rustc_env", None)
-        if rustc_env_attr:
-            target_has_location_expansion = has_location_expansion(rustc_env_attr.values())
-
-    # A crate compiled through another rule (`rust_test(crate = ...)`,
-    # `rust_doc_test`) carries an already expanded `crate_info.rustc_env`:
-    # the markers are gone but the expansion left a literal output root
-    # behind. Path mapping never rewrites environment values, so such an
-    # action cannot be mapped either.
-    if not target_has_location_expansion:
-        target_has_location_expansion = any(["bazel-out/" in value for value in env.values()])
+    # Bazel path maps `File`s in arguments, but not strings, and not environment
+    # values. Location expansion produces such strings, here and before a value
+    # reaches this target (`rust_test(crate = ...)` and `rust_doc_test` inherit an
+    # already expanded `crate_info.rustc_env`). Leave the action unmapped only when
+    # one of them holds an output path, which would not match the sandbox layout.
+    # Source paths are the same in every configuration.
+    has_unmapped_output_path = any([
+        "bazel-out/" in value
+        for value in expanded_rustc_flags + env.values()
+    ])
 
     args = struct(
         process_wrapper_flags = process_wrapper_flags,
         rustc_path = rustc_path,
         rustc_flags = rustc_flags,
         extra_rustc_flags = rust_flags_args,
-        supports_path_mapping = not target_has_location_expansion,
+        supports_path_mapping = not has_unmapped_output_path,
         execution_requirements = execution_requirements,
         uses_stamp = rustc_needs_stamp,
         all = all_args,

@@ -56,6 +56,29 @@ def _location_expansion_rustc_env_test(ctx):
 
 location_expansion_rustc_env_test = analysistest.make(_location_expansion_rustc_env_test)
 
+def _location_expansion_path_mapping_test(ctx):
+    env = analysistest.begin(ctx)
+    tut = analysistest.target_under_test(env)
+    action = _find_action(tut, "Rustc")
+    if not action:
+        fail("No Rustc action found")
+
+    # Under `--experimental_output_paths=strip`, Bazel rewrites the `File`s in a
+    # path mapped action's argv to `bazel-out/cfg/bin/...`.
+    mapped = any([arg.startswith("bazel-out/cfg/bin/") or "=bazel-out/cfg/bin/" in arg for arg in action.argv])
+    asserts.equals(env, ctx.attr.path_mapped, mapped, "Path mapped argv: {}".format(action.argv))
+    return analysistest.end(env)
+
+location_expansion_path_mapping_test = analysistest.make(
+    _location_expansion_path_mapping_test,
+    attrs = {
+        "path_mapped": attr.bool(mandatory = True),
+    },
+    config_settings = {
+        "//command_line_option:experimental_output_paths": "strip",
+    },
+)
+
 def _location_expansion_build_script_env_test(ctx):
     env = analysistest.begin(ctx)
     tut = analysistest.target_under_test(env)
@@ -131,6 +154,19 @@ def _location_expansion_test():
         ],
     )
 
+    # Location expansion to a checked-in file, in both `rustc_flags` and
+    # `rustc_env`, which doesn't need to turn path mapping off.
+    rust_library(
+        name = "mylibrary_source",
+        srcs = ["mylibrary_source.rs"],
+        edition = "2018",
+        rustc_flags = ["@$(execpath source_flags.txt)"],
+        rustc_env = {
+            "MY_SOURCE": "$(execpath source_flags.txt)",
+        },
+        compile_data = ["source_flags.txt"],
+    )
+
     # Same shape as `mylibrary_env` but built through `rust_test`, which
     # takes a different `crate_info.rustc_env` code path — see
     # `mytest_env.rs` for the details of why PR #4117 doesn't cover it.
@@ -176,6 +212,27 @@ def _location_expansion_test():
         target_under_test = ":mylibrary_env",
     )
 
+    # Location expansion to a source file gives the same path in every
+    # configuration, so the action stays path mapped. Expansion to a generated
+    # file doesn't.
+    location_expansion_path_mapping_test(
+        name = "location_expansion_source_path_mapping_test",
+        path_mapped = True,
+        target_under_test = ":mylibrary_source",
+    )
+
+    location_expansion_path_mapping_test(
+        name = "location_expansion_rustc_flags_path_mapping_test",
+        path_mapped = False,
+        target_under_test = ":mylibrary",
+    )
+
+    location_expansion_path_mapping_test(
+        name = "location_expansion_rustc_env_path_mapping_test",
+        path_mapped = False,
+        target_under_test = ":mylibrary_env",
+    )
+
     location_expansion_build_script_env_test(
         name = "location_expansion_build_script_env_test",
         target_under_test = ":mybuildscript",
@@ -199,6 +256,9 @@ def location_expansion_test_suite(name):
         tests = [
             ":location_expansion_rustc_flags_test",
             ":location_expansion_rustc_env_test",
+            ":location_expansion_source_path_mapping_test",
+            ":location_expansion_rustc_flags_path_mapping_test",
+            ":location_expansion_rustc_env_path_mapping_test",
             ":location_expansion_build_script_env_test",
             ":location_expansion_doc_test_env_test",
         ],
