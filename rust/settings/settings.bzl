@@ -577,7 +577,7 @@ def incompatible_do_not_include_link_inputs_in_rlib_compile_inputs():
     incompatible_flag(
         name = "incompatible_do_not_include_link_inputs_in_rlib_compile_inputs",
         build_setting_default = True,
-        issue = "https://github.com/bazelbuild/rules_rust/issues/TODO",
+        issue = "https://github.com/bazelbuild/rules_rust/issues/4561",
     )
 
 def codegen_units():
