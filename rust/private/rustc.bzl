@@ -1256,7 +1256,7 @@ def construct_arguments(
     # `cargo_build_script_runner` (see `redact_paths` there). The producing
     # script's own directory is `${out_dir}`, resolved per flag file right
     # here; any other build script's directory, forwarded through a `DEP_*`
-    # variable, is `${out_dir:<root relative path>}`, resolved from the
+    # variable, is `${out_dir:<short_path>}`, resolved from the
     # `--subst` entries added below. Every value is sourced from a `File`-typed
     # `Args` entry so Bazel path mapping (`--experimental_output_paths=strip`)
     # rewrites it, and neither the tokens nor the keys carry the configuration
@@ -1274,8 +1274,9 @@ def construct_arguments(
                 dep_build_info.flags,
                 dep_build_info.linker_flags,
                 dep_build_info.link_search_paths,
-                dep_build_info.cdylib_link_flags,
-                dep_build_info.bin_link_flags,
+                # Not every `BuildInfo` sets these, e.g. `cargo_dep_env`.
+                getattr(dep_build_info, "cdylib_link_flags", None),
+                getattr(dep_build_info, "bin_link_flags", None),
             ]:
                 if flag_file:
                     flag_out_dirs[flag_file] = dep_build_info.out_dir
@@ -1285,9 +1286,9 @@ def construct_arguments(
             process_wrapper_flags.add(flag_file)
             process_wrapper_flags.add_all([flag_out_dirs[flag_file]], expand_directories = False)
 
-    # `${out_dir:<root relative path>}` for every transitive build script. The
-    # key is the `out_dir` path below `bazel-out/<config>/bin/`, which is what
-    # the runner derives from the real path. Two configurations of one build
+    # `${out_dir:<short_path>}` for every transitive build script. The key is
+    # the `out_dir`'s `short_path`, the same one `cargo_build_script` hands to
+    # the runner alongside the real path. Two configurations of one build
     # script yield the same key; `process_wrapper` rejects a token that would
     # resolve ambiguously instead of picking one.
     for dep_build_info in dep_info.transitive_build_infos.to_list():
@@ -1295,7 +1296,7 @@ def construct_arguments(
             process_wrapper_flags.add_all(
                 [dep_build_info.out_dir],
                 before_each = "--subst",
-                format_each = "out_dir:{}=%s".format(_root_relative_path(dep_build_info.out_dir)),
+                format_each = "out_dir:{}=%s".format(dep_build_info.out_dir.short_path),
                 expand_directories = False,
             )
 
@@ -3268,23 +3269,6 @@ def _get_crate_root_path(args):
         return paths.join(file.path, root_path)
     else:
         return file.path
-
-def _root_relative_path(file):
-    """Return a `File`'s path below its root, e.g. `pkg/name.out_dir` for `bazel-out/<config>/bin/pkg/name.out_dir`.
-
-    This is the configuration independent key used for build script `OUT_DIR`
-    substitution tokens; `cargo_build_script_runner` derives the same key from
-    the real path.
-
-    Args:
-        file (File): A generated file.
-
-    Returns:
-        str: The root relative path.
-    """
-    if file.root.path:
-        return file.path[len(file.root.path) + 1:]
-    return file.path
 
 def _get_dirname(file):
     """A helper function for `_add_native_link_flags`.

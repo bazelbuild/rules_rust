@@ -450,7 +450,8 @@ struct Args {
     /// `OUT_DIR`s of dependency build scripts, relative to the exec root.
     /// Paths into them are tokenized in this script's outputs, see
     /// `BuildScriptOutput::redact_paths`.
-    dep_out_dirs: Vec<String>,
+    /// `(token key, path)` for each dependency build script `OUT_DIR`.
+    dep_out_dirs: Vec<(String, String)>,
     cargo_manifest_maker: RunfilesMaker,
 }
 
@@ -512,8 +513,11 @@ impl Args {
                 rundir = Ok(arg.split_off("--rundir=".len()))
             } else if arg.starts_with("--input_dep_env_path=") {
                 input_dep_env_paths.push(arg.split_off("--input_dep_env_path=".len()));
-            } else if arg.starts_with("--dep_out_dir=") {
-                dep_out_dirs.push(arg.split_off("--dep_out_dir=".len()));
+            } else if let Some(dep_out_dir) = arg.strip_prefix("--dep_out_dir=") {
+                let (key, path) = dep_out_dir
+                    .split_once('=')
+                    .expect("`--dep_out_dir` requires KEY=PATH");
+                dep_out_dirs.push((key.to_owned(), path.to_owned()));
             } else if arg.starts_with("--cargo_manifest_args=") {
                 cargo_manifest_maker = Ok(RunfilesMaker::from_param_file(
                     &arg.split_off("--cargo_manifest_args=".len()),

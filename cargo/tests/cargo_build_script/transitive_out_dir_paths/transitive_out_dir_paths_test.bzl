@@ -2,8 +2,8 @@
 
 A path to a *dependency's* `OUT_DIR`, received through a `DEP_*` variable
 and re-emitted as `cargo:rustc-env` or `cargo:rustc-link-search`, is
-serialized by `cargo_build_script_runner` as `${pwd}/${out_dir:<root
-relative path>}` and resolved in the consuming `Rustc` action from a
+serialized by `cargo_build_script_runner` as
+`${pwd}/${out_dir:<short_path>}` and resolved in the consuming `Rustc` action from a
 `--subst` entry sourced from the dependency's `out_dir` `File`. The
 consumer has that directory as an input, so under
 `--experimental_output_paths=strip` it is staged at `bazel-out/cfg/bin/...`;

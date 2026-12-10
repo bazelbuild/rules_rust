@@ -188,7 +188,7 @@ impl BuildScriptOutput {
         outputs: &[BuildScriptOutput],
         exec_root: &str,
         out_dir: &str,
-        dep_out_dirs: &[String],
+        dep_out_dirs: &[(String, String)],
     ) -> String {
         outputs
             .iter()
@@ -244,7 +244,7 @@ impl BuildScriptOutput {
         outputs: &[BuildScriptOutput],
         exec_root: &str,
         out_dir: &str,
-        dep_out_dirs: &[String],
+        dep_out_dirs: &[(String, String)],
     ) -> CompileAndLinkFlags {
         let mut compile_flags = Vec::new();
         let mut link_flags = Vec::new();
@@ -292,9 +292,9 @@ impl BuildScriptOutput {
     /// * the exec root becomes `${pwd}`,
     /// * this build script's own `out_dir` becomes `${out_dir}`, resolved from
     ///   `--out-dir` (env file) or per flag file from `--arg-file-out-dir`,
-    /// * every dependency `out_dir` passed as `--dep_out_dir` becomes
-    ///   `${out_dir:<root relative path>}`, resolved from the `--subst` entry
-    ///   the rules add for each transitive build script.
+    /// * every dependency `out_dir` passed as `--dep_out_dir=<key>=<path>`
+    ///   becomes `${out_dir:<key>}`, resolved from the `--subst` entry the
+    ///   rules add under the same key for each transitive build script.
     ///
     /// Dependency `out_dir`s reach a build script through `DEP_*` variables
     /// and are commonly forwarded into `rustc-env` or `rustc-link-search`.
@@ -305,32 +305,19 @@ impl BuildScriptOutput {
         value: &str,
         exec_root: &str,
         out_dir: &str,
-        dep_out_dirs: &[String],
+        dep_out_dirs: &[(String, String)],
     ) -> String {
         let mut redacted = Self::redact_exec_root(value, exec_root);
         if !out_dir.is_empty() {
             redacted = redacted.replace(out_dir, "${out_dir}");
         }
         // Longest first so a directory never matches inside a longer sibling.
-        let mut dep_out_dirs: Vec<&String> = dep_out_dirs.iter().collect();
-        dep_out_dirs.sort_by_key(|dir| std::cmp::Reverse(dir.len()));
-        for dir in dep_out_dirs {
-            if let Some(token) = Self::dep_out_dir_token(dir) {
-                redacted = redacted.replace(dir.as_str(), &token);
-            }
+        let mut dep_out_dirs: Vec<&(String, String)> = dep_out_dirs.iter().collect();
+        dep_out_dirs.sort_by_key(|(_, dir)| std::cmp::Reverse(dir.len()));
+        for (key, dir) in dep_out_dirs {
+            redacted = redacted.replace(dir.as_str(), &format!("${{out_dir:{key}}}"));
         }
         redacted
-    }
-
-    /// The `${out_dir:<path>}` token for a dependency `out_dir`, keyed by its
-    /// path below the output root (`bazel-out/<config>/bin/`). That is what
-    /// the rules can derive from a `File` without the configuration, see
-    /// `_root_relative_path` in `rustc.bzl`. Returns `None` for paths outside
-    /// the output tree.
-    fn dep_out_dir_token(dir: &str) -> Option<String> {
-        let rest = dir.strip_prefix("bazel-out/")?;
-        let bin = rest.find("/bin/")?;
-        Some(format!("${{out_dir:{}}}", &rest[bin + "/bin/".len()..]))
     }
 
     // The process-wrapper treats trailing backslashes as escapes for following newlines.
@@ -697,12 +684,13 @@ cargo::rustc-cfg=feature=\"abs\"
     }
 
     /// Paths to a *dependency's* `out_dir`, forwarded from `DEP_*` variables,
-    /// become `${out_dir:<root relative path>}` in env and flag files. The
+    /// become `${out_dir:<key>}` in env and flag files. The
     /// token is the same whichever configuration produced the dependency.
     #[test]
-    fn dep_out_dir_paths_use_root_relative_token() {
+    fn dep_out_dir_paths_use_the_given_token_key() {
         let serialize = |configuration: &str| {
             let dep = format!("bazel-out/{configuration}/bin/pkg/producer.out_dir");
+            let dep_out_dirs = [("pkg/producer.out_dir".to_owned(), dep.clone())];
             let buff = Cursor::new(format!(
                 "
 cargo::rustc-env=INCLUDE=/abs/exec_root/{dep}/include
@@ -713,18 +701,8 @@ cargo::rustc-env=OWN=/abs/exec_root/bazel-out/{configuration}/bin/pkg/consumer.o
             let result = BuildScriptOutput::outputs_from_reader(BufReader::new(buff), true);
             let own = format!("bazel-out/{configuration}/bin/pkg/consumer.out_dir");
             (
-                BuildScriptOutput::outputs_to_env(
-                    &result,
-                    "/abs/exec_root",
-                    &own,
-                    std::slice::from_ref(&dep),
-                ),
-                BuildScriptOutput::outputs_to_flags(
-                    &result,
-                    "/abs/exec_root",
-                    &own,
-                    std::slice::from_ref(&dep),
-                ),
+                BuildScriptOutput::outputs_to_env(&result, "/abs/exec_root", &own, &dep_out_dirs),
+                BuildScriptOutput::outputs_to_flags(&result, "/abs/exec_root", &own, &dep_out_dirs),
             )
         };
         let (env, flags) = serialize("k8-fastbuild");
@@ -737,25 +715,5 @@ cargo::rustc-env=OWN=/abs/exec_root/bazel-out/{configuration}/bin/pkg/consumer.o
             "-Lnative=${pwd}/${out_dir:pkg/producer.out_dir}/lib"
         );
         assert_eq!(serialize("k8-opt"), (env, flags));
-    }
-
-    /// Only paths below `bazel-out/<config>/bin/` get a token; anything else
-    /// (and the sibling repository layout) keeps working.
-    #[test]
-    fn dep_out_dir_token_is_keyed_below_the_output_root() {
-        assert_eq!(
-            BuildScriptOutput::dep_out_dir_token("bazel-out/k8-opt/bin/pkg/x.out_dir").as_deref(),
-            Some("${out_dir:pkg/x.out_dir}")
-        );
-        assert_eq!(
-            BuildScriptOutput::dep_out_dir_token("bazel-out/repo/k8-opt/bin/pkg/x.out_dir")
-                .as_deref(),
-            Some("${out_dir:pkg/x.out_dir}")
-        );
-        assert_eq!(BuildScriptOutput::dep_out_dir_token("/opt/x.out_dir"), None);
-        assert_eq!(
-            BuildScriptOutput::dep_out_dir_token("bazel-out/k8-opt/x.out_dir"),
-            None
-        );
     }
 }
