@@ -30,6 +30,9 @@ _cc_config = rule(
 def _define_mock_toolchains():
     native.constraint_setting(name = "abi")
     native.constraint_value(name = "msvc", constraint_setting = ":abi")
+    native.constraint_setting(name = "rustc_release", default_constraint_value = ":rustc_current")
+    native.constraint_value(name = "rustc_current", constraint_setting = ":rustc_release")
+    native.constraint_value(name = "rustc_1_78", constraint_setting = ":rustc_release")
     native.platform(
         name = "windows_msvc",
         constraint_values = [
@@ -37,6 +40,11 @@ def _define_mock_toolchains():
             "@platforms//os:windows",
             ":msvc",
         ],
+    )
+    native.platform(
+        name = "windows_msvc_rustc_1_78",
+        parents = [":windows_msvc"],
+        constraint_values = [":rustc_1_78"],
     )
 
     _cc_config(name = "cc_config")
@@ -60,24 +68,26 @@ def _define_mock_toolchains():
         toolchain_type = "@rules_cc//cc:toolchain_type",
     )
 
-    rust_toolchain(
-        name = "rust_toolchain_impl",
-        binary_ext = ".exe",
-        dylib_ext = ".dll",
-        exec_triple = "x86_64-unknown-linux-gnu",
-        rust_doc = ":mock_rustdoc",
-        rust_std = ":std_libs",
-        rustc = ":mock_rustc",
-        staticlib_ext = ".lib",
-        stdlib_linkflags = [],
-        target_triple = "x86_64-pc-windows-msvc",
-    )
-    native.toolchain(
-        name = "rust_toolchain",
-        target_compatible_with = [":msvc"],
-        toolchain = ":rust_toolchain_impl",
-        toolchain_type = "@rules_rust//rust:toolchain",
-    )
+    for suffix, version, release in [("", "", ":rustc_current"), ("_1_78", "1.78.0", ":rustc_1_78")]:
+        rust_toolchain(
+            name = "rust_toolchain_impl" + suffix,
+            binary_ext = ".exe",
+            dylib_ext = ".dll",
+            exec_triple = "x86_64-unknown-linux-gnu",
+            rust_doc = ":mock_rustdoc",
+            rust_std = ":std_libs",
+            rustc = ":mock_rustc",
+            staticlib_ext = ".lib",
+            stdlib_linkflags = [],
+            target_triple = "x86_64-pc-windows-msvc",
+            version = version,
+        )
+        native.toolchain(
+            name = "rust_toolchain" + suffix,
+            target_compatible_with = [":msvc", release],
+            toolchain = ":rust_toolchain_impl" + suffix,
+            toolchain_type = "@rules_rust//rust:toolchain",
+        )
     rust_stdlib_filegroup(name = "std_libs", srcs = [])
     for tool in ["mock_rustc", "mock_rustdoc"]:
         write_file(name = tool, out = tool + ".exe", content = [], is_executable = True)
@@ -97,7 +107,7 @@ def _no_pdb_test_impl(env, target):
     env.expect.that_int(len(rustc)).equals(1)
     env.expect.that_collection([f.extension for f in rustc[0].outputs.to_list()]).not_contains("pdb")
 
-def _pdb_test(name, compilation_mode, rule = rust_binary, src = "main.rs", rustc_flags = [], impl = _pdb_test_impl, extra_config = {}):
+def _pdb_test(name, compilation_mode, rule = rust_binary, src = "main.rs", rustc_flags = [], impl = _pdb_test_impl, extra_config = {}, platform = ":windows_msvc"):
     util.helper_target(
         rule,
         name = name + "_target",
@@ -116,9 +126,10 @@ def _pdb_test(name, compilation_mode, rule = rust_binary, src = "main.rs", rustc
             "//command_line_option:compilation_mode": compilation_mode,
             "//command_line_option:extra_toolchains": [
                 str(Label(":rust_toolchain")),
+                str(Label(":rust_toolchain_1_78")),
                 str(Label(":cc_toolchain")),
             ],
-            "//command_line_option:platforms": str(Label(":windows_msvc")),
+            "//command_line_option:platforms": str(Label(platform)),
         } | extra_config,
     )
 
@@ -148,6 +159,23 @@ def _pdb_debug_none_extra_flag_test(name):
         extra_config = {str(Label("//rust/settings:extra_rustc_flags")): ["-Clink-arg=/DEBUG:NONE"]},
     )
 
+def _pdb_debug_none_combined_link_args_test(name):
+    _pdb_test(name, "fastbuild", rustc_flags = ["-Clink-args=/DEBUG:NONE /OPT:REF"], impl = _no_pdb_test_impl)
+
+def _pdb_debug_none_linkopt_test(name):
+    _pdb_test(
+        name,
+        "fastbuild",
+        impl = _no_pdb_test_impl,
+        extra_config = {"//command_line_option:linkopt": ["/DEBUG:NONE"]},
+    )
+
+def _pdb_rustc_1_78_opt_test(name):
+    _pdb_test(name, "opt", impl = _no_pdb_test_impl, platform = ":windows_msvc_rustc_1_78")
+
+def _pdb_rustc_1_78_fastbuild_test(name):
+    _pdb_test(name, "fastbuild", platform = ":windows_msvc_rustc_1_78")
+
 def msvc_pdb_test_suite(name):
     """Entry-point macro for the MSVC PDB output tests.
 
@@ -166,5 +194,9 @@ def msvc_pdb_test_suite(name):
             _pdb_debug_none_test,
             _pdb_debug_none_link_args_test,
             _pdb_debug_none_extra_flag_test,
+            _pdb_debug_none_combined_link_args_test,
+            _pdb_debug_none_linkopt_test,
+            _pdb_rustc_1_78_opt_test,
+            _pdb_rustc_1_78_fastbuild_test,
         ],
     )

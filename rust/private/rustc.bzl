@@ -1910,6 +1910,35 @@ def setup_zself_profile(ctx, crate_info):
 
     return profiling_dir, profiling_flags
 
+def _is_msvc_debug_none(flag):
+    """Whether a linker or `-Clink-arg(s)` flag contains `/DEBUG:NONE`."""
+    for token in flag.split(" "):
+        if token.split("=")[-1].lower() in ("/debug:none", "-debug:none"):
+            return True
+    return False
+
+def _rustc_strips_msvc_pdb(toolchain):
+    """Whether rustc passes `/DEBUG:NONE` unless `-Cstrip=none`, as it did before 1.79."""
+    if toolchain.version_semver:
+        return (toolchain.version_semver.major, toolchain.version_semver.minor) < (1, 79)
+    if toolchain.iso_date:
+        return toolchain.iso_date < ("2024-05-02" if toolchain.version == "beta" else "2024-04-23")
+    return False
+
+def _rustc_writes_msvc_pdb(ctx, toolchain, crate_info, cc_toolchain, feature_configuration):
+    """Whether linking an MSVC `bin` or `cdylib` writes a PDB."""
+    if _rustc_strips_msvc_pdb(toolchain) and get_compilation_mode_opts(ctx, toolchain).strip_level != "none":
+        return False
+    flags = [
+        f
+        for f in getattr(ctx.attr, "rustc_flags", []) + collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type)
+        if "link-arg" in f
+    ]
+    if cc_toolchain:
+        _, _, link_args, _ = get_linker_and_args(ctx, crate_info.type, toolchain, cc_toolchain, feature_configuration, depset())
+        flags.extend(link_args)
+    return not [f for f in flags if _is_msvc_debug_none(f)]
+
 def rustc_compile_action(
         *,
         ctx,
@@ -2211,16 +2240,7 @@ def rustc_compile_action(
     pdb_file = None
     dsym_folder = None
     if crate_info.type in ("cdylib", "bin") and not experimental_use_cc_common_link:
-        # rustc ignores `-Cstrip` on MSVC targets and always writes the PDB, unless the link turns it off.
-        # Linker flags forwarded from the C++ toolchain are not checked, since they are only expanded at
-        # execution time.
-        extra_flags = collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type)
-        pdb_off = [
-            f
-            for f in getattr(ctx.attr, "rustc_flags", []) + extra_flags
-            if f.lower().endswith(("/debug:none", "-debug:none")) and "link-arg" in f
-        ]
-        if toolchain.target_abi == "msvc" and not pdb_off:
+        if toolchain.target_abi == "msvc" and _rustc_writes_msvc_pdb(ctx, toolchain, crate_info, cc_toolchain, feature_configuration):
             pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
             action_outputs.append(pdb_file)
         elif toolchain.target_os.startswith(("mac", "darwin", "ios")):
