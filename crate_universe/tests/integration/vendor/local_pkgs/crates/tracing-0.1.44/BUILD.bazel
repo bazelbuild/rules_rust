@@ -86,6 +86,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -118,8 +119,8 @@ rust_library(
     }),
     version = "0.1.44",
     deps = [
-        "//local_pkgs/crates/log-0.4.33:log",
-        "//local_pkgs/crates/pin-project-lite-0.2.17:pin_project_lite",
+        "//local_pkgs/crates/log-0.4.35:log",
+        "//local_pkgs/crates/pin-project-lite-0.2.19:pin_project_lite",
         "//local_pkgs/crates/tracing-core-0.1.36:tracing_core",
     ],
 )

@@ -63,7 +63,7 @@ rust_library(
     }),
     version = "0.3.1",
     deps = [
-        "//local_patching/vendor/ppv-lite86-0.2.17:ppv_lite86",
+        "//local_patching/vendor/ppv-lite86-0.2.21:ppv_lite86",
         "//local_patching/vendor/rand_core-0.6.4:rand_core",
     ],
 )

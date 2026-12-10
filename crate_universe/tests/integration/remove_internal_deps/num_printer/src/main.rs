@@ -1,22 +1,22 @@
-use clap::{App, Arg};
+use clap::{Arg, ArgAction, Command};
 
 fn main() {
-    let matches = App::new("Number Printer")
+    let matches = Command::new("Number Printer")
         .about("Print some numbers")
-        .arg(Arg::with_name("rng").help("Print a random number"))
+        .arg(Arg::new("rng").help("Print a random number").action(ArgAction::SetTrue))
         .arg(
-            Arg::with_name("num")
+            Arg::new("num")
                 .help("Print this number")
-                .takes_value(true),
+                .num_args(1),
         )
         .get_matches();
 
-    let num = match matches.value_of("num") {
+    let num = match matches.get_one::<String>("num") {
         Some(value) => value.parse::<i32>().unwrap(),
         None => 1337,
     };
 
-    if matches.is_present("rng") {
+    if matches.get_flag("rng") {
         println!("{}", printer::say_random_number());
     } else {
         println!("{}", printer::say_number(num));

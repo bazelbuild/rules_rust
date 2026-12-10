@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "tower-http",
-    actual = "@crates_vendor_pkgs__tower-http-0.2.5//:tower_http",
+    actual = "@crates_vendor_pkgs__tower-http-0.4.4//:tower_http",
     tags = ["manual"],
 )

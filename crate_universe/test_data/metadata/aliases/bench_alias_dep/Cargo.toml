@@ -1,0 +1,10 @@
+[package]
+name = "bench_alias_dep"
+version = "0.1.0"
+edition = "2018"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+executor = { package = "async-executor", version = "1.14.0" }

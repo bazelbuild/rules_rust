@@ -1,6 +1,6 @@
 //! Demo code for rustls
 
-use rustls::{client::ClientConfig, Certificate, RootCertStore};
+use rustls::{pki_types::CertificateDer, ClientConfig, RootCertStore};
 use std::sync::Arc;
 
 /// Initializes a rustls `ClientConfig` with a provided `RootCertStore`.
@@ -20,14 +20,13 @@ pub fn init_client_config(
 
     // If a fake certificate is provided, try adding it to the root store
     if let Some(cert_der) = fake_cert {
-        let certificate = Certificate(cert_der.to_vec());
-        root_store.add(&certificate)?;
+        let certificate = CertificateDer::from(cert_der.to_vec());
+        root_store.add(certificate)?;
     }
 
     // Create a ClientConfig with the root store
     let config = Arc::new(
         ClientConfig::builder()
-            .with_safe_defaults()
             .with_root_certificates(root_store)
             .with_no_client_auth(),
     );

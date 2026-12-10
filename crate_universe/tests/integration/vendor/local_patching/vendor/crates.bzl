@@ -316,7 +316,7 @@ _CRATE_EDITIONS = {
 _NORMAL_DEPENDENCIES = {
     "local_patching": {
         _COMMON_CONDITION: {
-            "rand": Label("//local_patching/vendor/rand-0.8.5:rand"),
+            "rand": Label("//local_patching/vendor/rand-0.8.8:rand"),
         },
     },
 }
@@ -381,6 +381,7 @@ _BUILD_PROC_MACRO_ALIASES = {
 _CONDITIONS = {
     "aarch64-unknown-fuchsia": ["@rules_rust//rust/platform:aarch64-unknown-fuchsia"],
     "aarch64-unknown-linux-gnu": ["@rules_rust//rust/platform:aarch64-unknown-linux-gnu"],
+    "cfg(any())": [],
     "x86_64-apple-darwin": ["@rules_rust//rust/platform:x86_64-apple-darwin"],
     "x86_64-pc-windows-msvc": ["@rules_rust//rust/platform:x86_64-pc-windows-msvc"],
     "x86_64-unknown-fuchsia": ["@rules_rust//rust/platform:x86_64-unknown-fuchsia"],

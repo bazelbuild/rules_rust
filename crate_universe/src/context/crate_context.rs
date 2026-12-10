@@ -1133,7 +1133,7 @@ mod test {
         let annotations = build_script_annotations();
 
         let package_id = PackageId {
-            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.118"
                 .to_owned(),
         };
 
@@ -1189,7 +1189,7 @@ mod test {
         config.annotations.insert(
             crate::config::CrateNameAndVersionReq::new(
                 "openssl-sys".to_owned(),
-                "0.9.87".parse().unwrap(),
+                "0.9.118".parse().unwrap(),
             ),
             CrateAnnotations {
                 build_script_env_files: Some(build_script_env_files.clone()),
@@ -1206,7 +1206,7 @@ mod test {
         )
         .unwrap();
         let package_id = PackageId {
-            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.118"
                 .to_owned(),
         };
         let crate_annotation = &annotations.metadata.crates[&package_id];
@@ -1234,7 +1234,7 @@ mod test {
         let annotations = build_script_annotations();
 
         let package_id = PackageId {
-            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.118"
                 .to_owned(),
         };
 
