@@ -47,9 +47,20 @@ _disabled_writes_empty_env_file_test = analysistest.make(
     config_settings = {_CARGO_TOML_ENV_VARS_FLAG: False},
 )
 
+def _exec_tool_impl(ctx):
+    return [DefaultInfo(files = depset([ctx.executable.tool]))]
+
+_exec_tool = rule(
+    doc = "Exposes `tool`, built in the exec configuration, as its only file.",
+    implementation = _exec_tool_impl,
+    attrs = {
+        "tool": attr.label(executable = True, cfg = "exec"),
+    },
+)
+
 def _disabled_extractor_is_placeholder_test_impl(ctx):
     env = analysistest.begin(ctx)
-    executable = analysistest.target_under_test(env)[DefaultInfo].files_to_run.executable
+    executable = analysistest.target_under_test(env)[DefaultInfo].files.to_list()[0]
     asserts.true(
         env,
         executable.basename.startswith("no_binary"),
@@ -96,11 +107,17 @@ def cargo_toml_env_vars_test_suite(name):
         target_under_test = ":env_vars",
     )
 
-    # `cargo_toml_env_vars` depends on this alias, so with the flag off the
-    # real extractor and its crates drop out of the build graph.
+    _exec_tool(
+        name = "exec_extractor",
+        tool = "//cargo/private:cargo_toml_variable_extractor",
+        tags = ["manual"],
+    )
+
+    # `cargo_toml_env_vars` takes this alias in the exec configuration, so with
+    # the flag off the real extractor and its crates drop out of the build graph.
     _disabled_extractor_is_placeholder_test(
         name = "disabled_extractor_is_placeholder_test",
-        target_under_test = "//cargo/private:cargo_toml_variable_extractor",
+        target_under_test = ":exec_extractor",
     )
 
     native.test_suite(
