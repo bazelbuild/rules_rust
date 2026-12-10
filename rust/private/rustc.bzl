@@ -819,7 +819,21 @@ def collect_inputs(
     # rules_rust is not coupled with Bazel release. Remove conditional and change to
     # _linker_files once Starlark CcToolchainInfo is visible to Bazel.
     # https://github.com/bazelbuild/rules_rust/issues/2425
-    if not cc_toolchain:
+    # Whether this action runs the linker. One which only produces an rlib or
+    # metadata does not.
+    links = crate_info.type not in ("lib", "rlib") or include_linker_inputs
+
+    # The linker's files, the C++ runtime libraries and the files build
+    # scripts of dependencies provide for linking are only inputs of actions
+    # which link.
+    link_inputs = links or not toolchain._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs
+
+    # rustc runs `dlltool` to build the import libraries a `windows-gnu` rlib
+    # bundles, and without `rust_toolchain.dlltool` it is found next to the
+    # C++ toolchain's linker.
+    needs_cc_dlltool = toolchain.target_os == "windows" and toolchain.target_abi != "msvc" and not toolchain.dlltool
+
+    if not cc_toolchain or not (link_inputs or needs_cc_dlltool):
         linker_depset = depset()
     elif hasattr(cc_toolchain, "_linker_files"):
         linker_depset = cc_toolchain._linker_files
@@ -840,7 +854,7 @@ def collect_inputs(
     # flattened on each transitive rust_library dependency.
     libs_from_linker_inputs = []
     ambiguous_libs = {}
-    if crate_info.type not in ("lib", "rlib") or include_linker_inputs:
+    if links:
         linker_inputs = dep_info.transitive_noncrates.to_list()
         ambiguous_libs = _disambiguate_libs(ctx.actions, toolchain, crate_info, dep_info, use_pic)
         libs_from_linker_inputs = _collect_libs_from_linker_inputs(linker_inputs, use_pic) + [
@@ -876,7 +890,7 @@ def collect_inputs(
     if linker_script:
         nolinkstamp_compile_direct_inputs.append(linker_script)
 
-    if not cc_toolchain:
+    if not cc_toolchain or not link_inputs:
         runtime_libs = depset()
     elif crate_info.type in ["dylib", "cdylib"]:
         # For shared libraries we want to link C++ runtime library dynamically
@@ -950,6 +964,7 @@ def collect_inputs(
         is_test = crate_info.is_test,
         include_link_flags = include_link_flags,
         include_transitive_data = not toolchain._incompatible_do_not_include_transitive_data_in_compile_inputs,
+        include_transitive_build_script_data = link_inputs,
     )
 
     # TODO(parkmycar): Cleanup the handling of lint_files here.
@@ -2893,7 +2908,8 @@ def _process_build_scripts(
         crate_type,
         is_test = False,
         include_link_flags = True,
-        include_transitive_data = False):
+        include_transitive_data = False,
+        include_transitive_build_script_data = True):
     """Gathers the outputs from a target's `cargo_build_script` action.
 
     Args:
@@ -2903,6 +2919,8 @@ def _process_build_scripts(
         is_test (bool): Whether the consumer is a test harness.
         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
         include_transitive_data (bool, optional): Whether to include transitive data dependencies in compile inputs.
+        include_transitive_build_script_data (bool, optional): Whether to include the `compile_data` of the build
+            scripts of dependencies. Only an action which links needs it.
 
     Returns:
         tuple: A tuple: A tuple of the following items:
@@ -2946,11 +2964,13 @@ def _process_build_scripts(
         transitive_inputs.append(build_info.compile_data)
 
     # We include transitive dep build_infos because cargo build scripts may generate files which get linked into the final binary.
-    # This should probably only actually be exposed to actions which link.
+    # Every `out_dir` stays an input of every action, as the search paths passed to each rustc invocation point into
+    # them. The `compile_data` of a dependency's build script is only for linking.
     for dep_build_info in dep_info.transitive_build_infos.to_list():
         if dep_build_info.out_dir:
             direct_inputs.append(dep_build_info.out_dir)
-        transitive_inputs.append(dep_build_info.compile_data)
+        if include_transitive_build_script_data:
+            transitive_inputs.append(dep_build_info.compile_data)
 
         # `cargo::rustc-cdylib-link-arg` applies only to cdylib targets, and (like
         # cargo, see rust-lang/cargo#9562) propagates transitively to them. The

@@ -28,6 +28,7 @@ load(
     "extra_rustc_flags",
     "incompatible_change_clippy_error_format",
     "incompatible_do_not_include_data_in_compile_data",
+    "incompatible_do_not_include_link_inputs_in_rlib_compile_inputs",
     "incompatible_do_not_include_transitive_data_in_compile_inputs",
     "lto",
     "no_std",
@@ -117,6 +118,8 @@ extra_rustc_flags()
 incompatible_change_clippy_error_format()
 
 incompatible_do_not_include_data_in_compile_data()
+
+incompatible_do_not_include_link_inputs_in_rlib_compile_inputs()
 
 incompatible_do_not_include_transitive_data_in_compile_inputs()
 
