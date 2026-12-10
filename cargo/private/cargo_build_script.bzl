@@ -13,6 +13,8 @@ load("//rust:rust_common.bzl", "BuildInfo", "DepInfo")
 # buildifier: disable=bzl-visibility
 load(
     "//rust/private:rustc.bzl",
+    "ExtraExecRustcFlagsInfo",
+    "ExtraRustcFlagsInfo",
     "get_compilation_mode_opts",
     "get_linker_and_args",
 )
@@ -25,6 +27,7 @@ load(
     "expand_dict_value_locations",
     "find_cc_toolchain",
     "find_toolchain",
+    "is_exec_configuration",
     _name_to_crate_name = "name_to_crate_name",
 )
 
@@ -398,6 +401,36 @@ def _create_runfiles_dir(ctx, script, data_runfiles, retain_list):
 
     return runfiles_dir, all_runfiles_files, args
 
+def _debuginfo_level(level, flags):
+    """Returns the debuginfo level rustc ends up with after `flags`."""
+    take_next = False
+    for flag in flags:
+        if take_next:
+            take_next = False
+            if flag.startswith("debuginfo="):
+                level = flag.removeprefix("debuginfo=")
+        elif flag in ("-C", "--codegen"):
+            take_next = True
+        elif flag.startswith(("-Cdebuginfo=", "--codegen=debuginfo=")):
+            level = flag.split("=", 1)[1]
+        elif flag == "-g":
+            level = "2"
+    return level
+
+def _debuginfo_flags(ctx, toolchain):
+    """Returns the extra rustc flags that rustc gets for crates in this configuration."""
+    if is_exec_configuration(ctx):
+        return (
+            toolchain.extra_exec_rustc_flags +
+            ctx.attr._debug_extra_exec_rustc_flags[ExtraExecRustcFlagsInfo].extra_exec_rustc_flags +
+            ctx.attr._debug_extra_exec_rustc_flag[ExtraExecRustcFlagsInfo].extra_exec_rustc_flags
+        )
+    return (
+        toolchain.extra_rustc_flags +
+        ctx.attr._debug_extra_rustc_flags[ExtraRustcFlagsInfo].extra_rustc_flags +
+        ctx.attr._debug_extra_rustc_flag[ExtraRustcFlagsInfo].extra_rustc_flags
+    )
+
 def _cargo_build_script_impl(ctx):
     """The implementation for the `cargo_build_script` rule.
 
@@ -417,7 +450,8 @@ def _cargo_build_script_impl(ctx):
     link_search_paths = ctx.actions.declare_file(ctx.label.name + ".linksearchpaths")  # rustc-link-search, propagated from transitive dependencies
     cdylib_link_flags = ctx.actions.declare_file(ctx.label.name + ".cdyliblinkflags")  # rustc-cdylib-link-arg, applied to cdylib crates (incl. transitively)
     bin_link_flags = ctx.actions.declare_file(ctx.label.name + ".binlinkflags")  # rustc-link-arg-bins, applied to binary crates
-    compilation_mode_opt_level = get_compilation_mode_opts(ctx, toolchain).opt_level
+    compilation_mode_opts = get_compilation_mode_opts(ctx, toolchain)
+    compilation_mode_opt_level = compilation_mode_opts.opt_level
 
     script_data = []
     for target in ctx.attr.data:
@@ -481,7 +515,8 @@ def _cargo_build_script_impl(ctx):
 
     # This isn't exactly right, but Bazel doesn't have exact views of "debug" and "release", so...
     env.update({
-        "DEBUG": {"dbg": "true", "fastbuild": "true", "opt": "false"}.get(ctx.var["COMPILATION_MODE"], "true"),
+        # Like Cargo, derive DEBUG from the debuginfo level so cc-rs and rustc agree.
+        "DEBUG": "false" if _debuginfo_level(compilation_mode_opts.debug_info, _debuginfo_flags(ctx, toolchain)) in ("0", "none") else "true",
         "PROFILE": {"dbg": "debug", "fastbuild": "debug", "opt": "release"}.get(ctx.var["COMPILATION_MODE"], "unknown"),
     })
 
@@ -889,6 +924,22 @@ cargo_build_script = rule(
         ),
         "_cargo_manifest_dir_filename_suffixes_to_retain": attr.label(
             default = Label("//cargo/settings:cargo_manifest_dir_filename_suffixes_to_retain"),
+        ),
+        "_debug_extra_exec_rustc_flag": attr.label(
+            doc = "The `extra_exec_rustc_flag` setting, read to derive `DEBUG`.",
+            default = Label("//rust/settings:extra_exec_rustc_flag"),
+        ),
+        "_debug_extra_exec_rustc_flags": attr.label(
+            doc = "The `extra_exec_rustc_flags` setting, read to derive `DEBUG`.",
+            default = Label("//rust/settings:extra_exec_rustc_flags"),
+        ),
+        "_debug_extra_rustc_flag": attr.label(
+            doc = "The `extra_rustc_flag` setting, read to derive `DEBUG`.",
+            default = Label("//rust/settings:extra_rustc_flag"),
+        ),
+        "_debug_extra_rustc_flags": attr.label(
+            doc = "The `extra_rustc_flags` setting, read to derive `DEBUG`.",
+            default = Label("//rust/settings:extra_rustc_flags"),
         ),
         "_debug_std_streams_output_group": attr.label(
             default = Label("//cargo/settings:debug_std_streams_output_group"),
