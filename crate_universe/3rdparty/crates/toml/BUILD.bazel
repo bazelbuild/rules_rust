@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "toml",
-    actual = "@cui__toml-0.9.5//:toml",
+    actual = "@cui__toml-0.9.12-spec-1.1.0//:toml",
     tags = ["manual"],
 )

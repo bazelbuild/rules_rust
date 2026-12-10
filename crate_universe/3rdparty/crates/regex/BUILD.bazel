@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "regex",
-    actual = "@cui__regex-1.11.1//:regex",
+    actual = "@cui__regex-1.13.2//:regex",
     tags = ["manual"],
 )

@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "normpath",
-    actual = "@cui__normpath-1.3.0//:normpath",
+    actual = "@cui__normpath-1.5.2//:normpath",
     tags = ["manual"],
 )

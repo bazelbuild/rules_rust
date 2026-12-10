@@ -132,8 +132,8 @@ rust_library(
         "@cui__futures-io-0.3.34//:futures_io",
         "@cui__futures-sink-0.3.34//:futures_sink",
         "@cui__futures-task-0.3.34//:futures_task",
-        "@cui__memchr-2.8.3//:memchr",
-        "@cui__pin-project-lite-0.2.13//:pin_project_lite",
+        "@cui__memchr-2.8.4//:memchr",
+        "@cui__pin-project-lite-0.2.19//:pin_project_lite",
         "@cui__slab-0.4.12//:slab",
     ],
 )
