@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 
 # buildifier: disable=bzl-visibility
-load("//rust/private:rustc.bzl", "dlltool_path_from_linker_path", "portable_link_flags", "symlink_for_ambiguous_lib", "windows_interface_library_name")
+load("//rust/private:rustc.bzl", "dlltool_path_from_linker_path", "portable_link_flags", "symlink_for_ambiguous_lib")
 
 # buildifier: disable=bzl-visibility
 load("//rust/private:utils.bzl", "determine_lib_name", "get_lib_name_default", "get_lib_name_for_windows")
@@ -215,37 +215,6 @@ def _dlltool_path_from_linker_path_test_impl(ctx):
 
 dlltool_path_from_linker_path_test = unittest.make(_dlltool_path_from_linker_path_test_impl)
 
-def _windows_interface_library_name_test_impl(ctx):
-    env = unittest.begin(ctx)
-
-    asserts.equals(
-        env,
-        "libnative_dep.dll.a",
-        windows_interface_library_name("native_dep.dll", _windows_toolchain("gnu", ".a")),
-    )
-    asserts.equals(
-        env,
-        "libnative_dep.dll.a",
-        windows_interface_library_name("native_dep.dll", _windows_toolchain("gnullvm", ".a")),
-    )
-    asserts.equals(
-        env,
-        "native_dep.dll.lib",
-        windows_interface_library_name("native_dep.dll", _windows_toolchain("msvc", ".lib")),
-    )
-    asserts.equals(
-        env,
-        "libnative_dep.dll.a",
-        windows_interface_library_name(
-            "native_dep.dll",
-            struct(target_abi = "gnu", target_triple = None),
-        ),
-    )
-
-    return unittest.end(env)
-
-windows_interface_library_name_test = unittest.make(_windows_interface_library_name_test_impl)
-
 def _define_targets():
     portable_link_flags_probe(
         name = "portable_link_flags_windows_gnu_probe",
@@ -308,9 +277,6 @@ def windows_lib_name_test_suite(name):
     dlltool_path_from_linker_path_test(
         name = "dlltool_path_from_linker_path_test",
     )
-    windows_interface_library_name_test(
-        name = "windows_interface_library_name_test",
-    )
 
     native.test_suite(
         name = name,
@@ -324,6 +290,5 @@ def windows_lib_name_test_suite(name):
             ":staticlib_name_windows_msvc_test",
             ":cdylib_name_windows_gnu_test",
             ":dlltool_path_from_linker_path_test",
-            ":windows_interface_library_name_test",
         ],
     )

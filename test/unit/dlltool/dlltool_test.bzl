@@ -57,7 +57,7 @@ dlltool_not_used_msvc_test = analysistest.make(
 def _define_targets():
     native.constraint_setting(name = "abi")
 
-    for abi in ["gnu", "msvc"]:
+    for abi in ["gnu", "gnullvm", "msvc"]:
         native.constraint_value(
             name = abi,
             constraint_setting = ":abi",
@@ -78,10 +78,11 @@ def _define_targets():
             dlltool = ":mock_dlltool",
             dylib_ext = ".dll",
             exec_triple = "x86_64-unknown-linux-gnu",
+            linker = ":mock_linker",
             rust_doc = ":mock_rustdoc",
             rust_std = ":std_libs",
             rustc = ":mock_rustc",
-            staticlib_ext = ".a" if abi == "gnu" else ".lib",
+            staticlib_ext = ".lib" if abi == "msvc" else ".a",
             stdlib_linkflags = [],
             target_triple = "x86_64-pc-windows-" + abi,
         )
@@ -98,7 +99,7 @@ def _define_targets():
         srcs = [],
     )
 
-    for tool in ["mock_dlltool", "mock_rustc", "mock_rustdoc"]:
+    for tool in ["mock_dlltool", "mock_linker", "mock_rustc", "mock_rustdoc"]:
         write_file(
             name = tool,
             out = tool + ".exe",

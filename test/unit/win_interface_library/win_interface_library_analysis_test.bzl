@@ -10,14 +10,11 @@ def _win_interface_library_test_impl(env, target):
     files = target[DefaultInfo].files.to_list()
     cc_library = target[CcInfo].linking_context.linker_inputs.to_list()[0].libraries[0]
 
-    # Make sure that we have both the `.dll` and the `.dll.lib` file in the default info's files
-    env.expect.that_int(len(files)).equals(2)
-    env.expect.that_bool(files[0].basename.endswith(".dll")).equals(True)
-    env.expect.that_bool(files[1].basename.endswith(".dll.lib")).equals(True)
-
-    # Make sure that the cc_library has both a dynamic and interface library
-    env.expect.that_bool(cc_library.dynamic_library != None).equals(True)
-    env.expect.that_bool(cc_library.interface_library != None).equals(True)
+    # C++ consumers must receive the DLL and the import library exported by the Rust rule.
+    env.expect.that_collection(files).contains_exactly([
+        cc_library.resolved_symlink_dynamic_library or cc_library.dynamic_library,
+        cc_library.resolved_symlink_interface_library or cc_library.interface_library,
+    ])
 
 def _win_interface_library_test(name):
     util.helper_target(
