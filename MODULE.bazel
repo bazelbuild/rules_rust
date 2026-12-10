@@ -48,6 +48,10 @@ rust = use_extension("//rust:extensions.bzl", "rust")
 rust.toolchain(edition = "2021")
 use_repo(rust, "rust_toolchains")
 
+miri = use_extension("//rust:miri.bzl", "miri", dev_dependency = True)
+miri.toolchain()
+use_repo(miri, "rust_miri")
+
 register_toolchains(
     "@rust_toolchains//:all",
 )
