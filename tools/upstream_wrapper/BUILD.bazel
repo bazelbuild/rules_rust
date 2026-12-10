@@ -24,6 +24,12 @@ ALL_TOOLS = [target for target in TOOLS.values()]
             "WRAPPED_TOOL_NAME": tool_name,
             "WRAPPED_TOOL_ROOTPATH": "$(rootpath {})".format(target),
             "WRAPPED_TOOL_TARGET": "$(rlocationpath {})".format(target),
+            # The toolchain's tools can live in different repositories, so put each one's
+            # directory on PATH for Cargo, which runs rustc, rustdoc, and the others.
+            "WRAPPED_TOOL_PATH_TARGETS": " ".join([
+                "$(rlocationpath {})".format(t)
+                for t in (ALL_TOOLS if tool_name == "cargo" else [])
+            ]),
         },
         toolchains = ["//rust/toolchain:current_rust_toolchain"],
         visibility = ["//visibility:public"],
