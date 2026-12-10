@@ -1,14 +1,20 @@
 """Unittests for settings that must reach the exec configuration.
 
-Bazel 10 and later exclude Starlark flags from the exec configuration by
-default (`--incompatible_exclude_starlark_flags_from_exec_config`), so these
-tests only catch a missing `scope = "universal"` on those versions, or on
-Bazel 9 with that flag set.
+The tests set `--incompatible_exclude_starlark_flags_from_exec_config`, so
+a setting without `scope = "universal"` does not reach the exec configuration.
+They are skipped on Bazel versions without that flag.
 """
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//rust:defs.bzl", "rust_library")
 load("//test/unit:common.bzl", "assert_argv_contains")
+
+_EXCLUDE_SUPPORTED = bazel_features.toolchains.has_default_test_toolchain_type
+
+_EXCLUDE_STARLARK_FLAGS_FROM_EXEC = {
+    "//command_line_option:incompatible_exclude_starlark_flags_from_exec_config": True,
+} if _EXCLUDE_SUPPORTED else {}
 
 _ExecCrateActionsInfo = provider(
     doc = "The actions of a crate built in the exec configuration.",
@@ -44,7 +50,7 @@ rustc_output_in_exec_test = analysistest.make(
     _rustc_output_in_exec_test_impl,
     config_settings = {
         str(Label("//rust/settings:rustc_output_diagnostics")): True,
-    },
+    } | _EXCLUDE_STARLARK_FLAGS_FROM_EXEC,
 )
 
 def _error_format_in_exec_test_impl(ctx):
@@ -60,7 +66,7 @@ error_format_in_exec_test = analysistest.make(
     _error_format_in_exec_test_impl,
     config_settings = {
         str(Label("//rust/settings:error_format")): "json",
-    },
+    } | _EXCLUDE_STARLARK_FLAGS_FROM_EXEC,
 )
 
 def rustc_output_diagnostics_test_suite(name):
@@ -85,11 +91,13 @@ def rustc_output_diagnostics_test_suite(name):
     rustc_output_in_exec_test(
         name = "rustc_output_in_exec_test",
         target_under_test = ":exec_lib",
+        target_compatible_with = [] if _EXCLUDE_SUPPORTED else ["@platforms//:incompatible"],
     )
 
     error_format_in_exec_test(
         name = "error_format_in_exec_test",
         target_under_test = ":exec_lib",
+        target_compatible_with = [] if _EXCLUDE_SUPPORTED else ["@platforms//:incompatible"],
     )
 
     native.test_suite(
