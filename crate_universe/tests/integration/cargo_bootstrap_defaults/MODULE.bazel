@@ -20,4 +20,4 @@ register_toolchains("@rust_toolchains//:all")
 # is set below: the defaults have to find a toolchain without the module
 # naming one of the repositories behind it.
 bootstrap = use_extension("//:extensions.bzl", "bootstrap")
-use_repo(bootstrap, "bootstrapped_hello")
+use_repo(bootstrap, "bootstrapped_hello", "crate_index")
