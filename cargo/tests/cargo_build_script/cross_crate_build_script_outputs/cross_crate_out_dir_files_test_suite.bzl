@@ -6,32 +6,31 @@ load("//rust:defs.bzl", "rust_binary", "rust_library")
 load(
     "//test/unit:common.bzl",
     "assert_action_mnemonic",
+    "get_bin_dir_from_action",
 )
 
-def _assert_has_out_dir_subst(env, argv, out_dir_name):
-    """Assert argv has a --subst key=value pair where both sides end with out_dir_name."""
-    for i in range(len(argv) - 1):
-        if argv[i] != "--subst":
-            continue
-        parts = argv[i + 1].split("=", 1)
-        if len(parts) == 2 and parts[0].endswith(out_dir_name) and parts[1].endswith(out_dir_name):
-            return
-    asserts.true(
-        env,
-        False,
-        "Expected --subst key=value where both sides end with '{}'".format(out_dir_name),
-    )
-
 def _transitive_out_dir_subst_test_impl(ctx):
-    """Verify --subst entries exist for each transitive build script out_dir."""
+    """Verify one --subst entry for the output root of the transitive build script out_dirs."""
     env = analysistest.begin(ctx)
     tut = analysistest.target_under_test(env)
 
     action = tut.actions[0]
     assert_action_mnemonic(env, action, "Rustc")
 
-    _assert_has_out_dir_subst(env, action.argv, "lib_build_script.out_dir")
-    _assert_has_out_dir_subst(env, action.argv, "bin_link_build_script.out_dir")
+    # Both build scripts are in the same configuration, so they share one output root.
+    root_substs = [
+        action.argv[i + 1]
+        for i in range(len(action.argv) - 1)
+        if action.argv[i] == "--subst" and action.argv[i + 1].startswith("bazel-out/")
+    ]
+    asserts.equals(env, 1, len(root_substs), "--subst entries for output roots: {}".format(root_substs))
+    key, _, value = root_substs[0].partition("=")
+    asserts.true(env, key.endswith("/bin"), "Expected an output root key, got '{}'".format(key))
+
+    # The key keeps the build scripts' configuration. The value is the action's own
+    # output root, which is `bazel-out/cfg/bin` under path mapping and the key itself
+    # otherwise.
+    asserts.equals(env, get_bin_dir_from_action(action), value)
 
     return analysistest.end(env)
 

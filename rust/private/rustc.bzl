@@ -1323,25 +1323,24 @@ def construct_arguments(
         )
 
     # Build-script flag files (link search paths, link flags) embed the
-    # build script's `out_dir` as a `${<path>}` substitution token, using
-    # the full analysis-time path as the key so each build script gets a
-    # unique token. Add a `--subst` entry for every direct and transitive
+    # output root (`bazel-out/<configuration>/bin`) of each path under it
+    # as a `${<root>}` substitution token, keyed by the analysis-time root.
+    # Add a `--subst` entry for the root of every direct and transitive
     # build script `out_dir` so `process_wrapper` can resolve each token.
-    # Routing through `File`-typed `Args` entries lets Bazel path mapping
-    # rewrite the value at execution time.
+    # `map_each` sees the `File` with its root path mapped, so Bazel path
+    # mapping rewrites the value at execution time.
+    build_script_out_dirs = {}
     for dep_build_info in dep_info.transitive_build_infos.to_list():
         if dep_build_info.out_dir:
-            process_wrapper_flags.add_all(
-                [dep_build_info.out_dir],
-                before_each = "--subst",
-                format_each = dep_build_info.out_dir.path + "=%s",
-                expand_directories = False,
-            )
+            build_script_out_dirs.setdefault(dep_build_info.out_dir.root.path, dep_build_info.out_dir)
     if out_dir != None:
+        build_script_out_dirs.setdefault(out_dir.root.path, out_dir)
+    for root_path, root_file in build_script_out_dirs.items():
         process_wrapper_flags.add_all(
-            [out_dir],
+            [root_file],
             before_each = "--subst",
-            format_each = out_dir.path + "=%s",
+            format_each = root_path + "=%s",
+            map_each = _get_root_path,
             expand_directories = False,
         )
 
@@ -3504,6 +3503,10 @@ def _get_crate_root_path(args):
         return paths.join(file.path, root_path)
     else:
         return file.path
+
+def _get_root_path(file):
+    """Returns the path of a `File`'s root, mapped when the action uses path mapping."""
+    return file.root.path
 
 def _get_dirname(file):
     """A helper function for `_add_native_link_flags`.
