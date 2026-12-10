@@ -97,7 +97,7 @@ def _no_pdb_test_impl(env, target):
     env.expect.that_int(len(rustc)).equals(1)
     env.expect.that_collection([f.extension for f in rustc[0].outputs.to_list()]).not_contains("pdb")
 
-def _pdb_test(name, compilation_mode, rule = rust_binary, src = "main.rs", rustc_flags = [], impl = _pdb_test_impl):
+def _pdb_test(name, compilation_mode, rule = rust_binary, src = "main.rs", rustc_flags = [], impl = _pdb_test_impl, extra_config = {}):
     util.helper_target(
         rule,
         name = name + "_target",
@@ -119,7 +119,7 @@ def _pdb_test(name, compilation_mode, rule = rust_binary, src = "main.rs", rustc
                 str(Label(":cc_toolchain")),
             ],
             "//command_line_option:platforms": str(Label(":windows_msvc")),
-        },
+        } | extra_config,
     )
 
 def _pdb_dbg_test(name):
@@ -137,6 +137,17 @@ def _pdb_cdylib_opt_test(name):
 def _pdb_debug_none_test(name):
     _pdb_test(name, "fastbuild", rustc_flags = ["-Clink-arg=/DEBUG:NONE"], impl = _no_pdb_test_impl)
 
+def _pdb_debug_none_link_args_test(name):
+    _pdb_test(name, "fastbuild", rustc_flags = ["-Clink-args=-debug:none"], impl = _no_pdb_test_impl)
+
+def _pdb_debug_none_extra_flag_test(name):
+    _pdb_test(
+        name,
+        "fastbuild",
+        impl = _no_pdb_test_impl,
+        extra_config = {str(Label("//rust/settings:extra_rustc_flags")): ["-Clink-arg=/DEBUG:NONE"]},
+    )
+
 def msvc_pdb_test_suite(name):
     """Entry-point macro for the MSVC PDB output tests.
 
@@ -153,5 +164,7 @@ def msvc_pdb_test_suite(name):
             _pdb_opt_test,
             _pdb_cdylib_opt_test,
             _pdb_debug_none_test,
+            _pdb_debug_none_link_args_test,
+            _pdb_debug_none_extra_flag_test,
         ],
     )

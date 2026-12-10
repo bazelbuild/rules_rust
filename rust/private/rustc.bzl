@@ -2212,7 +2212,14 @@ def rustc_compile_action(
     dsym_folder = None
     if crate_info.type in ("cdylib", "bin") and not experimental_use_cc_common_link:
         # rustc ignores `-Cstrip` on MSVC targets and always writes the PDB, unless the link turns it off.
-        pdb_off = [f for f in getattr(ctx.attr, "rustc_flags", []) if f.lower().endswith("link-arg=/debug:none")]
+        # Linker flags forwarded from the C++ toolchain are not checked, since they are only expanded at
+        # execution time.
+        extra_flags = collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type)
+        pdb_off = [
+            f
+            for f in getattr(ctx.attr, "rustc_flags", []) + extra_flags
+            if f.lower().endswith(("/debug:none", "-debug:none")) and "link-arg" in f
+        ]
         if toolchain.target_abi == "msvc" and not pdb_off:
             pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
             action_outputs.append(pdb_file)
