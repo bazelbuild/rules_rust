@@ -639,6 +639,7 @@ def _rust_toolchain_impl(ctx):
         _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
         _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
+        _transitive_srcs_in_inputs = ctx.attr._transitive_srcs_in_inputs[BuildSettingInfo].value,
         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
@@ -977,6 +978,10 @@ rust_toolchain = rule(
                 "Label to a boolean build setting that lets the rule knows whether to set --sysroot to rustc. " +
                 "This flag is only relevant when used together with --@rules_rust//rust/settings:toolchain_generated_sysroot."
             ),
+        ),
+        "_transitive_srcs_in_inputs": attr.label(
+            default = Label("//rust/settings:transitive_srcs_in_inputs"),
+            doc = "Label to a boolean build setting that adds transitive dependency sources to rustc's inputs.",
         ),
     },
     toolchains = use_cc_toolchain(mandatory = False),

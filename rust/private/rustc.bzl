@@ -903,8 +903,7 @@ def collect_inputs(
             transitive_crate_outputs,
             crate_info.compile_data,
             dep_info.transitive_proc_macro_data,
-            dep_info.transitive_srcs,
-        ] + toolchain_files + ([] if experimental_use_cc_common_link else [
+        ] + ([dep_info.transitive_srcs] if toolchain._transitive_srcs_in_inputs else []) + toolchain_files + ([] if experimental_use_cc_common_link else [
             runtime_libs,
             linker_depset,
         ]),
