@@ -223,7 +223,12 @@ def _cc_args_and_env_analysis_test_impl(ctx):
             # See: https://github.com/bazelbuild/bazel/blob/14840856986f21b54330e352b83d687825648889/src/main/starlark/builtins_bzl/common/cc/toolchain_config/legacy_features.bzl#L1296-L1304
             expected_path = _EXPECTED_CC_TOOLCHAIN_TOOLS["CC"]
 
-        for name in (env_var, "HOST_" + env_var, "TARGET_" + env_var):
+        asserts.false(
+            env,
+            "HOST_" + env_var in cargo_action.env,
+            "error: 'HOST_{}' set although HOST == TARGET".format(env_var),
+        )
+        for name in (env_var, "TARGET_" + env_var):
             actual_path = cargo_action.env.get(name)
             asserts.false(
                 env,
