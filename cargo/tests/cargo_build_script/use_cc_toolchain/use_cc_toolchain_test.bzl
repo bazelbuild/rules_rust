@@ -1,8 +1,8 @@
 """Analysis tests for the `use_cc_toolchain` attribute of `cargo_build_script`.
 
 The disabled paths check that no cc toolchain is used. The enabled path checks
-that the exec toolchain is exposed to cc-rs as `HOST_*` and the target toolchain
-as `TARGET_*`.
+that the target toolchain is exposed to cc-rs as `TARGET_*`. `HOST_*` is
+covered by the `cross_cc_toolchain` suite.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -55,15 +55,19 @@ def _assert_host_and_target_tools_impl(ctx):
     env = analysistest.begin(ctx)
     cargo_action = _find_cargo_action(analysistest.target_under_test(env).actions)
     for var in ("CC", "CXX", "AR"):
-        # The runner drops a libtool `AR`, so no `HOST_AR`/`TARGET_AR` is set for it.
+        # The runner drops a libtool `AR`, so no `TARGET_AR` is set for it.
         expect_set = not (var == "AR" and "libtool" in cargo_action.env.get("AR", ""))
-        for prefix in ("HOST_", "TARGET_"):
-            asserts.equals(
-                env,
-                expect_set,
-                cargo_action.env.get(prefix + var, "") != "",
-                "expected env var {}{} to be {}".format(prefix, var, "set" if expect_set else "unset"),
-            )
+        asserts.equals(
+            env,
+            expect_set,
+            cargo_action.env.get("TARGET_" + var, "") != "",
+            "expected env var TARGET_{} to be {}".format(var, "set" if expect_set else "unset"),
+        )
+        asserts.false(
+            env,
+            "HOST_" + var in cargo_action.env,
+            "expected env var HOST_{} to be unset when HOST == TARGET".format(var),
+        )
     return analysistest.end(env)
 
 _host_and_target_tools_test = analysistest.make(
