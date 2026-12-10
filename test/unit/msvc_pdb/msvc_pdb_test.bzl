@@ -162,6 +162,12 @@ def _pdb_debug_none_extra_flag_test(name):
 def _pdb_debug_none_combined_link_args_test(name):
     _pdb_test(name, "fastbuild", rustc_flags = ["-Clink-args=/DEBUG:NONE /OPT:REF"], impl = _no_pdb_test_impl)
 
+def _pdb_debug_none_split_codegen_test(name):
+    _pdb_test(name, "fastbuild", rustc_flags = ["-C", "link-arg=/DEBUG:NONE"], impl = _no_pdb_test_impl)
+
+def _pdb_debug_none_not_link_arg_test(name):
+    _pdb_test(name, "fastbuild", rustc_flags = ["--cfg=x", "-Cllvm-args=-debug:none"])
+
 def _pdb_debug_none_linkopt_test(name):
     _pdb_test(
         name,
@@ -195,6 +201,8 @@ def msvc_pdb_test_suite(name):
             _pdb_debug_none_link_args_test,
             _pdb_debug_none_extra_flag_test,
             _pdb_debug_none_combined_link_args_test,
+            _pdb_debug_none_split_codegen_test,
+            _pdb_debug_none_not_link_arg_test,
             _pdb_debug_none_linkopt_test,
             _pdb_rustc_1_78_opt_test,
             _pdb_rustc_1_78_fastbuild_test,

@@ -1910,11 +1910,31 @@ def setup_zself_profile(ctx, crate_info):
 
     return profiling_dir, profiling_flags
 
-def _is_msvc_debug_none(flag):
-    """Whether a linker or `-Clink-arg(s)` flag contains `/DEBUG:NONE`."""
-    for token in flag.split(" "):
-        if token.split("=")[-1].lower() in ("/debug:none", "-debug:none"):
-            return True
+_MSVC_DEBUG_NONE = ("/debug:none", "-debug:none")
+
+def _disables_msvc_pdb(flags):
+    """Returns whether `flags` pass `/DEBUG:NONE` to the linker."""
+    take_next = False
+    for flag in flags:
+        if take_next:
+            take_next = False
+            value = flag
+        elif flag in ("-C", "--codegen"):
+            take_next = True
+            continue
+        elif flag.startswith(("-C", "--codegen=")):
+            value = flag.removeprefix("--codegen=").removeprefix("-C")
+        else:
+            continue
+        if value.startswith("link-arg="):
+            args = [value.removeprefix("link-arg=")]
+        elif value.startswith("link-args="):
+            args = value.removeprefix("link-args=").split(" ")
+        else:
+            continue
+        for arg in args:
+            if arg.lower() in _MSVC_DEBUG_NONE:
+                return True
     return False
 
 def _rustc_strips_msvc_pdb(toolchain):
@@ -1929,15 +1949,12 @@ def _rustc_writes_msvc_pdb(ctx, toolchain, crate_info, cc_toolchain, feature_con
     """Whether linking an MSVC `bin` or `cdylib` writes a PDB."""
     if _rustc_strips_msvc_pdb(toolchain) and get_compilation_mode_opts(ctx, toolchain).strip_level != "none":
         return False
-    flags = [
-        f
-        for f in getattr(ctx.attr, "rustc_flags", []) + collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type)
-        if "link-arg" in f
-    ]
+    if _disables_msvc_pdb(getattr(ctx.attr, "rustc_flags", []) + collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type)):
+        return False
     if cc_toolchain:
         _, _, link_args, _ = get_linker_and_args(ctx, crate_info.type, toolchain, cc_toolchain, feature_configuration, depset())
-        flags.extend(link_args)
-    return not [f for f in flags if _is_msvc_debug_none(f)]
+        return not [a for a in link_args if a.lower() in _MSVC_DEBUG_NONE]
+    return True
 
 def rustc_compile_action(
         *,
