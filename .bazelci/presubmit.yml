@@ -418,6 +418,14 @@ tasks:
       - "//..."
     test_targets:
       - "//..."
+  rustfmt_shared_compiler_windows:
+    name: Rustfmt sharing the compiler repository (Windows)
+    platform: windows
+    working_directory: test/integration/rustfmt_shared_compiler
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
   ide_integration_tests_linux:
     name: IDE VSCode Tests
     platform: ubuntu2204
