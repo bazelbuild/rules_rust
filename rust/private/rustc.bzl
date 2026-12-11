@@ -2167,9 +2167,13 @@ def rustc_compile_action(
     # interface library that rustc generates in the output files.
     interface_library = None
     if toolchain.target_os == "windows" and crate_info.type == "cdylib":
-        # Rustc generates the import library with a `.dll.lib` extension rather than the usual `.lib` one that msvc
-        # expects (see https://github.com/rust-lang/rust/pull/29520 for more context).
-        interface_library = ctx.actions.declare_file(crate_info.output.basename + ".lib", sibling = crate_info.output)
+        # rustc emits lib<name>.dll.a for GNU linkers and <name>.dll.lib for MSVC.
+        dll = crate_info.output
+        if toolchain.target_abi in ("gnu", "gnullvm"):
+            import_library_name = "lib" + dll.basename + ".a"
+        else:
+            import_library_name = dll.basename + ".lib"
+        interface_library = ctx.actions.declare_file(import_library_name, sibling = dll)
         outputs.append(interface_library)
 
     # The action might generate extra output that we don't want to include in the `DefaultInfo` files.
