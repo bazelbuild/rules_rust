@@ -11,7 +11,8 @@
 //! * compiles against the copy's standard library with `--sysroot`;
 //! * for a rustdoc sysroot, builds a doctest, which makes rustdoc run the
 //!   `rustc` beside itself; for a clippy sysroot, compiles with
-//!   `clippy-driver`;
+//!   `clippy-driver`; for a rust-analyzer sysroot, runs `rust-analyzer` and
+//!   the proc-macro server, which load the compiler's libraries;
 //! * compares the copy's standard library with the distribution's, found
 //!   beside the rlib named by `REAL_STD`, byte for byte, at the same relative
 //!   paths.
@@ -204,6 +205,34 @@ fn sysroot_is_equivalent_to_a_copied_distribution() {
         "clippy" => {
             run(Command::new(bin.join(exe("clippy-driver"))).arg("--version"));
             compile("clippy-driver");
+        }
+        "rust_analyzer" => {
+            // `rust-analyzer` loads `librustc_driver` like a rustc driver,
+            // and the proc-macro server in `libexec/` loads the libraries of
+            // the `rustc` beside it. Both must start from the copy alone.
+            run(Command::new(bin.join(exe("rust-analyzer"))).arg("--version"));
+            let server = copy
+                .join("libexec")
+                .join(exe("rust-analyzer-proc-macro-srv"));
+            assert!(
+                server.exists(),
+                "no proc-macro server at {}",
+                server.display()
+            );
+            let output = Command::new(&server)
+                .env_remove("LD_LIBRARY_PATH")
+                .env_remove("DYLD_LIBRARY_PATH")
+                .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
+                .arg("--version")
+                .output()
+                .unwrap_or_else(|e| panic!("failed to run {}: {e}", server.display()));
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                !stderr.contains("error while loading shared libraries")
+                    && !stderr.contains("Library not loaded")
+                    && !stderr.contains("not found"),
+                "the proc-macro server did not find its libraries:\n{stderr}"
+            );
         }
         other => panic!("unknown sysroot kind {other}"),
     }
