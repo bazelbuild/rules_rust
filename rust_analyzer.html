@@ -233,6 +233,26 @@ errors anywhere in the dep graph surface at their actual file paths.</li>
 <li><strong>Format-on-save</strong> via the Bazel-toolchain rustfmt.</li>
 <li><strong>Workspace reload</strong> on watched <code>BUILD</code> / <code>MODULE.bazel</code> changes.</li>
 </ul>
+<h2 id="toolchain"><a class="header" href="#toolchain">Toolchain</a></h2>
+<p>Everything rust-analyzer runs comes from Bazel: the <code>rust-analyzer</code> binary,
+its proc-macro server, the <code>rustc</code> it asks about each target, the standard
+library sources and <code>rustfmt</code>. A Rust install on the host is never consulted.</p>
+<p>With toolchains registered through the <code>rust</code> module extension there is
+nothing to declare. Every <code>rust_toolchain</code> it registers comes with a
+<code>rust_analyzer_toolchain</code> of the same release, fetched the first time
+rust-analyzer is set up or run and not before. The <code>rust_analyzer_version</code>
+attribute of <code>rust.toolchain</code> is no longer needed and is ignored.</p>
+<p>With a hand-written <code>rust_toolchain</code>, declare a
+<a href="./rust_analyzer_toolchain.html"><code>rust_analyzer_toolchain</code></a> beside it and
+register both. Its <code>rust_analyzer</code>, <code>proc_macro_srv</code> and <code>rust_src</code> are the
+<code>rust-analyzer</code> binary, the <code>rust-analyzer-proc-macro-srv</code> found in <code>libexec/</code>
+of the <code>rustc</code> component and the files of the <code>rust-src</code> component, all of the
+toolchain's release, and <code>rust_toolchain</code> points at your toolchain. The sysroot
+rust-analyzer sees is derived from that toolchain's, which keeps the proc-macro
+server and the compiler which built the proc-macro crates in step.</p>
+<p>The discovery build lays that sysroot out in the output base it runs in, so a
+<code>bazel clean</code> or a different <code>--output_base</code> costs a rebuild of a few symlinks
+and no setup step.</p>
 <h2 id="troubleshooting"><a class="header" href="#troubleshooting">Troubleshooting</a></h2>
 <h3 id="symbols--deps-look-wrong"><a class="header" href="#symbols--deps-look-wrong">Symbols / deps look wrong</a></h3>
 <p>Restart rust-analyzer (or save a <code>BUILD</code> file). If that doesn't fix

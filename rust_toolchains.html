@@ -189,8 +189,10 @@ is registered.</li>
 <li><a href="./rustfmt_toolchain.html">rustfmt_toolchain</a> — Declare a toolchain providing the
 <code>rustfmt</code> binary used by <a href="./rustfmt.html">rustfmt</a> rules.</li>
 <li><a href="./rust_analyzer_toolchain.html">rust_analyzer_toolchain</a> — Declare a toolchain
-providing the <code>rust-analyzer</code> binary and proc-macro server used by the
-<a href="./rust_analyzer.html">rust_analyzer</a> integration.</li>
+providing the <code>rust-analyzer</code> binary, its proc-macro server and the standard
+library sources for the <a href="./rust_analyzer.html">rust_analyzer</a> integration. The
+<code>rust</code> extension declares one beside every <code>rust_toolchain</code> it registers;
+declare your own beside a hand-written <code>rust_toolchain</code>.</li>
 <li><a href="./cargo_toolchain.html">cargo_toolchain</a> — Declare a toolchain providing the
 <code>cargo</code> binary used by rules which run Cargo, such as
 <a href="./cargo_build_script.html">cargo_build_script</a> and
