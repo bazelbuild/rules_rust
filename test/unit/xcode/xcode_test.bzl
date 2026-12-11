@@ -38,6 +38,15 @@ def _cc_common_link_required_test_impl(ctx):
     asserts.expect_failure(env, "is linked with `cc_common.link` but no C++ toolchain is available for it")
     return analysistest.end(env)
 
+def _cc_common_link_not_required_test_impl(ctx):
+    env = analysistest.begin(ctx)
+
+    # The target analyzes and rustc is the one linking, if anything is.
+    action = _rustc_action(env)
+    asserts.equals(env, ctx.attr.links, bool([arg for arg in action.argv if arg.startswith("--codegen=linker=")]))
+
+    return analysistest.end(env)
+
 def _toolchain_requirements_test_impl(ctx):
     env = analysistest.begin(ctx)
     toolchain = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
@@ -123,6 +132,18 @@ _cc_common_link_setting_test = analysistest.make(
         str(Label("//rust/settings:experimental_use_cc_common_link")): True,
     }),
     expect_failure = True,
+)
+
+# The toolchain wide setting only reaches targets that would link with
+# `cc_common.link`: a library has nothing to link and a target can opt out.
+_cc_common_link_setting_not_required_test = analysistest.make(
+    _cc_common_link_not_required_test_impl,
+    attrs = {
+        "links": attr.bool(mandatory = True),
+    },
+    config_settings = _config_settings(":macos", **{
+        str(Label("//rust/settings:experimental_use_cc_common_link")): True,
+    }),
 )
 
 def _mock_toolchain(name, *, exec_triple, target_triple, constraint):
@@ -269,6 +290,17 @@ def xcode_test_suite(name):
         target_under_test = ":cc_common_link_default_bin",
     )
 
+    _cc_common_link_setting_not_required_test(
+        name = "cc_common_link_setting_lib_test",
+        links = False,
+        target_under_test = ":lib",
+    )
+    _cc_common_link_setting_not_required_test(
+        name = "cc_common_link_setting_opt_out_test",
+        links = True,
+        target_under_test = ":bin",
+    )
+
     _toolchain_requirements_test(
         name = "macos_toolchain_requirements_test",
         requires_xcode = True,
@@ -284,6 +316,8 @@ def xcode_test_suite(name):
         name = name,
         tests = [
             ":cc_common_link_attr_test",
+            ":cc_common_link_setting_lib_test",
+            ":cc_common_link_setting_opt_out_test",
             ":cc_common_link_setting_test",
             ":ios_simulator_xcode_env_test",
             ":linux_exec_no_xcode_env_test",

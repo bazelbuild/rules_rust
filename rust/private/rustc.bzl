@@ -1894,7 +1894,8 @@ def rustc_compile_action(
     if experimental_use_cc_common_link and not cc_toolchain:
         fail((
             "{} is linked with `cc_common.link` but no C++ toolchain is available for it. Either register one for the " +
-            "target platform, set `experimental_use_cc_common_link = 0` on the target, or disable " +
+            "target platform, set `experimental_use_cc_common_link = 0` on the target, point " +
+            "`rust_toolchain.experimental_use_cc_common_link` at a disabled setting, or disable " +
             "`--@rules_rust//rust/settings:experimental_use_cc_common_link`."
         ).format(ctx.label))
 
