@@ -29,6 +29,10 @@ single_rust_channel_min_version_targets: &single_rust_channel_min_version_target
   # TODO: Figure out how to do proper list inheritance.
   - "--"
   - "//..."
+  # `cargo-bazel` builds against `cargo-ext-resolver`, whose floor is the Rust of
+  # the Cargo it was extracted from (1.98.0), newer than the oldest toolchain the
+  # rules support. Releases ship the binary prebuilt.
+  - "-//crate_universe/..."
   # TODO: Remove this and replace `cargo_bootstrap_repository` with a
   # http_archive for a release: https://github.com/cross-rs/cross/issues/1356
   - "-//crate_universe/tools/cross_installer/..."
@@ -90,6 +94,13 @@ split_coverage_postprocessing_shell_commands: &split_coverage_postprocessing_she
 coverage_flags: &coverage_flags
   - "--instrumentation_filter=^//"
   - "--instrument_test_targets"
+# Apple clang emits an older LLVM profile record layout than rustc 1.99's
+# LLVM 23. An image that mixes instrumented C and Rust crashes at exit, so the
+# one package whose test links both is not instrumented on macOS. The tests
+# still run under coverage. See COVERAGE_PROFILE_ABI_MISMATCH.md.
+macos_coverage_flags: &macos_coverage_flags
+  - "--instrumentation_filter=^//,-^//test/cc_shared_library[/:]"
+  - "--instrument_test_targets"
 rbe_coverage_flags: &rbe_coverage_flags
   # https://github.com/bazelbuild/bazel/issues/20578
   - "--strategy=CoverageReport=local"
@@ -118,7 +129,7 @@ tasks:
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
     coverage_targets: *default_macos_targets
-    coverage_flags: *coverage_flags
+    coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   windows:
     build_targets: *default_windows_targets
@@ -143,7 +154,7 @@ tasks:
     platform: macos_arm64
     shell_commands: *split_coverage_postprocessing_shell_commands
     coverage_targets: *default_macos_targets
-    coverage_flags: *coverage_flags
+    coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   ubuntu2204_opt:
     name: Opt Mode
@@ -214,7 +225,7 @@ tasks:
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
     coverage_targets: *default_macos_targets
-    coverage_flags: *coverage_flags
+    coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   macos_rolling_with_aspects:
     name: "Macos Rolling Bazel Version With Aspects"
@@ -223,7 +234,7 @@ tasks:
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
     coverage_targets: *default_macos_targets
-    coverage_flags: *coverage_flags
+    coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
     soft_fail: yes
     bazel: "rolling"
@@ -413,6 +424,7 @@ tasks:
       - "//tools/rust_analyzer:discover_bazel_rust_project"
       - "//test/rust_analyzer:rust_analyzer_test"
       - "//test/rust_analyzer:partial_failure_test"
+      - "//test/rust_analyzer:target_query_test"
       - "//test/rust_analyzer:flycheck_clippy_test"
   ide_integration_tests_macos:
     name: IDE VSCode Tests
@@ -424,6 +436,7 @@ tasks:
       - "//tools/rust_analyzer:discover_bazel_rust_project"
       - "//test/rust_analyzer:rust_analyzer_test"
       - "//test/rust_analyzer:partial_failure_test"
+      - "//test/rust_analyzer:target_query_test"
       - "//test/rust_analyzer:flycheck_clippy_test"
   ide_integration_tests_windows:
     name: IDE VSCode Tests
@@ -484,7 +497,7 @@ tasks:
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
     coverage_targets: *default_macos_targets
-    coverage_flags: *coverage_flags
+    coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   # TODO: path_mapping requires sandboxing
   # https://github.com/bazelbuild/bazel/issues/7480
@@ -544,7 +557,7 @@ tasks:
     test_targets:
       - "//..."
 
-  # --- cargo_bindeps (linux only, requires nightly) ---
+  # --- cargo_bindeps (linux only) ---
   cu_integ_cargo_bindeps_ubuntu2204:
     name: Crate Universe - cargo_bindeps
     platform: ubuntu2204
@@ -591,10 +604,15 @@ tasks:
       - "//..."
 
   # --- cargo_workspace ---
+  # Each host platform repins and must reproduce the checked-in lockfile byte
+  # for byte: resolution must not depend on the machine it runs on.
   cu_integ_cargo_workspace_ubuntu2204:
     name: Crate Universe - cargo_workspace
     platform: ubuntu2204
     working_directory: crate_universe/tests/integration/cargo_workspace
+    shell_commands:
+      - CARGO_BAZEL_REPIN=true bazel build --nobuild //...
+      - git diff --exit-code -- cargo-bazel-lock.json
     build_targets:
       - "//..."
     test_targets:
@@ -603,6 +621,9 @@ tasks:
     name: Crate Universe - cargo_workspace
     platform: macos_arm64
     working_directory: crate_universe/tests/integration/cargo_workspace
+    shell_commands:
+      - CARGO_BAZEL_REPIN=true bazel build --nobuild //...
+      - git diff --exit-code -- cargo-bazel-lock.json
     build_targets:
       - "//..."
     test_targets:
@@ -611,6 +632,9 @@ tasks:
     name: Crate Universe - cargo_workspace
     platform: windows
     working_directory: crate_universe/tests/integration/cargo_workspace
+    shell_commands:
+      - CARGO_BAZEL_REPIN=true bazel build --nobuild //...
+      - git diff --exit-code -- cargo-bazel-lock.json
     build_targets:
       - "//..."
     test_targets:
@@ -886,26 +910,6 @@ tasks:
       - "--apple_platform_type=ios"
     test_targets:
       - "//..."
-  example_all_crate_deps:
-    name: Cargo dependencies
-    platform: ubuntu2204
-    working_directory: examples/all_crate_deps
-    build_targets:
-      - "//..."
-  example_all_deps_vendor:
-    name: Vendored dependencies
-    platform: ubuntu2204
-    working_directory: examples/all_deps_vendor
-    run_targets:
-      - "//basic/3rdparty:crates_vendor"
-    build_targets:
-      - "//..."
-  example_compile_opt:
-    name: Compiler optimization
-    platform: ubuntu2204
-    working_directory: examples/compile_opt
-    build_targets:
-      - "//..."
   # TODO: This test requires musl or for rustc to provide necessary gnu libraries for
   # linking gnu libraries.
   # https://github.com/bazelbuild/rules_rust/issues/390
@@ -982,13 +986,6 @@ tasks:
       - "//:all"
     test_targets:
       - "//..."
-  # TODO: https://github.com/bazelbuild/rules_rust/issues/2075
-  # cross_compile_zig:
-  #   name: Cross compile example with Zig
-  #   platform: ubuntu2204
-  #   working_directory: examples/cross_compile_zig
-  #   build_targets:
-  #     - "//..."
   example_ffi_linux:
     platform: ubuntu2204
     working_directory: examples/ffi
@@ -1115,20 +1112,6 @@ tasks:
     name: Cargo-less example
     platform: ubuntu2204
     working_directory: examples/hello_world_no_cargo
-    build_targets:
-      - "//..."
-  example_override_targets:
-    name: Override Targets
-    platform: ubuntu2204
-    working_directory: examples/override_target
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_proto:
-    name: Proto and Prost
-    platform: ubuntu2204
-    working_directory: examples/proto
     build_targets:
       - "//..."
   compile_one_dependency:

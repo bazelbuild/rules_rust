@@ -16,7 +16,7 @@ use crate::config::{Config, VendorMode};
 use crate::context::Context;
 use crate::lockfile::{lock_context, write_lockfile};
 use crate::metadata::CargoUpdateRequest;
-use crate::metadata::TreeResolver;
+use crate::metadata::{locked_metadata, resolve_tree_metadata};
 use crate::metadata::{Annotations, Cargo, VendorGenerator};
 use crate::rendering::{render_module_label, write_outputs, Renderer};
 use crate::splicing::{generate_lockfile, Splicer, SplicingManifest, WorkspaceMetadata};
@@ -263,9 +263,11 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     // is sanitized out of the digest hash by `Digest::new`.
     let config = Config::try_from_path(&opt.config)?;
 
-    let resolver_data = TreeResolver::new(cargo.clone()).generate(
+    let resolver_data = resolve_tree_metadata(
+        cargo.clone(),
         manifest_path.as_path_buf(),
         &config.supported_platform_triples,
+        config.resolver,
     )?;
 
     // Write the registry url info to the manifest now that a lockfile has been generated
@@ -278,38 +280,36 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     )?;
 
     // Write metadata to the workspace for future reuse
-    let cargo_metadata = cargo
-        .metadata_command_with_options(
-            manifest_path.as_path_buf().as_ref(),
-            vec!["--locked".to_owned()],
-        )?
-        .exec()?;
+    let cargo_metadata = locked_metadata(&cargo, manifest_path.as_path_buf().as_std_path(), false)?;
 
     // Annotate metadata
     let annotations = Annotations::new(
         cargo_metadata,
         &opt.cargo_lockfile,
         cargo_lockfile.clone(),
-        config.clone(),
         &opt.nonhermetic_root_bazel_workspace_dir,
     )?;
 
-    // Generate renderable contexts for search package
-    let context = Context::new(annotations, config.rendering.are_sources_present())?;
+    // The context of the resolution, which the lockfile records, and the one
+    // rendered from it with this workspace's configuration applied.
+    let context = Context::new(annotations, &config.supported_platform_triples)?;
 
     // Apply label_injection just before render. The Context at this point
     // contains the user's apparent labels (e.g. `@openssl//:install`); the
     // mapping rewrites them to the per-session canonical (e.g.
     // `@@openssl+v3.5.5//:install`), reflecting whatever the root module's
     // current `single_version_override` etc. resolved to.
-    let context = context.apply_label_injection_mapping(&config.label_injection_mapping)?;
+    let render_context = context
+        .clone()
+        .for_rendering(&config)?
+        .apply_label_injection_mapping(&config.label_injection_mapping)?;
 
     // Render build files
     let outputs = Renderer::new(
         Arc::new(config.rendering.clone()),
         Arc::new(config.supported_platform_triples.clone()),
     )
-    .render(&context, None)?;
+    .render(&render_context, None)?;
 
     // First ensure vendoring and rendering happen in a clean directory
     let vendor_dir_label = render_module_label(&config.rendering.crates_module_template, "BUILD")?;
@@ -363,7 +363,13 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
 
     // Write the rendering lockfile if requested.
     if let Some(lockfile) = opt.lockfile {
-        let lock_content = lock_context(context, &config, &splicing_manifest, &cargo, &opt.rustc)?;
+        let lock_content = lock_context(
+            context,
+            &config.supported_platform_triples,
+            &splicing_manifest,
+            &cargo,
+            &opt.rustc,
+        )?;
 
         write_lockfile(lock_content, &lockfile, opt.dry_run)?;
     }

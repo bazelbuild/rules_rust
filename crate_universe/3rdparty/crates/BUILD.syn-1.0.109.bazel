@@ -91,6 +91,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -124,9 +125,9 @@ rust_library(
     version = "1.0.109",
     deps = [
         ":build_script_build",
-        "@cui__proc-macro2-1.0.92//:proc_macro2",
-        "@cui__quote-1.0.37//:quote",
-        "@cui__unicode-ident-1.0.10//:unicode_ident",
+        "@cui__proc-macro2-1.0.107//:proc_macro2",
+        "@cui__quote-1.0.47//:quote",
+        "@cui__unicode-ident-1.0.27//:unicode_ident",
     ],
 )
 

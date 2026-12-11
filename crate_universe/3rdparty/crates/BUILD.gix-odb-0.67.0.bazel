@@ -76,6 +76,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -120,6 +121,6 @@ rust_library(
         "@cui__gix-quote-0.4.15//:gix_quote",
         "@cui__parking_lot-0.12.1//:parking_lot",
         "@cui__tempfile-3.19.1//:tempfile",
-        "@cui__thiserror-2.0.4//:thiserror",
+        "@cui__thiserror-2.0.21//:thiserror",
     ],
 )

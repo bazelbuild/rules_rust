@@ -76,6 +76,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -111,7 +112,7 @@ rust_library(
         "@cui__bitflags-2.4.1//:bitflags",
         "@cui__bstr-1.6.0//:bstr",
         "@cui__gix-path-0.10.14//:gix_path",
-        "@cui__thiserror-2.0.4//:thiserror",
+        "@cui__thiserror-2.0.21//:thiserror",
     ] + select({
         "@rules_rust//rust/platform:aarch64-apple-darwin": [
             "@cui__libc-0.2.172//:libc",  # cfg(not(windows))
@@ -183,6 +184,9 @@ rust_library(
             "@cui__libc-0.2.172//:libc",  # cfg(not(windows))
         ],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [
+            "@cui__libc-0.2.172//:libc",  # cfg(not(windows))
+        ],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [
             "@cui__libc-0.2.172//:libc",  # cfg(not(windows))
         ],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [

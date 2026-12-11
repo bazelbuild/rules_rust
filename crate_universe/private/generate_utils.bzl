@@ -1,5 +1,6 @@
 """Utilities directly related to the `generate` step of `cargo-bazel`."""
 
+load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
 load(
     ":common_utils.bzl",
     "CARGO_BAZEL_DEBUG",
@@ -49,6 +50,13 @@ def get_generator(repository_ctx, host_triple):
     if not use_environ and repository_ctx.attr.generator:
         generator = repository_ctx.path(Label(repository_ctx.attr.generator))
 
+        # A bootstrapped generator carries the executable's extension on
+        # Windows; a label naming it without one still finds it.
+        if not generator.exists and "win" in repository_ctx.os.name:
+            with_extension = generator.dirname.get_child(generator.basename + ".exe")
+            if with_extension.exists:
+                generator = with_extension
+
         # Resolve a few levels of symlinks to ensure we're accessing the direct binary
         for _ in range(1, 100):
             real_generator = generator.realpath
@@ -78,6 +86,7 @@ def get_generator(repository_ctx, host_triple):
             url = generator_url,
             sha256 = generator_sha256,
             executable = True,
+            auth = get_auth(repository_ctx, [generator_url]),
         )
         return output, None
 
@@ -85,6 +94,7 @@ def get_generator(repository_ctx, host_triple):
         output = output,
         url = generator_url,
         executable = True,
+        auth = get_auth(repository_ctx, [generator_url]),
     )
 
     return output, {host_triple: result.sha256}
@@ -145,7 +155,11 @@ def render_config(
             keys are [`{triple}`].
         regen_command (str, optional): An optional command to demonstrate how generated files should be regenerated.
         vendor_mode (str, optional): An optional configuration for rendirng content to be rendered into repositories.
-        generate_rules_license_metadata (bool, optional): Whether to generate rules license metadata
+        generate_rules_license_metadata (bool, optional): Whether every crate's BUILD file declares its
+            identity and license through the `package_metadata` module (a `package_metadata` target with
+            the crate's `purl` and a `license` attribute). The rules load and the license kinds
+            resolve through `@rules_rust`, so a module holding generated BUILD files needs no
+            dependency of its own.
         incompatible_no_root_alias_targets (bool, optional): Incompatibility flag. Suppresses the top-level
             `alias()` rules in the hub repository's root `BUILD.bazel` (e.g. `@crate_index//:clap`). Per-alias
             subpackages (e.g. `@crate_index//clap`) are always emitted, so flipping this flag on lets users
@@ -256,7 +270,8 @@ def compile_config(
         render_config,
         supported_platform_triples,
         repository_name,
-        repository_ctx = None):
+        repository_ctx = None,
+        resolver = "cargo"):
     """Create a config file for generating crate targets
 
     [cargo_config]: https://doc.rust-lang.org/cargo/reference/config.html
@@ -265,6 +280,7 @@ def compile_config(
         crate_annotations (dict): Extra settings to apply to crates. See
             `crates_repository.annotations` or `crates_vendor.annotations`.
         generate_binaries (bool): Whether to generate `rust_binary` targets for all bins.
+        resolver (str): The resolver computing features and dependencies, `cargo` or `cargo_tree`.
         generate_build_scripts (bool): Whether or not to globally disable build scripts.
         generate_target_compatible_with (bool): DEPRECATED: Moved to `render_config`.
         cargo_config (str): The optional contents of a [Cargo config][cargo_config].
@@ -305,6 +321,7 @@ def compile_config(
     config = struct(
         generate_binaries = generate_binaries,
         generate_build_scripts = generate_build_scripts,
+        resolver = resolver,
         annotations = annotations,
         cargo_config = cargo_config,
         rendering = _update_render_config(
@@ -331,6 +348,7 @@ def generate_config(repository_ctx):
         generate_binaries = repository_ctx.attr.generate_binaries,
         generate_build_scripts = repository_ctx.attr.generate_build_scripts,
         generate_target_compatible_with = repository_ctx.attr.generate_target_compatible_with,
+        resolver = repository_ctx.attr.resolver,
         cargo_config = _read_cargo_config(repository_ctx),
         render_config = _get_render_config(repository_ctx),
         supported_platform_triples = repository_ctx.attr.supported_platform_triples,
@@ -453,6 +471,7 @@ def execute_generator(
         skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile,
         metadata = None,
+        rendered_context_output_file = None,
         generator_label = None):
     """Execute the `cargo-bazel` binary to produce `BUILD` and `.bzl` files.
 
@@ -469,6 +488,8 @@ def execute_generator(
         hub_packages_output_file (path): Path to file where the generator should write the names of hub alias
             subpackages it produced. Always populated; the bzlmod extension reads it to learn which
             `<name>/BUILD.bazel` files to slurp into the hub repository.
+        rendered_context_output_file (path): Path to file where the generator should write the context as
+            rendered, with annotations applied, which declares the crates' sources.
         skip_cargo_lockfile_overwrite (bool): Whether to skip writing the cargo lockfile back after resolving.
             You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
             But you probably don't want to set this.
@@ -522,6 +543,9 @@ def execute_generator(
 
     if strip_internal_dependencies_from_cargo_lockfile:
         args.append("--strip-internal-dependencies-from-cargo-lockfile")
+
+    if rendered_context_output_file:
+        args.extend(["--rendered-context-output-path", rendered_context_output_file])
 
     # Some components are not required unless re-pinning is enabled
     if metadata:

@@ -76,9 +76,10 @@ Re-runnable at any time. Global flags work on any subcommand.
 | `--skip-rustfmt` | Don't manage the formatter key (use host rustfmt). |
 | `--per-package-workspaces` / `--no-per-package-workspaces` | Opt this developer in/out of per-package workspace splitting (see below). |
 | `--clippy` / `--no-clippy` | Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc's. |
+| `--root-target-query <query>` | Set the `bazel query` expression whole-workspace discovery uses instead of `//...` (see below). Pass `''` to clear it. |
 | `--clean` | Delete `<launcher-dir>/cache/` before running the rest of setup. See Troubleshooting. |
 
-The `--clippy` and `--per-package-workspaces` toggles are **per-user**: they mutate `<launcher-dir>/user_config.json` (gitignored) instead of the shared committed settings file. Two developers on the same workspace can hold different preferences without touching the checked-in configuration. Editing `user_config.json` by hand works too.
+The `--clippy`, `--per-package-workspaces` and `--root-target-query` settings are **per-user**: they mutate `<launcher-dir>/user_config.json` (gitignored) instead of the shared committed settings file. Two developers on the same workspace can hold different preferences without touching the checked-in configuration. Editing `user_config.json` by hand works too.
 
 The `vscode` subcommand adds:
 
@@ -99,6 +100,31 @@ The `vscode` subcommand adds:
   errors anywhere in the dep graph surface at their actual file paths.
 - **Format-on-save** via the Bazel-toolchain rustfmt.
 - **Workspace reload** on watched `BUILD` / `MODULE.bazel` changes.
+
+## Toolchain
+
+Everything rust-analyzer runs comes from Bazel: the `rust-analyzer` binary,
+its proc-macro server, the `rustc` it asks about each target, the standard
+library sources and `rustfmt`. A Rust install on the host is never consulted.
+
+With toolchains registered through the `rust` module extension there is
+nothing to declare. Every `rust_toolchain` it registers comes with a
+`rust_analyzer_toolchain` of the same release, fetched the first time
+rust-analyzer is set up or run and not before. The `rust_analyzer_version`
+attribute of `rust.toolchain` is no longer needed and is ignored.
+
+With a hand-written `rust_toolchain`, declare a
+[`rust_analyzer_toolchain`](./rust_analyzer_toolchain.md) beside it and
+register both. Its `rust_analyzer`, `proc_macro_srv` and `rust_src` are the
+`rust-analyzer` binary, the `rust-analyzer-proc-macro-srv` found in `libexec/`
+of the `rustc` component and the files of the `rust-src` component, all of the
+toolchain's release, and `rust_toolchain` points at your toolchain. The sysroot
+rust-analyzer sees is derived from that toolchain's, which keeps the proc-macro
+server and the compiler which built the proc-macro crates in step.
+
+The discovery build lays that sysroot out in the output base it runs in, so a
+`bazel clean` or a different `--output_base` costs a rebuild of a few symlinks
+and no setup step.
 
 ## Troubleshooting
 
@@ -151,6 +177,22 @@ package. Caveat: _dependents_ of the package you're working on aren't
 indexed, so "find usages" can miss callers in other packages.
 
 Switch any time by re-running `setup` with or without the flag.
+
+## Discovered targets
+
+Discover runs `bazel query` on the package's targets (`//pkg:all`), or
+on `//...` for the whole workspace, and builds the result. Targets
+tagged `manual` are included. Incompatible targets are skipped.
+
+In a large or mixed-language workspace, limit whole-workspace discovery
+to the targets you edit:
+
+```
+bazel run @rules_rust//tools/rust_analyzer:setup -- --root-target-query='kind("rust_.* rule", //...)' vscode
+```
+
+The query only replaces `//...`. Per-package discovery still uses the
+saved file's package.
 
 ## Debugging
 

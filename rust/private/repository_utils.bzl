@@ -14,10 +14,16 @@ load(
     "system_to_stdlib_linkflags",
 )
 load("//rust/private:known_shas.bzl", "FILE_KEY_TO_SHA")
+load(":channel_manifest.bzl", "archive_extension", "manifest_urls", "parse_manifest")
 load(":common.bzl", "DEFAULT_NIGHTLY_ISO_DATE")
 load(":semver.bzl", "semver")
 
 DEFAULT_TOOLCHAIN_NAME_PREFIX = "toolchain_for"
+
+# `.tar.xz` at the Rust project's request, see
+# https://github.com/bazelbuild/rules_rust/pull/2399: the gzip archives are
+# larger to serve and may stop being published. `urls` picks a mirror or the
+# other format.
 DEFAULT_STATIC_RUST_URL_TEMPLATES = ["https://static.rust-lang.org/dist/{}.tar.xz"]
 DEFAULT_NIGHTLY_VERSION = "nightly/{}".format(DEFAULT_NIGHTLY_ISO_DATE)
 
@@ -56,6 +62,7 @@ filegroup(
         [
             "bin/*{dylib_ext}",
             "lib/*{dylib_ext}*",
+            "lib/rustlib/{target_triple}/bin/*{dylib_ext}",
             "lib/rustlib/{target_triple}/codegen-backends/*{dylib_ext}",
             "lib/rustlib/{target_triple}/lib/*{dylib_ext}*",
             "lib/rustlib/{target_triple}/lib/*.rmeta",
@@ -101,13 +108,15 @@ filegroup(
 )
 """
 
-def BUILD_for_compiler(target_triple, include_linker = False, include_objcopy = False):
+def BUILD_for_compiler(target_triple, include_linker = False, include_objcopy = False, include_proc_macro_srv = False):
     """Emits a BUILD file the compiler archive.
 
     Args:
         target_triple (struct): The triple of the target platform
         include_linker (bool): Whether to generate targets for linkers.
         include_objcopy (bool): Whether to generate targets for rust-objcopy.
+        include_proc_macro_srv (bool): Whether to generate a target for rust-analyzer's proc-macro
+            server, which the `rustc` archive carries in `libexec/` from Rust 1.64.0.
 
     Returns:
         str: The contents of a BUILD file
@@ -118,6 +127,11 @@ def BUILD_for_compiler(target_triple, include_linker = False, include_objcopy = 
         dylib_ext = system_to_dylib_ext(target_triple.system),
         target_triple = target_triple.str,
     )]
+
+    if include_proc_macro_srv:
+        content.append(_build_file_for_rust_analyzer_proc_macro_srv.format(
+            binary_ext = system_to_binary_ext(target_triple.system),
+        ))
 
     if include_linker:
         content.append(
@@ -209,25 +223,15 @@ def BUILD_for_rustfmt(target_triple):
         binary_ext = system_to_binary_ext(target_triple.system),
     )
 
+# rust-analyzer's proc-macro server, part of the `rustc` archive. It lives in
+# `libexec/` beside the compiler's `lib/`, whose libraries it loads.
 _build_file_for_rust_analyzer_proc_macro_srv = """\
 filegroup(
-   name = "rust_analyzer_proc_macro_srv",
-   srcs = ["libexec/rust-analyzer-proc-macro-srv{binary_ext}"],
-   visibility = ["//visibility:public"],
+    name = "rust_analyzer_proc_macro_srv",
+    srcs = ["libexec/rust-analyzer-proc-macro-srv{binary_ext}"],
+    visibility = ["//visibility:public"],
 )
 """
-
-def BUILD_for_rust_analyzer_proc_macro_srv(exec_triple):
-    """Emits a BUILD file the rust_analyzer_proc_macro_srv archive.
-
-    Args:
-        exec_triple (struct): The triple of the exec platform
-    Returns:
-        str: The contents of a BUILD file
-    """
-    return _build_file_for_rust_analyzer_proc_macro_srv.format(
-        binary_ext = system_to_binary_ext(exec_triple.system),
-    )
 
 _build_file_for_clippy_template = """\
 filegroup(
@@ -323,6 +327,7 @@ rust_stdlib_filegroup(
     name = "rust_std-{target_triple}",
     srcs = glob(
         [
+            "lib/rustlib/{target_triple}/lib/*.o",
             "lib/rustlib/{target_triple}/lib/*.rlib",
             "lib/rustlib/{target_triple}/lib/*.rmeta",
             "lib/rustlib/{target_triple}/lib/*{dylib_ext}*",
@@ -364,20 +369,15 @@ load("@rules_rust//rust:toolchain.bzl", "rust_toolchain")
 
 rust_toolchain(
     name = "{toolchain_name}",
-    rust_doc = "//:rustdoc",
-    rust_std = "//:rust_std-{target_triple}",
-    rustc = "//:rustc",
+    rust_std = "{rust_std_label}",
+    rustc = "{rustc_label}",
     linker = {linker_label},
     linker_type = {linker_type},
     rust_objcopy = {rust_objcopy_label},
-    rustfmt = {rustfmt_label},
-    cargo = "//:cargo",
-    clippy_driver = "//:clippy_driver_bin",
-    cargo_clippy = "//:cargo_clippy_bin",
     llvm_cov = {llvm_cov_label},
     llvm_profdata = {llvm_profdata_label},
     llvm_lib = {llvm_lib_label},
-    rustc_lib = "//:rustc_lib",
+    rustc_lib = "{rustc_lib_label}",
     allocator_library = {allocator_library},
     global_allocator_library = {global_allocator_library},
     dlltool = {dlltool},
@@ -396,9 +396,19 @@ rust_toolchain(
     version = "{version}",
     channel = "{channel}",
     iso_date = {iso_date},
+    xcode_config = {xcode_config},
     tags = ["rust_version={version}"],
 )
 """
+
+_APPLE_SYSTEMS = ["ios", "macos", "tvos", "visionos", "watchos"]
+
+def _when_including_llvm_tools(label):
+    """A `select` taking `label` only under `bazel coverage` or `//rust/settings:always_include_llvm_tools`, \
+    so other builds do not fetch its repository."""
+    if not label:
+        return repr(None)
+    return 'select({{"@rules_rust//rust/private:include_llvm_tools": "{}", "//conditions:default": None}})'.format(label)
 
 def BUILD_for_rust_toolchain(
         name,
@@ -411,7 +421,6 @@ def BUILD_for_rust_toolchain(
         global_allocator_library = None,
         dlltool = None,
         default_edition = "",
-        include_rustfmt = False,
         include_llvm_tools = False,
         include_linker = False,
         include_objcopy = False,
@@ -419,7 +428,10 @@ def BUILD_for_rust_toolchain(
         extra_rustc_flags = None,
         extra_exec_rustc_flags = None,
         opt_level = None,
-        strip_level = None):
+        strip_level = None,
+        tools_repository = None,
+        std_repository = None,
+        llvm_tools_repository = None):
     """Emits a toolchain declaration to match an existing compiler and stdlib.
 
     Args:
@@ -435,7 +447,6 @@ def BUILD_for_rust_toolchain(
                                                   by the `allocator_library` target.
         dlltool (str, optional): Target that provides the `dlltool` binary.
         default_edition (str): Default Rust edition.
-        include_rustfmt (bool): Whether rustfmt is present in the toolchain.
         include_llvm_tools (bool): Whether llvm-tools are present in the toolchain.
         include_linker (bool): Whether a linker is available in the toolchain.
         include_objcopy (bool): Whether rust-objcopy is available in the toolchain.
@@ -446,29 +457,37 @@ def BUILD_for_rust_toolchain(
         extra_exec_rustc_flags (list, optional): Extra flags to pass to rustc in exec configuration.
         opt_level (dict, optional): Optimization level config for this toolchain.
         strip_level (dict, optional): Strip level config for this toolchain.
+        tools_repository (str, optional): The canonical name of the repository holding the compiler, its
+            libraries and the tools beside it, when it is not the repository this declaration is written to.
+        std_repository (str, optional): The canonical name of the repository holding the standard library
+            for `target_triple`, when it is not the repository this declaration is written to.
+        llvm_tools_repository (str, optional): The canonical name of the repository holding `llvm-tools`,
+            when it is not the repository this declaration is written to.
 
     Returns:
         str: A rendered template of a `rust_toolchain` declaration
     """
+    tools = "@@{}//:".format(tools_repository) if tools_repository else "//:"  # buildifier: disable=canonical-repository
+    std = "@@{}//:".format(std_repository) if std_repository else "//:"  # buildifier: disable=canonical-repository
+    llvm_tools = "@@{}//:".format(llvm_tools_repository) if llvm_tools_repository else "//:"  # buildifier: disable=canonical-repository
+
     if stdlib_linkflags == None:
         stdlib_linkflags = ", ".join([
             '"%s"' % x
             for x in system_to_stdlib_linkflags(
                 target_triple.system,
                 target_triple.abi,
+                version = version,
             )
         ])
 
-    rustfmt_label = None
-    if include_rustfmt:
-        rustfmt_label = "//:rustfmt_bin"
     llvm_cov_label = None
     llvm_profdata_label = None
     llvm_lib_label = None
     if include_llvm_tools:
-        llvm_cov_label = "//:llvm_cov_bin"
-        llvm_profdata_label = "//:llvm_profdata_bin"
-        llvm_lib_label = "//:llvm_lib"
+        llvm_cov_label = llvm_tools + "llvm_cov_bin"
+        llvm_profdata_label = llvm_tools + "llvm_profdata_bin"
+        llvm_lib_label = llvm_tools + "llvm_lib"
     allocator_library_label = None
     if allocator_library:
         allocator_library_label = allocator_library
@@ -479,15 +498,24 @@ def BUILD_for_rust_toolchain(
     linker_label = None
     linker_type = None
     if include_linker:
-        linker_label = "//:rust-lld"
+        linker_label = tools + "rust-lld"
         linker_type = "direct"
 
     rust_objcopy_label = None
     if include_objcopy:
-        rust_objcopy_label = "//:rust-objcopy"
+        rust_objcopy_label = tools + "rust-objcopy"
+
+    # Only toolchains that can run Xcode and link against an Apple SDK depend
+    # on the Xcode configuration, so no other platform ever loads it.
+    xcode_config = None
+    if exec_triple.system == "macos" and target_triple.system in _APPLE_SYSTEMS:
+        xcode_config = "@rules_rust//rust/toolchain:current_xcode_config"
 
     return _build_file_for_rust_toolchain_template.format(
         toolchain_name = name,
+        rust_std_label = std + "rust_std-" + target_triple.str,
+        rustc_label = tools + "rustc",
+        rustc_lib_label = tools + "rustc_lib",
         binary_ext = system_to_binary_ext(target_triple.system),
         staticlib_ext = system_to_staticlib_ext(target_triple.system, target_triple.abi),
         dylib_ext = system_to_dylib_ext(target_triple.system),
@@ -498,10 +526,10 @@ def BUILD_for_rust_toolchain(
         default_edition = default_edition,
         exec_triple = exec_triple.str,
         target_triple = target_triple.str,
-        rustfmt_label = repr(rustfmt_label),
-        llvm_cov_label = repr(llvm_cov_label),
-        llvm_profdata_label = repr(llvm_profdata_label),
-        llvm_lib_label = repr(llvm_lib_label),
+        xcode_config = repr(xcode_config),
+        llvm_cov_label = _when_including_llvm_tools(llvm_cov_label),
+        llvm_profdata_label = _when_including_llvm_tools(llvm_profdata_label),
+        llvm_lib_label = _when_including_llvm_tools(llvm_lib_label),
         linker_label = repr(linker_label),
         linker_type = repr(linker_type),
         rust_objcopy_label = repr(rust_objcopy_label),
@@ -512,6 +540,65 @@ def BUILD_for_rust_toolchain(
         version = version,
         channel = channel,
         iso_date = repr(iso_date),
+    )
+
+_build_file_for_clippy_toolchain_template = """\
+load("@rules_rust//rust:clippy_toolchain.bzl", "clippy_toolchain")
+
+clippy_toolchain(
+    name = "{name}",
+    clippy_driver = "{clippy_driver}",
+    cargo_clippy = {cargo_clippy},
+    rust_toolchain = "{rust_toolchain}",
+    visibility = ["//visibility:public"],
+)
+"""
+
+def BUILD_for_clippy_toolchain(name, clippy_driver, rust_toolchain, cargo_clippy = None):
+    """Emits a `clippy_toolchain` target.
+
+    Args:
+        name (str): The name of the toolchain target.
+        clippy_driver (str): The label of the `clippy-driver` binary.
+        rust_toolchain (str): The label of the `rust_toolchain` from the same release, which the toolchain takes its release from.
+        cargo_clippy (str, optional): The label of the `cargo-clippy` binary.
+
+    Returns:
+        str: The contents of a BUILD file
+    """
+    return _build_file_for_clippy_toolchain_template.format(
+        name = name,
+        clippy_driver = clippy_driver,
+        cargo_clippy = repr(cargo_clippy),
+        rust_toolchain = rust_toolchain,
+    )
+
+_build_file_for_rustdoc_toolchain_template = """\
+load("@rules_rust//rust:rustdoc_toolchain.bzl", "rustdoc_toolchain")
+
+rustdoc_toolchain(
+    name = "{name}",
+    rustdoc = "{rustdoc}",
+    rust_toolchain = "{rust_toolchain}",
+    visibility = ["//visibility:public"],
+)
+"""
+
+def BUILD_for_rustdoc_toolchain(name, rustdoc, rust_toolchain):
+    """Emits a `rustdoc_toolchain` target.
+
+    Args:
+        name (str): The name of the toolchain target.
+        rustdoc (str): The label of the `rustdoc` binary.
+        rust_toolchain (str): The label of the `rust_toolchain` from the same release, which the toolchain takes its release from.
+
+    Returns:
+        str: The contents of a BUILD file
+    """
+    return _build_file_for_rustdoc_toolchain_template.format(
+        name = name,
+        rustdoc = rustdoc,
+        rust_toolchain = rust_toolchain,
     )
 
 _build_file_for_toolchain_template = """\
@@ -591,7 +678,7 @@ def load_rustfmt(ctx, target_triple, version, iso_date):
 
     return BUILD_for_rustfmt(target_triple), sha256
 
-def load_rust_compiler(ctx, iso_date, target_triple, version, include_linker = False, include_objcopy = False):
+def load_rust_compiler(ctx, iso_date, target_triple, version, include_linker = False, include_objcopy = False, include_proc_macro_srv = False):
     """Loads a rust compiler and yields corresponding BUILD for it
 
     Args:
@@ -601,6 +688,8 @@ def load_rust_compiler(ctx, iso_date, target_triple, version, include_linker = F
         version (str): The version of the tool among \"nightly\", \"beta\", or an exact version.
         include_linker (bool): Whether to include linker targets in the output BUILD contents.
         include_objcopy (bool): Whether to include rust-objcopy targets in the output BUILD contents.
+        include_proc_macro_srv (bool): Whether to include a target for rust-analyzer's proc-macro
+            server in the output BUILD contents. See `includes_rust_analyzer_proc_macro_srv`.
 
     Returns:
         Tuple[str, Dict[str, str]]: The BUILD file contents for this compiler and compiler library
@@ -616,7 +705,7 @@ def load_rust_compiler(ctx, iso_date, target_triple, version, include_linker = F
         version = version,
     )
 
-    return BUILD_for_compiler(target_triple, include_linker, include_objcopy), sha256
+    return BUILD_for_compiler(target_triple, include_linker, include_objcopy, include_proc_macro_srv), sha256
 
 def load_clippy(ctx, iso_date, target_triple, version):
     """Loads Clippy and yields corresponding BUILD for it
@@ -689,8 +778,20 @@ def includes_rust_analyzer_proc_macro_srv(version, iso_date):
 
     return False
 
+_build_file_for_rust_src_template = """\
+filegroup(
+    name = "rust_src",
+    srcs = glob(["lib/rustlib/src/**"]),
+    visibility = ["//visibility:public"],
+)
+"""
+
 def load_rust_src(ctx, iso_date, version, sha256 = None):
-    """Loads the rust source code. Used by the rust-analyzer rust-project.json generator.
+    """Loads the sources of the standard library (`rust-src`) and yields corresponding BUILD for them.
+
+    The archive is laid out as in a sysroot, at `lib/rustlib/src`, with
+    `library/core/src/lib.rs` and friends below it. `rust_analyzer_toolchain`
+    points rust-analyzer at that `library` directory.
 
     Args:
         ctx (ctx): A repository_ctx.
@@ -699,21 +800,21 @@ def load_rust_src(ctx, iso_date, version, sha256 = None):
         sha256 (str): The sha256 value for the `rust-src` artifact
 
     Returns:
-        Dict[str, str]: A mapping of the artifact name to sha256
+        Tuple[str, Dict[str, str]]: The BUILD file contents for the sources and the sha256 of the artifact.
     """
     tool_suburl = produce_tool_suburl("rust-src", None, version, iso_date)
     url = ctx.attr.urls[0].format(tool_suburl)
 
     tool_path = produce_tool_path("rust-src", version, None)
-    archive_path = tool_path + _get_tool_extension(getattr(ctx.attr, "urls", None))
 
     is_reproducible = True
     if sha256 == None:
-        sha256s = getattr(ctx.attr, "sha256s", {})
-        sha256 = sha256s.get(archive_path, None) or FILE_KEY_TO_SHA.get(archive_path, None)
+        archive_path, sha256 = lookup_tool_sha256(ctx, "rust-src", None, version, iso_date)
         if not sha256:
-            sha256 = ""
+            sha256 = manifest_sha256(ctx, archive_path, None, version, iso_date)
             is_reproducible = False
+    else:
+        archive_path = tool_suburl + archive_extension(getattr(ctx.attr, "urls", None))
 
     result = ctx.download_and_extract(
         url,
@@ -722,42 +823,41 @@ def load_rust_src(ctx, iso_date, version, sha256 = None):
         auth = _make_auth_dict(ctx, [url]),
         stripPrefix = "{}/rust-src/lib/rustlib/src/rust".format(tool_path),
     )
-    ctx.file(
-        "lib/rustlib/src/BUILD.bazel",
-        """\
-filegroup(
-    name = "rustc_srcs",
-    srcs = glob(["**/*"]),
-    visibility = ["//visibility:public"],
-)""",
-    )
 
-    if is_reproducible:
-        return {}
-
-    return {archive_path: result.sha256}
+    return _build_file_for_rust_src_template, ({} if is_reproducible else {archive_path: result.sha256})
 
 _build_file_for_rust_analyzer_toolchain_template = """\
-load("@rules_rust//rust:toolchain.bzl", "rust_analyzer_toolchain")
+load("@rules_rust//rust:rust_analyzer_toolchain.bzl", "rust_analyzer_toolchain")
 
 rust_analyzer_toolchain(
     name = "{name}",
+    rust_analyzer = "{rust_analyzer}",
     proc_macro_srv = {proc_macro_srv},
-    rust_analyzer = {rust_analyzer},
-    rustc = "{rustc}",
-    rustc_srcs = "//lib/rustlib/src:rustc_srcs",
-    version = "{version}",
+    rust_src = "{rust_src}",
+    rust_toolchain = "{rust_toolchain}",
     visibility = ["//visibility:public"],
 )
 """
 
-def BUILD_for_rust_analyzer_toolchain(name, rustc, proc_macro_srv, version, rust_analyzer = None):
+def BUILD_for_rust_analyzer_toolchain(name, rust_analyzer, proc_macro_srv, rust_src, rust_toolchain):
+    """Emits a `rust_analyzer_toolchain` target.
+
+    Args:
+        name (str): The name of the toolchain target.
+        rust_analyzer (str): The label of the `rust-analyzer` binary.
+        proc_macro_srv (str, optional): The label of the `rust-analyzer-proc-macro-srv` binary.
+        rust_src (str): The label of the files of the `rust-src` component.
+        rust_toolchain (str): The label of the `rust_toolchain` from the same release, which the toolchain derives its sysroot from.
+
+    Returns:
+        str: The contents of a BUILD file
+    """
     return _build_file_for_rust_analyzer_toolchain_template.format(
         name = name,
-        rustc = rustc,
+        rust_analyzer = rust_analyzer,
         proc_macro_srv = repr(proc_macro_srv),
-        rust_analyzer = repr(rust_analyzer) if rust_analyzer else "None",
-        version = version,
+        rust_src = rust_src,
+        rust_toolchain = rust_toolchain,
     )
 
 _build_file_for_rustfmt_toolchain_template = """\
@@ -976,7 +1076,10 @@ def lookup_tool_sha256(
     The lookup order is:
 
     1. The sha256s dict in the context attributes;
-    2. The list of sha256 hashes populated in `//rust/private:known_shas.bzl`;
+    2. The list of sha256 hashes populated in `//rust/private:known_shas.bzl`.
+
+    `manifest_sha256` is the third step, taken by the loaders when both come
+    up empty.
 
     Args:
         repository_ctx (repository_ctx): A repository_ctx (no attrs required).
@@ -989,8 +1092,7 @@ def lookup_tool_sha256(
         str: The sha256 of the tool archive, or an empty string if the hash could not be found.
     """
     tool_suburl = produce_tool_suburl(tool_name, target_triple, version, iso_date)
-    urls = getattr(repository_ctx.attr, "urls", None)
-    archive_path = tool_suburl + _get_tool_extension(urls)
+    archive_path = tool_suburl + archive_extension(getattr(repository_ctx.attr, "urls", None))
     sha256s = getattr(repository_ctx.attr, "sha256s", dict())
 
     from_attr = sha256s.get(archive_path, None)
@@ -1002,6 +1104,40 @@ def lookup_tool_sha256(
         return archive_path, from_builtin
 
     return archive_path, ""
+
+def manifest_sha256(ctx, archive_path, target_triple, version, iso_date):
+    """The sha256 of an archive according to its release's channel manifest.
+
+    This is how an archive outside `known_shas.bzl` is verified when the
+    module extension could not record its hash as a fact: on Bazel versions
+    without facts, or for a repository rule used outside the extensions. The
+    manifest is downloaded once per repository, into `.rules_rust/`, and read
+    again for every further archive of the same release.
+
+    Args:
+        ctx (repository_ctx): A repository_ctx with the `urls` attribute, and `auth` where mirrors need it.
+        archive_path (str): The archive's key, as `lookup_tool_sha256` returns it.
+        target_triple (struct): The archive's target triple, or `None` for a target-independent archive.
+        version (str): The version of the tool among "nightly", "beta", or an exact version.
+        iso_date (str): The date of a nightly or beta release, else `None`.
+
+    Returns:
+        str: The sha256, or an empty string when the manifest cannot be fetched or does not list the archive.
+    """
+    urls = getattr(ctx.attr, "urls", DEFAULT_STATIC_RUST_URL_TEMPLATES)
+    manifest = ctx.path(".rules_rust/channel-rust-{}{}.toml".format(version, "-" + iso_date if iso_date else ""))
+    if not manifest.exists:
+        manifest_url = manifest_urls(urls, version, iso_date)
+        download = ctx.download(
+            url = manifest_url,
+            output = manifest,
+            auth = _make_auth_dict(ctx, manifest_url),
+            allow_fail = True,
+        )
+        if not download.success:
+            return ""
+    target = target_triple.str if target_triple else "*"
+    return parse_manifest(ctx.read(manifest), [target], iso_date, archive_extension(urls)).get(archive_path, "")
 
 def load_arbitrary_tool(
         ctx,
@@ -1056,12 +1192,16 @@ def load_arbitrary_tool(
 
     tool_path = produce_tool_path(tool_name, version, target_triple)
 
-    archive_path, ctx_sha256 = lookup_tool_sha256(ctx, tool_name, target_triple, version, iso_date)
+    archive_path, known_sha256 = lookup_tool_sha256(ctx, tool_name, target_triple, version, iso_date)
 
     is_reproducible = True
     if sha256 == None:
-        sha256 = ctx_sha256
-        is_reproducible = bool(ctx_sha256)
+        sha256 = known_sha256
+        if not sha256:
+            # Verified all the same, but not from the attributes, so the
+            # repository is reported as not reproducible with this hash.
+            sha256 = manifest_sha256(ctx, archive_path, target_triple, version, iso_date)
+            is_reproducible = False
 
     for subdirectory in tool_subdirectories:
         # As long as the sha256 value is consistent across calls here the
@@ -1122,16 +1262,6 @@ def _make_auth_dict(ctx, urls):
     for url in urls:
         ret[url] = auth
     return ret
-
-def _get_tool_extension(urls = None):
-    if urls == None:
-        urls = DEFAULT_STATIC_RUST_URL_TEMPLATES
-    if urls[0][-7:] == ".tar.gz":
-        return ".tar.gz"
-    elif urls[0][-7:] == ".tar.xz":
-        return ".tar.xz"
-    else:
-        return ""
 
 def select_rust_version(versions):
     """Select the highest priority version for a list of Rust versions

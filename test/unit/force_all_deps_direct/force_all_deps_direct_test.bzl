@@ -1,50 +1,47 @@
 """Unittest to verify that we can treat all dependencies as direct dependencies"""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_library")
-load("//test/unit:common.bzl", "assert_action_mnemonic", "assert_argv_contains_prefix")
 load("//test/unit/force_all_deps_direct:generator.bzl", "generator")
 
-def _force_all_deps_direct_rustc_flags_test(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    action = tut.actions[1]
-    assert_action_mnemonic(env, action, "Rustc")
-    assert_argv_contains_prefix(
-        env,
-        action,
-        "--extern=transitive",
-    )
-    return analysistest.end(env)
+def _force_all_deps_direct_rustc_flags_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    action.argv().contains_predicate(matching.str_startswith("--extern=transitive"))
 
-force_all_deps_direct_test = analysistest.make(_force_all_deps_direct_rustc_flags_test)
-
-def _force_all_deps_direct_test():
-    rust_library(
-        name = "direct",
+def _force_all_deps_direct_rustc_flags_test(name):
+    util.helper_target(
+        rust_library,
+        name = name + "_direct",
         srcs = ["direct.rs"],
+        crate_name = "direct",
         edition = "2018",
-        deps = [":transitive"],
+        deps = [name + "_transitive"],
     )
 
-    rust_library(
-        name = "transitive",
+    util.helper_target(
+        rust_library,
+        name = name + "_transitive",
         srcs = ["transitive.rs"],
+        crate_name = "transitive",
         edition = "2018",
     )
 
-    generator(
-        name = "generate",
-        deps = [":direct"],
+    util.helper_target(
+        generator,
+        name = name + "_generate",
+        deps = [name + "_direct"],
         tags = [
             "no-clippy",
             "no-unpretty",
         ],
     )
 
-    force_all_deps_direct_test(
-        name = "force_all_deps_direct_rustc_flags_test",
-        target_under_test = ":generate",
+    analysis_test(
+        name = name,
+        impl = _force_all_deps_direct_rustc_flags_test_impl,
+        target = name + "_generate",
     )
 
 def force_all_deps_direct_test_suite(name):
@@ -53,11 +50,9 @@ def force_all_deps_direct_test_suite(name):
     Args:
         name: Name of the macro.
     """
-    _force_all_deps_direct_test()
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":force_all_deps_direct_rustc_flags_test",
+            _force_all_deps_direct_rustc_flags_test,
         ],
     )

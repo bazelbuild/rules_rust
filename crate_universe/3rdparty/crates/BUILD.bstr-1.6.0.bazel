@@ -81,6 +81,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -113,7 +114,7 @@ rust_library(
     }),
     version = "1.6.0",
     deps = [
-        "@cui__memchr-2.6.4//:memchr",
+        "@cui__memchr-2.8.3//:memchr",
         "@cui__regex-automata-0.3.3//:regex_automata",
     ],
 )

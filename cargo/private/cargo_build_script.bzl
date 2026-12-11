@@ -4,10 +4,11 @@ load("@apple_support//lib:apple_support.bzl", "apple_support")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//cargo/private:cargo_toolchain.bzl", "cargo_version_mismatch", "find_cargo")
 load("//rust:defs.bzl", "rust_common")
-load("//rust:rust_common.bzl", "BuildInfo", "CrateGroupInfo", "DepInfo")
+load("//rust:rust_common.bzl", "BuildInfo", "DepInfo")
 
 # buildifier: disable=bzl-visibility
 load(
@@ -423,7 +424,7 @@ def _cargo_build_script_impl(ctx):
         script_data.append(target[DefaultInfo].files)
         script_data.append(target[DefaultInfo].default_runfiles.files)
 
-    workspace_name = ctx.label.workspace_name
+    workspace_name = ctx.label.repo_name
     if not workspace_name:
         workspace_name = ctx.workspace_name
 
@@ -474,7 +475,6 @@ def _cargo_build_script_impl(ctx):
         "NUM_JOBS": "1",
         "OPT_LEVEL": compilation_mode_opt_level,
         "RUSTC": toolchain.rustc.path,
-        "RUSTDOC": toolchain.rust_doc.path,
         "TARGET": toolchain.target_flag_value,
         # OUT_DIR is set by the runner itself, rather than on the action.
     })
@@ -505,10 +505,16 @@ def _cargo_build_script_impl(ctx):
         cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
     else:
         cc_toolchain, feature_configuration = None, None
-    linker, _, link_args, linker_env = get_linker_and_args(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None)
-    env.update(**linker_env)
-    env["LD"] = linker
-    env["LDFLAGS"] = " ".join(_pwd_flags(link_args))
+    fallbacks = {}
+    if cc_toolchain or toolchain.linker:
+        linker, _, link_args, linker_env = get_linker_and_args(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None)
+        env.update(**linker_env)
+        env["LD"] = linker
+        env["LDFLAGS"] = " ".join(_pwd_flags(link_args))
+    else:
+        # Neither a C/C++ toolchain nor the Rust toolchain provides a linker.
+        env["LDFLAGS"] = ""
+        fallbacks["LD"] = "_fallback_ld"
 
     # Defaults for cxx flags.
     env["ARFLAGS"] = ""
@@ -516,11 +522,11 @@ def _cargo_build_script_impl(ctx):
     env["CXXFLAGS"] = ""
     fallback_tools = []
     if not cc_toolchain:
-        fallbacks = {
+        fallbacks.update({
             "AR": "_fallback_ar",
             "CC": "_fallback_cc",
             "CXX": "_fallback_cxx",
-        }
+        })
         for key, attr in fallbacks.items():
             tool = getattr(ctx.executable, attr)
             if not tool:
@@ -666,28 +672,33 @@ def _cargo_build_script_impl(ctx):
     build_script_inputs.extend(ctx.files.build_script_env_files)
     args.add_all(ctx.files.build_script_env_files, format_each = "--input_dep_env_path=%s")
 
+    # `OUT_DIR`s of dependency build scripts. Their paths reach this script
+    # through `DEP_*` variables and may be forwarded into its own outputs, so
+    # the runner is told about each one to tokenize such paths (see
+    # `redact_paths` in `cargo_build_script_runner`). The token key is the
+    # `short_path`, which carries no configuration and is what `rustc.bzl`
+    # registers the matching `--subst` entry under.
+    dep_out_dirs = {}
     for dep in ctx.attr.link_deps:
         if rust_common.dep_info in dep and dep[rust_common.dep_info].dep_env:
             dep_env_file = dep[rust_common.dep_info].dep_env
             args.add(dep_env_file, format = "--input_dep_env_path=%s")
             build_script_inputs.append(dep_env_file)
             for dep_build_info in dep[rust_common.dep_info].transitive_build_infos.to_list():
-                build_script_inputs.append(dep_build_info.out_dir)
+                if dep_build_info.out_dir:
+                    dep_out_dirs[dep_build_info.out_dir] = None
 
-    for dep in ctx.attr.deps:
-        dep_infos = []
-        if DepInfo in dep:
-            dep_infos = [dep[DepInfo]]
-        else:
-            dep_infos = [
-                dep_variant_info.dep_info
-                for dep_variant_info in dep[CrateGroupInfo].dep_variant_infos.to_list()
-                if dep_variant_info.dep_info
-            ]
+    for dep_build_info in ctx.attr.script[DepInfo].transitive_build_infos.to_list():
+        if dep_build_info.out_dir:
+            dep_out_dirs[dep_build_info.out_dir] = None
 
-        for dep_info in dep_infos:
-            for dep_build_info in dep_info.transitive_build_infos.to_list():
-                build_script_inputs.append(dep_build_info.out_dir)
+    build_script_inputs.extend(dep_out_dirs.keys())
+    for dep_out_dir in dep_out_dirs.keys():
+        args.add_all(
+            [dep_out_dir],
+            format_each = "--dep_out_dir={}=%s".format(dep_out_dir.short_path),
+            expand_directories = False,
+        )
 
     experimental_symlink_execroot = ctx.attr._experimental_symlink_execroot[BuildSettingInfo].value or \
                                     _feature_enabled(ctx, "symlink-exec-root")
@@ -729,7 +740,7 @@ def _cargo_build_script_impl(ctx):
         ],
         inputs = depset(build_script_inputs, transitive = [runfiles_inputs]),
         mnemonic = "CargoBuildScriptRun",
-        progress_message = "Running Cargo build script {}".format(pkg_name),
+        progress_message = "Running Cargo build script %{label} (CargoBuildScriptRun)",
         env = env,
         toolchain = None,
         use_default_shell_env = use_default_shell_env,
@@ -798,11 +809,6 @@ cargo_build_script = rule(
             cfg = "target",
             executable = True,
         ),
-        "deps": attr.label_list(
-            doc = "The Rust build-dependencies of the crate",
-            providers = [[DepInfo], [CrateGroupInfo]],
-            cfg = "exec",
-        ),
         "emit_warnings": attr.bool(
             doc = dedent("""\
                 Whether to forward `cargo::warning=` lines from the build script to stderr.
@@ -846,15 +852,15 @@ cargo_build_script = rule(
                 These strings are subject to Make variable expansion for predefined
                 source/output path variables like `$location`, `$execpath`, and
                 `$rootpath`. This expansion is useful if you wish to pass a generated
-                file of arguments to rustc: `@$(location //package:target)`.
+                file of arguments to rustc: `@$(execpath //package:target)`.
             """),
         ),
         "script": attr.label(
-            doc = "The binary script to run, generally a `rust_binary` target.",
+            doc = "The `rust_binary` build script target to run.",
             executable = True,
             mandatory = True,
             cfg = "exec",
-            providers = [rust_common.crate_info],
+            providers = [rust_common.crate_info, DepInfo],
         ),
         "tools": attr.label_list(
             doc = "Tools required by the build script.",
@@ -940,16 +946,21 @@ cargo_build_script = rule(
             allow_files = True,
             default = Label("//cargo/private:no_cxx"),
         ),
+        "_fallback_ld": attr.label(
+            cfg = "exec",
+            executable = True,
+            allow_files = True,
+            default = Label("//cargo/private:no_ld"),
+        ),
         "_out_dir_volatile_file_basenames": attr.label(
             default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
         ),
     },
     fragments = ["cpp"],
     toolchains = [
-        str(Label("//rust:toolchain_type")),
+        config_common.toolchain_type(rust_common.toolchain_type, mandatory = True),
         config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
-        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-    ],
+    ] + use_cc_toolchain(mandatory = False),
 )
 
 def _merge_env_dict(prefix_dict, suffix_dict):

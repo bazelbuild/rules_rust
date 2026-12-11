@@ -82,6 +82,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -124,7 +125,7 @@ rust_library(
         "@cui__memmap2-0.9.5//:memmap2",
         "@cui__parking_lot-0.12.1//:parking_lot",
         "@cui__smallvec-1.15.0//:smallvec",
-        "@cui__thiserror-2.0.4//:thiserror",
+        "@cui__thiserror-2.0.21//:thiserror",
         "@cui__uluru-3.0.0//:uluru",
     ] + select({
         "@rules_rust//rust/platform:aarch64-apple-darwin": [
@@ -204,6 +205,9 @@ rust_library(
         ],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [
             "@cui__gix-tempfile-16.0.0//:gix_tempfile",  # riscv32imc-unknown-none-elf
+        ],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [
+            "@cui__gix-tempfile-16.0.0//:gix_tempfile",  # riscv64gc-unknown-fuchsia
         ],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [
             "@cui__gix-tempfile-16.0.0//:gix_tempfile",  # riscv64gc-unknown-linux-gnu

@@ -1,45 +1,15 @@
 {
-  "checksum": "be1e6c697aad19587ab3f42b71bc7fc5a25d1b8484901470d80b295696272231",
+  "checksum": "4250ab625c6f9a5e8d64feea5fd46d586d5b5e351d4febcfd2d46f22147d9666",
   "conditions": {
-    "aarch64-apple-darwin": [
-      "aarch64-apple-darwin"
-    ],
-    "aarch64-unknown-linux-gnu": [
-      "aarch64-unknown-linux-gnu"
-    ],
-    "cfg(target_os = \"linux\")": [
-      "aarch64-unknown-linux-gnu",
-      "x86_64-unknown-linux-gnu",
-      "x86_64-unknown-nixos-gnu"
-    ],
-    "wasm32-unknown-unknown": [
-      "wasm32-unknown-unknown"
-    ],
-    "wasm32-wasip1": [
-      "wasm32-wasip1"
-    ],
-    "x86_64-pc-windows-msvc": [
-      "x86_64-pc-windows-msvc"
-    ],
-    "x86_64-unknown-linux-gnu": [
-      "x86_64-unknown-linux-gnu"
-    ],
-    "x86_64-unknown-nixos-gnu": [
-      "x86_64-unknown-nixos-gnu"
-    ]
+    "cfg(target_os = \"linux\")": ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "x86_64-unknown-nixos-gnu"]
   },
   "crates": {
     "autocfg 1.1.0": {
-      "common_attrs": {
-        "edition": "2015"
-      },
+      "common_attrs": {"edition": "2015"},
       "library_target_name": "autocfg",
       "license": "Apache-2.0 OR MIT",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "autocfg",
       "package_url": "https://github.com/cuviper/autocfg",
       "repository": {
@@ -50,28 +20,20 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "autocfg",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "autocfg", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "1.1.0"
     },
     "bitflags 1.3.2": {
       "common_attrs": {
-        "crate_features": [
-          "default"
-        ],
+        "crate_features": ["default"],
         "edition": "2018"
       },
       "library_target_name": "bitflags",
       "license": "MIT/Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "bitflags",
       "package_url": "https://github.com/bitflags/bitflags",
       "repository": {
@@ -82,25 +44,17 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "bitflags",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "bitflags", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "1.3.2"
     },
     "cfg-if 1.0.0": {
-      "common_attrs": {
-        "edition": "2018"
-      },
+      "common_attrs": {"edition": "2018"},
       "library_target_name": "cfg_if",
       "license": "MIT/Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "cfg-if",
       "package_url": "https://github.com/alexcrichton/cfg-if",
       "repository": {
@@ -111,10 +65,7 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "cfg_if",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "cfg_if", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "1.0.0"
@@ -125,10 +76,7 @@
           "common": [],
           "selects": {
             "cfg(target_os = \"linux\")": [
-              {
-                "id": "nix 0.26.2",
-                "target": "nix"
-              }
+              {"id": "nix 0.26.2", "target": "nix"}
             ]
           }
         },
@@ -139,10 +87,10 @@
       "repository": null,
       "targets": [
         {
-          "Library": {
-            "crate_name": "conditional_deps",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "conditional_deps", "crate_root": "src/lib.rs"}
+        },
+        {
+          "Binary": {"crate_name": "conditional-deps", "crate_root": "src/main.rs"}
         }
       ],
       "version": "0.1.0"
@@ -150,23 +98,14 @@
     "libc 0.2.146": {
       "build_script_attrs": {},
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "extra_traits",
-          "std"
-        ],
+        "crate_features": ["default", "extra_traits", "std"],
         "edition": "2015",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
       "library_target_name": "libc",
       "license": "MIT OR Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "libc",
       "package_url": "https://github.com/rust-lang/libc",
       "repository": {
@@ -177,16 +116,10 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "libc",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "libc", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
       ],
       "version": "0.2.146"
@@ -194,27 +127,18 @@
     "memoffset 0.7.1": {
       "build_script_attrs": {
         "deps": [
-          {
-            "id": "autocfg 1.1.0",
-            "target": "autocfg"
-          }
+          {"id": "autocfg 1.1.0", "target": "autocfg"}
         ]
       },
       "common_attrs": {
-        "crate_features": [
-          "default"
-        ],
+        "crate_features": ["default"],
         "edition": "2015",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
       "library_target_name": "memoffset",
       "license": "MIT",
       "license_file": "LICENSE",
-      "license_ids": [
-        "MIT"
-      ],
+      "license_ids": ["MIT"],
       "name": "memoffset",
       "package_url": "https://github.com/Gilnaa/memoffset",
       "repository": {
@@ -225,16 +149,10 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "memoffset",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "memoffset", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
       ],
       "version": "0.7.1"
@@ -279,39 +197,19 @@
           "zerocopy"
         ],
         "deps": [
-          {
-            "id": "bitflags 1.3.2",
-            "target": "bitflags"
-          },
-          {
-            "id": "cfg-if 1.0.0",
-            "target": "cfg_if"
-          },
-          {
-            "id": "libc 0.2.146",
-            "target": "libc"
-          },
-          {
-            "id": "memoffset 0.7.1",
-            "target": "memoffset"
-          },
-          {
-            "id": "pin-utils 0.1.0",
-            "target": "pin_utils"
-          },
-          {
-            "id": "static_assertions 1.1.0",
-            "target": "static_assertions"
-          }
+          {"id": "bitflags 1.3.2", "target": "bitflags"},
+          {"id": "cfg-if 1.0.0", "target": "cfg_if"},
+          {"id": "libc 0.2.146", "target": "libc"},
+          {"id": "memoffset 0.7.1", "target": "memoffset"},
+          {"id": "pin-utils 0.1.0", "target": "pin_utils"},
+          {"id": "static_assertions 1.1.0", "target": "static_assertions"}
         ],
         "edition": "2018"
       },
       "library_target_name": "nix",
       "license": "MIT",
       "license_file": "LICENSE",
-      "license_ids": [
-        "MIT"
-      ],
+      "license_ids": ["MIT"],
       "name": "nix",
       "package_url": "https://github.com/nix-rust/nix",
       "repository": {
@@ -322,25 +220,17 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "nix",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "nix", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "0.26.2"
     },
     "pin-utils 0.1.0": {
-      "common_attrs": {
-        "edition": "2018"
-      },
+      "common_attrs": {"edition": "2018"},
       "library_target_name": "pin_utils",
       "license": "MIT OR Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "pin-utils",
       "package_url": "https://github.com/rust-lang-nursery/pin-utils",
       "repository": {
@@ -351,25 +241,17 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "pin_utils",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "pin_utils", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "0.1.0"
     },
     "static_assertions 1.1.0": {
-      "common_attrs": {
-        "edition": "2015"
-      },
+      "common_attrs": {"edition": "2015"},
       "library_target_name": "static_assertions",
       "license": "MIT OR Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "static_assertions",
       "package_url": "https://github.com/nvzqz/static-assertions-rs",
       "repository": {
@@ -380,20 +262,24 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "static_assertions",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "static_assertions", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "1.1.0"
     }
   },
-  "direct_deps": [
-    "nix 0.26.2"
-  ],
+  "direct_deps": ["nix 0.26.2"],
   "direct_dev_deps": [],
-  "workspace_members": {
-    "conditional-deps 0.1.0": ""
-  }
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "manifests": "sha256:14af64abc07e6c0550978308eb936814fa295ad3ed4a64846eba9beebe901b74",
+    "resolution": "sha256:f34d1831138399dbc6fbb80a6db774c47442c2a02791ededba8a2ebceb5073e7",
+    "resolver_version": "2",
+    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+  },
+  "workspace_members": {"conditional-deps 0.1.0": ""}
 }

@@ -76,6 +76,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -108,9 +109,9 @@ rust_library(
     }),
     version = "11.1.0",
     deps = [
-        "@cui__semver-1.0.26//:semver",
+        "@cui__semver-1.0.28//:semver",
         "@cui__serde-1.0.229//:serde",
-        "@cui__toml-1.1.0-spec-1.1.0//:toml",
-        "@cui__url-2.5.4//:url",
+        "@cui__toml-1.2.1-spec-1.1.0//:toml",
+        "@cui__url-2.5.8//:url",
     ],
 )

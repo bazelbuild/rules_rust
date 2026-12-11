@@ -1,6 +1,7 @@
 """Unit tests for repository_utils.bzl."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("@rules_testing//lib:analysis_test.bzl", "test_suite")
+load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("//rust/platform:triple.bzl", "triple")
 
 # buildifier: disable=bzl-visibility
@@ -14,144 +15,140 @@ load(
 
 _PLATFORM_TRIPLE = triple("x86_64-unknown-linux-gnu")
 
-def _produce_tool_suburl_test_impl(ctx):
-    env = unittest.begin(ctx)
-    asserts.equals(
-        env,
-        "2020-05-22/rust-std-nightly-x86_64-unknown-linux-gnu",
+def _produce_tool_suburl_test_impl(env):
+    env.expect.that_str(
         produce_tool_suburl(
             iso_date = "2020-05-22",
             tool_name = "rust-std",
             version = "nightly",
             target_triple = _PLATFORM_TRIPLE,
         ),
-    )
-    asserts.equals(
-        env,
-        "rust-std-nightly-x86_64-unknown-linux-gnu",
+    ).equals("2020-05-22/rust-std-nightly-x86_64-unknown-linux-gnu")
+    env.expect.that_str(
         produce_tool_suburl(
             tool_name = "rust-std",
             version = "nightly",
             target_triple = _PLATFORM_TRIPLE,
         ),
-    )
-    asserts.equals(
-        env,
-        "2020-05-22/rust-src-nightly",
+    ).equals("rust-std-nightly-x86_64-unknown-linux-gnu")
+    env.expect.that_str(
         produce_tool_suburl(
             iso_date = "2020-05-22",
             tool_name = "rust-src",
             version = "nightly",
             target_triple = None,
         ),
-    )
-    asserts.equals(
-        env,
-        "rust-src-nightly",
+    ).equals("2020-05-22/rust-src-nightly")
+    env.expect.that_str(
         produce_tool_suburl(
             tool_name = "rust-src",
             version = "nightly",
             target_triple = None,
         ),
-    )
-    asserts.equals(
-        env,
-        "rust-src-1.54.0",
+    ).equals("rust-src-nightly")
+    env.expect.that_str(
         produce_tool_suburl(
             iso_date = "2021-08-15",
             tool_name = "rust-src",
             version = "1.54.0",
             target_triple = None,
         ),
-    )
-    return unittest.end(env)
+    ).equals("rust-src-1.54.0")
 
-def _produce_tool_path_test_impl(ctx):
-    env = unittest.begin(ctx)
-    asserts.equals(
-        env,
-        "rust-std-nightly-x86_64-unknown-linux-gnu",
+def _produce_tool_suburl_test(name):
+    unit_test(
+        name = name,
+        impl = _produce_tool_suburl_test_impl,
+    )
+
+def _produce_tool_path_test_impl(env):
+    env.expect.that_str(
         produce_tool_path(
             tool_name = "rust-std",
             version = "nightly",
             target_triple = _PLATFORM_TRIPLE,
         ),
-    )
-    asserts.equals(
-        env,
-        "rust-src-nightly",
+    ).equals("rust-std-nightly-x86_64-unknown-linux-gnu")
+    env.expect.that_str(
         produce_tool_path(
             tool_name = "rust-src",
             version = "nightly",
             target_triple = None,
         ),
+    ).equals("rust-src-nightly")
+
+def _produce_tool_path_test(name):
+    unit_test(
+        name = name,
+        impl = _produce_tool_path_test_impl,
     )
-    return unittest.end(env)
 
-def _lookup_tool_sha256_test_impl(ctx):
-    env = unittest.begin(ctx)
-
+def _lookup_tool_sha256_test_impl(env):
     # Release version included in //rust/private:known_shas.bzl
-    asserts.equals(
-        env,
-        ("rustc-1.80.0-x86_64-unknown-linux-gnu.tar.xz", "ef1692e3d67236868d32ef26f96f47792b1c3a3f9747bbe05c63742464307c4f"),
+    env.expect.that_collection(
         lookup_tool_sha256(
-            ctx,
+            env.ctx,
             tool_name = "rustc",
             target_triple = _PLATFORM_TRIPLE,
-            version = "1.80.0",
-            iso_date = "2024-06-13",
+            version = "1.98.0",
+            iso_date = "2026-08-20",
         ),
-    )
+    ).contains_exactly([
+        "rustc-1.98.0-x86_64-unknown-linux-gnu.tar.xz",
+        "0e37cb339f447fc44d6d781073bacacebfdc5612f2600e4c7e84c266f5f3aced",
+    ]).in_order()
 
     # Values in //rust/private:known_shas.bzl override sha256 arg
-    asserts.equals(
-        env,
-        ("rustc-1.80.0-x86_64-unknown-linux-gnu.tar.xz", "ef1692e3d67236868d32ef26f96f47792b1c3a3f9747bbe05c63742464307c4f"),
+    env.expect.that_collection(
         lookup_tool_sha256(
-            ctx,
+            env.ctx,
             tool_name = "rustc",
             target_triple = _PLATFORM_TRIPLE,
-            version = "1.80.0",
-            iso_date = "2024-06-13",
+            version = "1.98.0",
+            iso_date = "2026-08-20",
         ),
-    )
+    ).contains_exactly([
+        "rustc-1.98.0-x86_64-unknown-linux-gnu.tar.xz",
+        "0e37cb339f447fc44d6d781073bacacebfdc5612f2600e4c7e84c266f5f3aced",
+    ]).in_order()
 
     # Nightly version included in //rust/private:known_shas.bzl
-    asserts.equals(
-        env,
-        ("2024-06-13/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz", "d925acda44aa5f2b5e37a6a17aa3fdea4e190f0078ed33cc7db2d2ee6c2d0010"),
+    env.expect.that_collection(
         lookup_tool_sha256(
-            ctx,
+            env.ctx,
             tool_name = "rust-std",
             target_triple = _PLATFORM_TRIPLE,
             version = "nightly",
-            iso_date = "2024-06-13",
+            iso_date = "2026-08-20",
         ),
-    )
+    ).contains_exactly([
+        "2026-08-20/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz",
+        "b702c297f09a7cd3dd39974ce7418996e94264770401339a051c35a25c1ce2d4",
+    ]).in_order()
 
     # Lookup failure (returns "") for a nightly version not included in //rust/private:known_shas.bzl
-    asserts.equals(
-        env,
-        ("2077-13-33/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz", ""),
+    env.expect.that_collection(
         lookup_tool_sha256(
-            ctx,
+            env.ctx,
             tool_name = "rust-std",
             target_triple = _PLATFORM_TRIPLE,
             version = "nightly",
             iso_date = "2077-13-33",
         ),
+    ).contains_exactly([
+        "2077-13-33/rust-std-nightly-x86_64-unknown-linux-gnu.tar.xz",
+        "",
+    ]).in_order()
+
+def _lookup_tool_sha256_test(name):
+    unit_test(
+        name = name,
+        impl = _lookup_tool_sha256_test_impl,
     )
 
-    return unittest.end(env)
-
-def _select_rust_version_test_impl(ctx):
-    env = unittest.begin(ctx)
-
+def _select_rust_version_test_impl(env):
     # Show stable releases take highest priority
-    asserts.equals(
-        env,
-        "1.66.0",
+    env.expect.that_str(
         select_rust_version(
             versions = [
                 "1.66.0",
@@ -159,36 +156,31 @@ def _select_rust_version_test_impl(ctx):
                 "nightly/2022-12-15",
             ],
         ),
-    )
+    ).equals("1.66.0")
 
     # Show nightly releases take priority over beta
-    asserts.equals(
-        env,
-        "nightly/2022-12-15",
+    env.expect.that_str(
         select_rust_version(
             versions = [
                 "beta/2022-12-15",
                 "nightly/2022-12-15",
             ],
         ),
-    )
+    ).equals("nightly/2022-12-15")
 
     # Show single versions are safely used.
     for version in ["1.66.0", "beta/2022-12-15", "nightly/2022-12-15"]:
-        asserts.equals(
-            env,
-            version,
+        env.expect.that_str(
             select_rust_version(
                 versions = [version],
             ),
-        )
+        ).equals(version)
 
-    return unittest.end(env)
-
-produce_tool_suburl_test = unittest.make(_produce_tool_suburl_test_impl)
-produce_tool_path_test = unittest.make(_produce_tool_path_test_impl)
-lookup_tool_sha256_test = unittest.make(_lookup_tool_sha256_test_impl)
-select_rust_version_test = unittest.make(_select_rust_version_test_impl)
+def _select_rust_version_test(name):
+    unit_test(
+        name = name,
+        impl = _select_rust_version_test_impl,
+    )
 
 def repository_utils_test_suite(name):
     """Entry-point macro called from the BUILD file.
@@ -196,25 +188,12 @@ def repository_utils_test_suite(name):
     Args:
         name (str): Name of the macro.
     """
-    produce_tool_suburl_test(
-        name = "produce_tool_suburl_test",
-    )
-    produce_tool_path_test(
-        name = "produce_tool_path_test",
-    )
-    lookup_tool_sha256_test(
-        name = "lookup_tool_sha256_test",
-    )
-    select_rust_version_test(
-        name = "select_rust_version_test",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            "produce_tool_suburl_test",
-            "produce_tool_path_test",
-            "lookup_tool_sha256_test",
-            "select_rust_version_test",
+            _produce_tool_suburl_test,
+            _produce_tool_path_test,
+            _lookup_tool_sha256_test,
+            _select_rust_version_test,
         ],
     )

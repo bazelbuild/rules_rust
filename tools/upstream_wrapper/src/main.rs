@@ -5,6 +5,7 @@ use std::process::{exit, Command};
 const WRAPPED_TOOL_NAME: &str = env!("WRAPPED_TOOL_NAME");
 const WRAPPED_TOOL_TARGET: &str = env!("WRAPPED_TOOL_TARGET");
 const WRAPPED_TOOL_ROOTPATH: &str = env!("WRAPPED_TOOL_ROOTPATH");
+const WRAPPED_TOOL_PATH_TARGETS: &str = env!("WRAPPED_TOOL_PATH_TARGETS");
 
 #[cfg(not(target_os = "windows"))]
 const PATH_SEPARATOR: &str = ":";
@@ -12,11 +13,14 @@ const PATH_SEPARATOR: &str = ":";
 const PATH_SEPARATOR: &str = ";";
 
 fn main() {
-    let wrapped_tool_path: PathBuf = runfiles::Runfiles::create()
+    let runfiles = runfiles::Runfiles::create();
+    let wrapped_tool_path: PathBuf = runfiles
+        .as_ref()
+        .map_err(|_| ())
         .and_then(|runfiles| {
-            let path = runfiles::rlocation!(runfiles, WRAPPED_TOOL_TARGET).unwrap();
+            let path = runfiles::rlocation!(runfiles, WRAPPED_TOOL_TARGET).ok_or(())?;
             if !path.exists() {
-                return Err(runfiles::RunfilesError::RunfileNotFound(path));
+                return Err(());
             }
             Ok(path)
         })
@@ -36,10 +40,20 @@ fn main() {
     let tool_directory = wrapped_tool_path
         .parent()
         .expect("parent directory of tool binary");
-    let old_path = std::env::var_os("PATH").unwrap_or_default();
     let mut new_path = OsString::from(tool_directory);
+    if let Ok(runfiles) = &runfiles {
+        for target in WRAPPED_TOOL_PATH_TARGETS.split_whitespace() {
+            if let Some(directory) = runfiles::rlocation!(runfiles, target)
+                .as_deref()
+                .and_then(std::path::Path::parent)
+            {
+                new_path.push(PATH_SEPARATOR);
+                new_path.push(directory);
+            }
+        }
+    }
     new_path.push(PATH_SEPARATOR);
-    new_path.push(&old_path);
+    new_path.push(std::env::var_os("PATH").unwrap_or_default());
 
     let working_directory = std::env::var_os("BUILD_WORKING_DIRECTORY")
         .map(PathBuf::from)

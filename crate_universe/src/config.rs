@@ -542,10 +542,9 @@ pub(crate) struct AnnotationsProvidedByPackage {
 }
 
 impl CrateAnnotations {
-    pub(crate) fn apply_defaults_from_package_metadata(
-        &mut self,
-        pkg_metadata: &serde_json::Value,
-    ) {
+    /// Fills in whatever this annotation leaves unset from `bazel`, the
+    /// `[package.metadata.bazel]` table of the crate's own manifest.
+    pub(crate) fn apply_defaults_from_package_metadata(&mut self, bazel: &serde_json::Value) {
         #[deny(unused_variables)]
         let AnnotationsProvidedByPackage {
             gen_build_script,
@@ -564,7 +563,7 @@ impl CrateAnnotations {
             build_script_rundir,
             additive_build_file_content,
             extra_aliased_targets,
-        } = match AnnotationsProvidedByPackage::deserialize(&pkg_metadata["bazel"]) {
+        } = match AnnotationsProvidedByPackage::deserialize(bazel) {
             Ok(annotations) => annotations,
             // Ignore bad annotations. The set of supported annotations evolves
             // over time across different versions of crate_universe, and we
@@ -626,7 +625,7 @@ impl CrateId {
 impl From<&Package> for CrateId {
     fn from(package: &Package) -> Self {
         Self {
-            name: package.name.clone(),
+            name: package.name.to_string(),
             version: package.version.clone(),
         }
     }
@@ -743,12 +742,36 @@ impl<'de> Visitor<'de> for GenBinariesVisitor {
     }
 }
 
+/// The resolver computing each crate's features and dependencies per platform.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Resolver {
+    /// Cargo's own feature resolver, run in-process.
+    #[default]
+    Cargo,
+
+    /// `cargo tree` output parsed through a rustc wrapper, as before the
+    /// in-process resolver. An opt-out for one release in case of a defect.
+    CargoTree,
+}
+
+impl Resolver {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Workspace specific settings to control how targets are generated
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Config {
     /// Whether to generate `rust_binary` targets for all bins by default
     pub(crate) generate_binaries: bool,
+
+    /// The resolver computing features and dependencies. The default is left
+    /// out of the serialized form so it does not enter the lockfile digest.
+    #[serde(default, skip_serializing_if = "Resolver::is_default")]
+    pub(crate) resolver: Resolver,
 
     /// Whether or not to generate Cargo build scripts by default
     pub(crate) generate_build_scripts: bool,
@@ -980,15 +1003,16 @@ impl CrateNameAndVersionReq {
     }
 
     /// Compares a [CrateNameAndVersionReq] against a [cargo_metadata::Package].
-    pub fn matches(&self, package: &Package) -> bool {
+    /// Whether the annotation applies to the crate `name` at `version`.
+    pub fn matches_crate(&self, name: &str, version: &semver::Version) -> bool {
         // If the package name does not match, it's obviously
         // not the right package
-        if self.name != "*" && self.name != package.name {
+        if self.name != "*" && self.name != name {
             return false;
         }
 
         // First see if the package version matches exactly
-        if package.version.to_string() == self.version_req_string.original {
+        if version.to_string() == self.version_req_string.original {
             return true;
         }
 
@@ -1004,7 +1028,7 @@ impl CrateNameAndVersionReq {
 
         // Next, check to see if the version provided is a semver req and
         // check if the package matches the condition
-        self.version_req_string.parsed.matches(&package.version)
+        self.version_req_string.parsed.matches(version)
     }
 }
 
@@ -1030,10 +1054,10 @@ mod test {
         let id = CrateNameAndVersionReq::new("mock-pkg".to_owned(), "0.1.0".parse().unwrap());
 
         package.version = cargo_metadata::semver::Version::new(0, 1, 0);
-        assert!(id.matches(&package));
+        assert!(id.matches_crate(&package.name, &package.version));
 
         package.version = cargo_metadata::semver::Version::new(1, 0, 0);
-        assert!(!id.matches(&package));
+        assert!(!id.matches_crate(&package.name, &package.version));
     }
 
     #[test]
@@ -1067,14 +1091,14 @@ mod test {
         let mut package = mock_cargo_metadata_package();
         package.version = cargo_metadata::semver::Version::new(1, 0, 0);
         let id = CrateNameAndVersionReq::new("mock-pkg".to_owned(), "*".parse().unwrap());
-        assert!(id.matches(&package));
+        assert!(id.matches_crate(&package.name, &package.version));
 
         let mut prerelease = mock_cargo_metadata_package();
         prerelease.version = cargo_metadata::semver::Version::parse("1.0.0-pre.0").unwrap();
-        assert!(id.matches(&prerelease));
+        assert!(id.matches_crate(&prerelease.name, &prerelease.version));
 
         let id = CrateNameAndVersionReq::new("mock-pkg".to_owned(), "<1".parse().unwrap());
-        assert!(!id.matches(&package));
+        assert!(!id.matches_crate(&package.name, &package.version));
     }
 
     #[test]

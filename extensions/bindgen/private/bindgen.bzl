@@ -20,6 +20,7 @@ load(
     "CPP_COMPILE_ACTION_NAME",
 )
 load("@rules_cc//cc:defs.bzl", "CcInfo", "cc_library")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
@@ -272,14 +273,17 @@ def _rust_bindgen_impl(ctx):
     rust_toolchain = ctx.toolchains[Label("@rules_rust//rust:toolchain_type")]
     user_flags = [f.split("=")[0] for f in ctx.attr.bindgen_flags]
 
-    # Ignore `nightly` or `beta` versions.
-    if rust_toolchain.version and rust_toolchain.version[0].isdigit():
+    # Ignore `nightly` or `beta` versions (`version_semver` is `None` for channel labels).
+    version_semver = getattr(rust_toolchain, "version_semver", None)
+    if version_semver:
         # Pass `--rust-target` so bindgen knows the actual toolchain version.
         # Without this, bindgen defaults to it's built-in `LATEST_STABLE_RUST`
         # which may be older than the actual toolchain version and would
         # reject newer editions (e.g. edition 2024 requires `rust-target >= 1.85.0`).
+        # bindgen only accepts `MAJOR.MINOR[.PATCH]`, so drop any pre-release
+        # (`-nightly`) or build-metadata (`+...`) part of the version.
         if "--rust-target" not in user_flags:
-            args.add("--rust-target=%s" % rust_toolchain.version)
+            args.add("--rust-target=%d.%d.%d" % (version_semver.major, version_semver.minor, version_semver.patch))
 
     if "--rust-edition" not in user_flags:
         args.add("--rust-edition=%s" % rust_toolchain.default_edition)
@@ -454,7 +458,7 @@ def _rust_bindgen_impl(ctx):
         ),
         outputs = [output] + ([c_output] if wrap_static_fns else []),
         mnemonic = "RustBindgen",
-        progress_message = "Generating bindings for {}..".format(header.path),
+        progress_message = "Generating bindings for %{label} (RustBindgen)",
         env = env,
         arguments = [args],
         tools = tools,
@@ -531,18 +535,42 @@ rust_bindgen = rule(
         config_common.toolchain_type("//:toolchain_type"),
         config_common.toolchain_type("@rules_rust//rust:toolchain_type"),
         config_common.toolchain_type("@rules_rust//rust/rustfmt:toolchain_type", mandatory = False),
-        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type"),
-    ],
+    ] + use_cc_toolchain(),
 )
 
+def _rlocationpath(file, workspace_name):
+    if file.short_path.startswith("../"):
+        return file.short_path[len("../"):]
+
+    return "{}/{}".format(workspace_name, file.short_path)
+
 def _rust_bindgen_toolchain_impl(ctx):
-    return platform_common.ToolchainInfo(
+    make_variables = {}
+    if ctx.executable.bindgen:
+        make_variables.update({
+            "BINDGEN": ctx.executable.bindgen.path,
+            "BINDGEN_RLOCATIONPATH": _rlocationpath(ctx.executable.bindgen, ctx.workspace_name),
+        })
+    if ctx.executable.clang:
+        make_variables.update({
+            "CLANG": ctx.executable.clang.path,
+            "CLANG_RLOCATIONPATH": _rlocationpath(ctx.executable.clang, ctx.workspace_name),
+        })
+    make_variable_info = platform_common.TemplateVariableInfo(make_variables)
+
+    toolchain = platform_common.ToolchainInfo(
         bindgen = ctx.executable.bindgen,
         clang = ctx.executable.clang,
         libclang = ctx.attr.libclang,
         libstdcxx = ctx.attr.libstdcxx,
         default_rustfmt = ctx.attr.default_rustfmt,
+        make_variables = make_variable_info,
     )
+
+    return [
+        toolchain,
+        make_variable_info,
+    ]
 
 rust_bindgen_toolchain = rule(
     _rust_bindgen_toolchain_impl,
@@ -573,6 +601,10 @@ toolchain(
 
 This toolchain will then need to be registered in the current `WORKSPACE`.
 For additional information, see the [Bazel toolchains documentation](https://docs.bazel.build/versions/master/toolchains.html).
+
+`$(BINDGEN)` and `$(BINDGEN_RLOCATIONPATH)` and, when `clang` is set, `$(CLANG)`
+and `$(CLANG_RLOCATIONPATH)` are available as Make variables to targets which
+list `@rules_rust_bindgen//:toolchain_type` in `toolchains`.
 """,
     attrs = {
         "bindgen": attr.label(

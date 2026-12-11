@@ -31,9 +31,9 @@ load(":providers.bzl", "CrateGroupInfo", "CrateInfo", "DepInfo", "DepVariantInfo
 #
 # Note: Code in `.github/workflows/crate_universe.yaml` looks for this line, if
 # you remove it or change its format, you will also need to update that code.
-DEFAULT_RUST_VERSION = "1.98.0"
+DEFAULT_RUST_VERSION = "1.100.1"
 
-DEFAULT_NIGHTLY_ISO_DATE = "2026-08-20"
+DEFAULT_NIGHTLY_ISO_DATE = "2026-11-26"
 
 def _create_crate_info(**kwargs):
     """A constructor for a `CrateInfo` provider
@@ -109,6 +109,8 @@ rust_common = struct(
     # and `ctx.toolchains[rust_common.cargo_toolchain_type]`.
     toolchain_type = Label("//rust:toolchain_type"),
     cargo_toolchain_type = Label("//cargo:toolchain_type"),
+    clippy_toolchain_type = Label("//rust/clippy:toolchain_type"),
+    rustdoc_toolchain_type = Label("//rust/rustdoc:toolchain_type"),
     rust_analyzer_toolchain_type = Label("//rust/rust_analyzer:toolchain_type"),
     rustfmt_toolchain_type = Label("//rust/rustfmt:toolchain_type"),
 )

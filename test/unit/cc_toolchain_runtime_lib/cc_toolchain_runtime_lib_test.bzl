@@ -31,13 +31,18 @@ test_cc_config = rule(
     provides = [CcToolchainConfigInfo],
 )
 
+_LINK_INPUTS_FLAG = str(Label("//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs"))
+
 def _with_extra_toolchain_transition_impl(_settings, attr):
-    return {"//command_line_option:extra_toolchains": [attr.extra_toolchain]}
+    return {
+        "//command_line_option:extra_toolchains": [attr.extra_toolchain],
+        _LINK_INPUTS_FLAG: attr.prune_link_inputs,
+    }
 
 with_extra_toolchain_transition = transition(
     implementation = _with_extra_toolchain_transition_impl,
     inputs = [],
-    outputs = ["//command_line_option:extra_toolchains"],
+    outputs = ["//command_line_option:extra_toolchains", _LINK_INPUTS_FLAG],
 )
 
 DepActionsInfo = provider(
@@ -54,6 +59,10 @@ with_extra_toolchain = rule(
     implementation = _with_extra_toolchain_impl,
     attrs = {
         "extra_toolchain": attr.label(),
+        "prune_link_inputs": attr.bool(
+            doc = "The value of `incompatible_do_not_include_link_inputs_in_rlib_compile_inputs`.",
+            default = True,
+        ),
         "target": attr.label(cfg = with_extra_toolchain_transition),
     },
 )
@@ -70,6 +79,12 @@ def _inputs_analysis_test_impl(ctx):
             any([input.path.endswith("/" + expected) for input in inputs]),
             "error: expected '{}' to be in inputs: '{}'".format(expected, inputs),
         )
+    for unexpected in ctx.attr.unexpected_inputs:
+        asserts.false(
+            env,
+            any([input.path.endswith("/" + unexpected) for input in inputs]),
+            "error: expected '{}' not to be in inputs: '{}'".format(unexpected, inputs),
+        )
 
     return analysistest.end(env)
 
@@ -78,6 +93,7 @@ inputs_analysis_test = analysistest.make(
     doc = """An analysistest to examine the inputs of a library target.""",
     attrs = {
         "expected_inputs": attr.string_list(),
+        "unexpected_inputs": attr.string_list(),
     },
 )
 
@@ -145,7 +161,7 @@ def runtime_libs_test(name):
         all_files = ":empty",
         compiler_files = ":empty",
         dwp_files = ":empty",
-        linker_files = ":empty",
+        linker_files = ":linker_file",
         objcopy_files = ":empty",
         strip_files = ":empty",
         supports_param_files = 0,
@@ -157,7 +173,7 @@ def runtime_libs_test(name):
     native.toolchain(
         name = "%s/test_cc_toolchain" % name,
         toolchain = ":%s/test_cc_toolchain_impl" % name,
-        toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+        toolchain_type = "@rules_cc//cc:toolchain_type",
     )
 
     rust_shared_library(
@@ -177,7 +193,7 @@ def runtime_libs_test(name):
     inputs_analysis_test(
         name = "%s/shared_library" % name,
         target_under_test = "%s/_shared_library" % name,
-        expected_inputs = ["dummy.so"],
+        expected_inputs = ["dummy.so", "linker_file"],
     )
 
     rust_static_library(
@@ -197,7 +213,44 @@ def runtime_libs_test(name):
     inputs_analysis_test(
         name = "%s/static_library" % name,
         target_under_test = "%s/_static_library" % name,
-        expected_inputs = ["dummy.a"],
+        expected_inputs = ["dummy.a", "linker_file"],
+    )
+
+    # An rlib is never linked, so neither the linker's files nor the runtime
+    # libs are inputs of its compile action.
+    rust_library(
+        name = "%s/__library" % name,
+        edition = "2018",
+        srcs = ["lib.rs"],
+        tags = ["manual", "nobuild"],
+    )
+
+    with_extra_toolchain(
+        name = "%s/_library" % name,
+        extra_toolchain = ":%s/test_cc_toolchain" % name,
+        target = "%s/__library" % name,
+        tags = ["manual"],
+    )
+
+    inputs_analysis_test(
+        name = "%s/library" % name,
+        target_under_test = "%s/_library" % name,
+        unexpected_inputs = ["dummy.a", "dummy.so", "linker_file"],
+    )
+
+    # With the incompatible flag flipped off an rlib takes them as before.
+    with_extra_toolchain(
+        name = "%s/_library_legacy" % name,
+        extra_toolchain = ":%s/test_cc_toolchain" % name,
+        prune_link_inputs = False,
+        target = "%s/__library" % name,
+        tags = ["manual"],
+    )
+
+    inputs_analysis_test(
+        name = "%s/library_legacy" % name,
+        target_under_test = "%s/_library_legacy" % name,
+        expected_inputs = ["dummy.a", "linker_file"],
     )
 
     # A doc test links like a binary, so it needs the static runtime lib named
