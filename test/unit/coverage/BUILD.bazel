@@ -4,7 +4,7 @@ load(":coverage_test.bzl", "collector_platform_test", "collector_probe", "platfo
 
 collector_platform_test(
     name = "collector_platform_test",
-    target_under_test = ":collector",
+    target = ":collector",
 )
 
 collector_probe(

@@ -1,53 +1,68 @@
 """Starlark tests for `rust_toolchain.strip_level`"""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_binary")
-load(
-    "//test/unit:common.bzl",
-    "assert_action_mnemonic",
-    "assert_argv_contains",
-)
 
-def _strip_level_test_impl(ctx, expected_level):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _strip_level_test_impl(env, target):
+    env.expect.that_target(target).action_named("Rustc").contains_at_least_args([
+        "--codegen=strip=" + env.ctx.attr.expected_level,
+    ])
 
-    action = target.actions[0]
-    assert_action_mnemonic(env, action, "Rustc")
+def _strip_level_test(name, compilation_mode, expected_level):
+    util.helper_target(
+        write_file,
+        name = name + "_main",
+        out = name + "_main.rs",
+        content = [
+            "fn main() {}",
+            "",
+        ],
+    )
 
-    assert_argv_contains(env, action, "--codegen=strip={}".format(expected_level))
-    return analysistest.end(env)
+    util.helper_target(
+        rust_binary,
+        name = name + "_bin",
+        srcs = [":" + name + "_main.rs"],
+        edition = "2021",
+    )
 
-def _strip_level_for_dbg_test_impl(ctx):
-    return _strip_level_test_impl(ctx, "none")
+    analysis_test(
+        name = name,
+        impl = _strip_level_test_impl,
+        target = ":" + name + "_bin",
+        config_settings = {
+            "//command_line_option:compilation_mode": compilation_mode,
+        },
+        attrs = {
+            "expected_level": attr.string(mandatory = True),
+        },
+        attr_values = {
+            "expected_level": expected_level,
+        },
+    )
 
-_strip_level_for_dbg_test = analysistest.make(
-    _strip_level_for_dbg_test_impl,
-    config_settings = {
-        "//command_line_option:compilation_mode": "dbg",
-    },
-)
+def _strip_level_for_dbg_test(name):
+    _strip_level_test(
+        name = name,
+        compilation_mode = "dbg",
+        expected_level = "none",
+    )
 
-def _strip_level_for_fastbuild_test_impl(ctx):
-    return _strip_level_test_impl(ctx, "none")
+def _strip_level_for_fastbuild_test(name):
+    _strip_level_test(
+        name = name,
+        compilation_mode = "fastbuild",
+        expected_level = "none",
+    )
 
-_strip_level_for_fastbuild_test = analysistest.make(
-    _strip_level_for_fastbuild_test_impl,
-    config_settings = {
-        "//command_line_option:compilation_mode": "fastbuild",
-    },
-)
-
-def _strip_level_for_opt_test_impl(ctx):
-    return _strip_level_test_impl(ctx, "debuginfo")
-
-_strip_level_for_opt_test = analysistest.make(
-    _strip_level_for_opt_test_impl,
-    config_settings = {
-        "//command_line_option:compilation_mode": "opt",
-    },
-)
+def _strip_level_for_opt_test(name):
+    _strip_level_test(
+        name = name,
+        compilation_mode = "opt",
+        expected_level = "debuginfo",
+    )
 
 def strip_level_test_suite(name):
     """Entry-point macro called from the BUILD file.
@@ -55,41 +70,11 @@ def strip_level_test_suite(name):
     Args:
         name (str): The name of the test suite.
     """
-    write_file(
-        name = "bin_main",
-        out = "main.rs",
-        content = [
-            "fn main() {}",
-            "",
-        ],
-    )
-
-    rust_binary(
-        name = "bin",
-        srcs = [":main.rs"],
-        edition = "2021",
-    )
-
-    _strip_level_for_dbg_test(
-        name = "strip_level_for_dbg_test",
-        target_under_test = ":bin",
-    )
-
-    _strip_level_for_fastbuild_test(
-        name = "strip_level_for_fastbuild_test",
-        target_under_test = ":bin",
-    )
-
-    _strip_level_for_opt_test(
-        name = "strip_level_for_opt_test",
-        target_under_test = ":bin",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":strip_level_for_dbg_test",
-            ":strip_level_for_fastbuild_test",
-            ":strip_level_for_opt_test",
+            _strip_level_for_dbg_test,
+            _strip_level_for_fastbuild_test,
+            _strip_level_for_opt_test,
         ],
     )
