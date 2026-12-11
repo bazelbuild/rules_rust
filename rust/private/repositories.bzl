@@ -1,7 +1,7 @@
 """Repository rules and macros for defining Rust toolchains."""
 
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("//rust/platform:triple.bzl", "get_host_triple", "triple")
+load("//rust/platform:triple.bzl", "triple")
 load("//rust/platform:triple_mappings.bzl", "triple_to_constraint_set")
 load("//rust/private:common.bzl", "rust_common")
 load("//rust/private:nightly_versions.bzl", "NIGHTLY_VERSION_TRANSITIONS")
@@ -9,7 +9,6 @@ load(
     "//rust/private:repository_utils.bzl",
     "BUILD_for_cargo_toolchain",
     "BUILD_for_clippy_toolchain",
-    "BUILD_for_rust_analyzer_proc_macro_srv",
     "BUILD_for_rust_analyzer_toolchain",
     "BUILD_for_rust_toolchain",
     "BUILD_for_rustdoc_toolchain",
@@ -29,7 +28,6 @@ load(
     "load_rust_stdlib",
     "load_rustc_dev_nightly",
     "load_rustfmt",
-    "select_rust_version",
     "toolchain_repository_hub",
 )
 load("//rust/private:semver.bzl", "semver")
@@ -55,12 +53,14 @@ _COMPACT_WINDOWS_NAMES = True
 # repository, keyed by the name of their target there. They come from the
 # same Rust release as `rustc` and must stay
 # with it (`rustdoc` and `clippy-driver` are rustc drivers which must match
-# `rustc` exactly), so they are registered with the same constraints and
-# target settings as the `rust_toolchain` they accompany and resolve in
-# lockstep.
+# `rustc` exactly, and rust-analyzer's proc-macro server loads the libraries
+# of the `rustc` which built the proc-macro crates), so they are registered
+# with the same constraints and target settings as the `rust_toolchain` they
+# accompany and resolve in lockstep.
 COMPANION_TOOLCHAIN_TYPES = {
     "cargo_toolchain": "@rules_rust//cargo:toolchain_type",
     "clippy_toolchain": "@rules_rust//rust/clippy:toolchain_type",
+    "rust_analyzer_toolchain": "@rules_rust//rust/rust_analyzer:toolchain_type",
     "rustdoc_toolchain": "@rules_rust//rust/rustdoc:toolchain_type",
 }
 
@@ -71,10 +71,12 @@ COMPANION_TOOLCHAIN_TYPES = {
 # standard library of the execution platform, so that `rustc` run without
 # `--sysroot` finds `std` from its real location. It is shared by every target
 # triple of the execution platform; the standard library of another target
-# triple is fetched into a repository of its own; Cargo and Clippy are fetched
-# only once a `cargo_toolchain` or `clippy_toolchain` is analyzed, which
-# happens only for targets which run them. rustfmt is not part of a
-# toolchain: `rustfmt_toolchain` has a repository of its own, with the
+# triple is fetched into a repository of its own; Cargo, Clippy and
+# rust-analyzer (with the sources of the standard library it reads) are
+# fetched only once a `cargo_toolchain`, `clippy_toolchain` or
+# `rust_analyzer_toolchain` is analyzed, which happens only for targets which
+# run them, and llvm-tools only under `bazel coverage`. rustfmt is not part
+# of a toolchain: `rustfmt_toolchain` has a repository of its own, with the
 # compiler its build requires.
 #
 # The names are those of the archives on the static file server
@@ -87,24 +89,34 @@ COMPONENT = struct(
     cargo = "cargo",
     clippy = "clippy",
     llvm_tools = "llvm-tools",
+    rust_analyzer = "rust-analyzer-preview",
     rust_mingw = "rust-mingw",
+    rust_src = "rust-src",
     rust_std = "rust-std",
     rustc = "rustc",
     rustc_dev = "rustc-dev",
 )
 
-COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.llvm_tools, COMPONENT.rust_mingw, COMPONENT.rust_std, COMPONENT.rustc_dev]
+COMPILER_COMPONENTS = [COMPONENT.rustc, COMPONENT.rust_mingw, COMPONENT.rust_std, COMPONENT.rustc_dev]
+LLVM_TOOLS_COMPONENTS = [COMPONENT.llvm_tools]
 CARGO_COMPONENTS = [COMPONENT.cargo]
 CLIPPY_COMPONENTS = [COMPONENT.clippy]
+RUST_ANALYZER_COMPONENTS = [COMPONENT.rust_analyzer, COMPONENT.rust_src]
 TARGET_COMPONENTS = [COMPONENT.rust_std, COMPONENT.rustc_dev]
-ALL_COMPONENTS = COMPILER_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS
+ALL_COMPONENTS = COMPILER_COMPONENTS + LLVM_TOOLS_COMPONENTS + CARGO_COMPONENTS + CLIPPY_COMPONENTS + RUST_ANALYZER_COMPONENTS
+
+# The repository holding rust-analyzer and `rust-src`, named apart from the
+# archives since it holds two of them.
+RUST_ANALYZER_REPOSITORY = "rust_analyzer"
 
 # The repositories shared by the target triples of a toolchain, by the
-# component which names them (`<name>__rustc`, ...) and the components they
+# suffix which names them (`<name>__rustc`, ...) and the components they
 # download.
 _SHARED_REPOSITORIES = {
     COMPONENT.cargo: CARGO_COMPONENTS,
     COMPONENT.clippy: CLIPPY_COMPONENTS,
+    COMPONENT.llvm_tools: LLVM_TOOLS_COMPONENTS,
+    RUST_ANALYZER_REPOSITORY: RUST_ANALYZER_COMPONENTS,
     COMPONENT.rustc: COMPILER_COMPONENTS,
 }
 
@@ -171,7 +183,8 @@ def rust_register_toolchains(
         global_allocator_library (str, optional): Target that provides allocator functions when global allocator is used with cc_common.link.
         dlltool (str, optional): Target that provides the `dlltool` binary used to generate import libraries. Defaults to the `dlltool.exe` shipped in `rust-mingw` when both the exec and target triples are `*-pc-windows-gnu`. See `rust_toolchain.dlltool`.
         rustfmt_version (str, optional): The version of rustfmt. If none is supplied and only a single version in `versions` is given, then this defaults to that version, otherwise will default to the default nightly version.
-        rust_analyzer_version (str, optional): The version of Rustc to pair with rust-analyzer.
+        rust_analyzer_version (str, optional): Deprecated and ignored. A `rust_analyzer_toolchain` of the same release
+            accompanies every `rust_toolchain` registered here, as `clippy_toolchain` and `rustdoc_toolchain` do.
         sha256s (str, optional): A dict associating tool subdirectories to sha256 hashes.
         extra_target_triples (list or map, optional): Additional rust-style targets that this set of
             toolchains should support. If a map, values should be (optional) target_compatible_with lists for that particular target triple.
@@ -206,12 +219,15 @@ def rust_register_toolchains(
         if not has_nightly:
             fail("rustc-dev components were requested but no \"nightly\" is being registered. Please update `versions` to include a nightly version.")
 
-    if not rust_analyzer_version:
-        rust_analyzer_version = select_rust_version(versions)
+    if rust_analyzer_version:
+        # buildifier: disable=print
+        print((
+            "`rust_analyzer_version` is deprecated and ignored: a `rust_analyzer_toolchain` of the " +
+            "same release now accompanies every `rust_toolchain`. Remove it from `rust_register_toolchains` " +
+            "or the `rust.toolchain` tag."
+        ))
 
     aliases = dict(aliases)
-
-    rust_analyzer_repo_name = "rust_analyzer_{}".format(rust_analyzer_version.replace("/", "-"))
 
     toolchain_names = []
     toolchain_labels = {}
@@ -219,22 +235,6 @@ def rust_register_toolchains(
     toolchain_types = {}
     exec_compatible_with_by_toolchain = {}
     target_compatible_with_by_toolchain = {}
-
-    # rust-analyzer toolchain
-    maybe(
-        rust_analyzer_toolchain_tools_repository,
-        name = rust_analyzer_repo_name + "_tools",
-        version = rust_analyzer_version,
-        urls = urls,
-        sha256s = sha256s,
-    )
-    toolchain_names.append(rust_analyzer_repo_name)
-    toolchain_labels[rust_analyzer_repo_name] = "@{}_tools//:rust_analyzer_toolchain".format(
-        rust_analyzer_repo_name,
-    )
-    exec_compatible_with_by_toolchain[rust_analyzer_repo_name] = []
-    target_compatible_with_by_toolchain[rust_analyzer_repo_name] = []
-    toolchain_types[rust_analyzer_repo_name] = "@rules_rust//rust/rust_analyzer:toolchain_type"
 
     # Rust toolchains per exec triple
     for exec_triple, name in toolchain_triples.items():
@@ -360,11 +360,12 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
     "components": attr.string_list(
         doc = (
             "The archives of the release to download into this repository, among `rustc`, `llvm-tools`, " +
-            "`rust-mingw`, `cargo`, `clippy`, `rust-std` and `rustc-dev`. Each is downloaded only " +
+            "`rust-mingw`, `cargo`, `clippy`, `rust-analyzer-preview`, `rust-src`, `rust-std` and `rustc-dev`. " +
+            "Each is downloaded only " +
             "where the release and the attributes call for it (`rustc-dev` needs `dev_components`, " +
             "`rust-mingw` a `*-pc-windows-gnu` platform, ...). The toolchains declared here (see `declare_toolchains`) " +
             "take the components not downloaded from `rustc_anchor`, `std_anchor`, " +
-            "`cargo_anchor` and `clippy_anchor`. The default downloads everything into one " +
+            "`cargo_anchor`, `clippy_anchor`, `llvm_tools_anchor` and `rust_analyzer_anchor`. The default downloads everything into one " +
             "self-contained repository."
         ),
         default = ALL_COMPONENTS,
@@ -372,8 +373,8 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
     "declare_toolchains": attr.bool(
         doc = (
             "Whether to declare the `rust_toolchain` for `target_triple` and the `cargo_toolchain`, " +
-            "`clippy_toolchain` and `rustdoc_toolchain` accompanying it. A repository which only holds " +
-            "components for the toolchains of other repositories leaves this unset."
+            "`clippy_toolchain`, `rustdoc_toolchain` and `rust_analyzer_toolchain` accompanying it. A repository " +
+            "which only holds components for the toolchains of other repositories leaves this unset."
         ),
         default = True,
     ),
@@ -403,19 +404,34 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
     "global_allocator_library": attr.string(
         doc = "Target that provides allocator functions when a global allocator is used with [`cc_common.link`](https://bazel.build/rules/lib/toplevel/cc_common#link).",
     ),
+    "llvm_tools_anchor": attr.label(
+        doc = (
+            "A label to any file in the repository holding the `llvm-tools` component when it is not in " +
+            "`components`. The `rust_toolchain` declared here takes `llvm-cov`, `llvm-profdata` and their " +
+            "libraries from there under `bazel coverage` only, so other builds do not fetch that repository."
+        ),
+    ),
     "netrc": attr.string(
         doc = ".netrc file to use for authentication; mirrors the eponymous attribute from http_archive",
     ),
     "opt_level": attr.string_dict(
         doc = "Rustc optimization levels. For more details see the documentation for `rust_toolchain.opt_level`.",
     ),
+    "rust_analyzer_anchor": attr.label(
+        doc = (
+            "A label to any file in the repository holding the `rust-analyzer-preview` and `rust-src` " +
+            "components when they are not in `components`. The `rust_analyzer_toolchain` declared here " +
+            "takes rust-analyzer and the sources of the standard library from there, so that repository " +
+            "is fetched only when rust-analyzer is set up."
+        ),
+    ),
     "rustc_anchor": attr.label(
         doc = (
-            "A label to any file in the repository holding the `rustc` component (and `llvm-tools` and " +
+            "A label to any file in the repository holding the `rustc` component (and " +
             "`rust-mingw`) when it is not in `components`. The `rust_toolchain` declared here takes the " +
             "compiler, its libraries and its tools from there, so one download serves every target triple. " +
-            "A repository holding `clippy` without `rustc` links that repository's libraries beside " +
-            "`clippy-driver`, which loads them relative to its own location."
+            "A repository holding `clippy` or `rust-analyzer-preview` without `rustc` links that repository's " +
+            "libraries beside `clippy-driver` and `rust-analyzer`, which load them relative to their own location."
         ),
     ),
     "sha256s": attr.string_dict(
@@ -571,10 +587,16 @@ def _rust_toolchain_tools_repository_impl(ctx):
     std_anchor = None if COMPONENT.rust_std in components else ctx.attr.std_anchor
     cargo_anchor = None if COMPONENT.cargo in components else ctx.attr.cargo_anchor
     clippy_anchor = None if COMPONENT.clippy in components else ctx.attr.clippy_anchor
+    llvm_tools_anchor = None if COMPONENT.llvm_tools in components else ctx.attr.llvm_tools_anchor
+    rust_analyzer_anchor = None if COMPONENT.rust_analyzer in components else ctx.attr.rust_analyzer_anchor
     has_rustc = COMPONENT.rustc in components or bool(rustc_anchor)
     has_std = COMPONENT.rust_std in components or bool(std_anchor)
     has_cargo = COMPONENT.cargo in components or bool(cargo_anchor)
     has_clippy = COMPONENT.clippy in components or bool(clippy_anchor)
+    has_rust_analyzer = COMPONENT.rust_analyzer in components or bool(rust_analyzer_anchor)
+
+    # The proc-macro server ships in the `rustc` archive from Rust 1.64.0.
+    include_proc_macro_srv = includes_rust_analyzer_proc_macro_srv(version, iso_date)
 
     def tool_label(repository, target):
         """The label of `target` in `repository` (a `Label` in it), or in this repository when `None`."""
@@ -585,15 +607,15 @@ def _rust_toolchain_tools_repository_impl(ctx):
         return "//:{}".format(target)
 
     # A rustc driver loads `librustc_driver` relative to its own real path
-    # (see `//rust/private:sysroot.bzl`), so a repository holding Clippy
-    # without the compiler links the compiler repository's libraries beside
-    # `clippy-driver`, as a rustup toolchain has them. Resolving a path in
-    # another repository may restart this rule, so it happens before any
-    # download.
+    # (see `//rust/private:sysroot.bzl`), and so does the `rust-analyzer`
+    # of a release, so a repository holding Clippy or rust-analyzer without
+    # the compiler links the compiler repository's libraries beside the
+    # binary, as a rustup toolchain has them. Resolving a path in another
+    # repository may restart this rule, so it happens before any download.
     compiler_root = None
-    if COMPONENT.clippy in components and COMPONENT.rustc not in components:
+    if COMPONENT.rustc not in components and (COMPONENT.clippy in components or COMPONENT.rust_analyzer in components):
         if not rustc_anchor:
-            fail("{}: `clippy` without `rustc` in `components` needs `rustc_anchor`, whose libraries `clippy-driver` loads".format(ctx.name))
+            fail("{}: `clippy` or `rust-analyzer-preview` without `rustc` in `components` needs `rustc_anchor`, whose libraries the binaries load".format(ctx.name))
         compiler_root = _repository_root(ctx, rustc_anchor)
 
     build_components = []
@@ -606,6 +628,7 @@ def _rust_toolchain_tools_repository_impl(ctx):
             version = version,
             include_linker = include_linker,
             include_objcopy = include_objcopy,
+            include_proc_macro_srv = include_proc_macro_srv,
         )
         build_components.append(rustc_content)
         sha256s.update(rustc_sha256)
@@ -631,6 +654,27 @@ def _rust_toolchain_tools_repository_impl(ctx):
         )
         build_components.append(cargo_content)
         sha256s.update(cargo_sha256)
+
+    if COMPONENT.rust_analyzer in components:
+        rust_analyzer_content, rust_analyzer_sha256 = load_rust_analyzer(
+            ctx = ctx,
+            iso_date = iso_date,
+            target_triple = exec_triple,
+            version = version,
+        )
+        build_components.append(rust_analyzer_content)
+        sha256s.update(rust_analyzer_sha256)
+        if compiler_root:
+            _link_compiler_libraries(ctx, compiler_root, exec_triple)
+
+    if COMPONENT.rust_src in components:
+        rust_src_content, rust_src_sha256 = load_rust_src(
+            ctx = ctx,
+            iso_date = iso_date,
+            version = version,
+        )
+        build_components.append(rust_src_content)
+        sha256s.update(rust_src_sha256)
 
     if include_llvm_tools and COMPONENT.llvm_tools in components:
         llvm_tools_content, llvm_tools_sha256 = load_llvm_tools(
@@ -702,7 +746,8 @@ def _rust_toolchain_tools_repository_impl(ctx):
             default_edition = ctx.attr.edition,
             tools_repository = rustc_anchor.repo_name if rustc_anchor else None,
             std_repository = std_anchor.repo_name if std_anchor else None,
-            include_llvm_tools = include_llvm_tools,
+            llvm_tools_repository = llvm_tools_anchor.repo_name if llvm_tools_anchor else None,
+            include_llvm_tools = include_llvm_tools and (COMPONENT.llvm_tools in components or bool(llvm_tools_anchor)),
             include_linker = include_linker,
             include_objcopy = include_objcopy,
             extra_rustc_flags = ctx.attr.extra_rustc_flags,
@@ -715,8 +760,8 @@ def _rust_toolchain_tools_repository_impl(ctx):
         ))
 
         # The companions accompany the `rust_toolchain` from the same release.
-        # Cargo states the release itself; Clippy and rustdoc take theirs from
-        # the `rust_toolchain` they derive their sysroot from.
+        # Cargo states the release itself; Clippy, rustdoc and rust-analyzer
+        # take theirs from the `rust_toolchain` they derive their sysroot from.
         if has_cargo:
             build_components.append(BUILD_for_cargo_toolchain(
                 name = "cargo_toolchain",
@@ -739,6 +784,15 @@ def _rust_toolchain_tools_repository_impl(ctx):
             rustdoc = tool_label(rustc_anchor, "rustdoc"),
             rust_toolchain = "//:rust_toolchain",
         ))
+
+        if has_rust_analyzer:
+            build_components.append(BUILD_for_rust_analyzer_toolchain(
+                name = "rust_analyzer_toolchain",
+                rust_analyzer = tool_label(rust_analyzer_anchor, "rust_analyzer"),
+                proc_macro_srv = tool_label(rustc_anchor, "rust_analyzer_proc_macro_srv") if include_proc_macro_srv else None,
+                rust_src = tool_label(rust_analyzer_anchor, "rust_src"),
+                rust_toolchain = "//:rust_toolchain",
+            ))
 
     ctx.file("WORKSPACE.bazel", """workspace(name = "{}")""".format(
         ctx.name,
@@ -772,10 +826,10 @@ rust_toolchain_tools_repository = repository_rule(
         "that down so a release can be spread over several repositories which are fetched " +
         "independently: `rust_repository_set` downloads the compiler, with the standard library of " +
         "its own platform, once per execution platform, the standard library of every other target " +
-        "triple into a repository of its own, and Cargo and Clippy into repositories which only " +
-        "targets running them fetch. A repository with `declare_toolchains` declares the " +
+        "triple into a repository of its own, and Cargo, Clippy and rust-analyzer into repositories " +
+        "which only targets running them fetch. A repository with `declare_toolchains` declares the " +
         "`rust_toolchain` and its companions, naming the others through `rustc_anchor`, " +
-        "`std_anchor`, `cargo_anchor` and `clippy_anchor`.\n" +
+        "`std_anchor`, `cargo_anchor`, `clippy_anchor`, `llvm_tools_anchor` and `rust_analyzer_anchor`.\n" +
         "\n" +
         "The toolchains are declared to Bazel by the `toolchain_repository_hub`, which only " +
         "names this repository: it is fetched once toolchain resolution selects one of its toolchains."
@@ -797,9 +851,10 @@ def _shared_tool_repositories(
     """Declare the repositories every target triple of a toolchain shares.
 
     They are `<name>__rustc`, holding the compiler, the tools which run beside
-    it and the standard library of the execution platform, `<name>__cargo` and
-    `<name>__clippy`. None declares toolchains; the repositories of the target
-    triples do, pointing here.
+    it and the standard library of the execution platform, `<name>__llvm-tools`,
+    `<name>__cargo`, `<name>__clippy` and `<name>__rust_analyzer` (rust-analyzer
+    with the sources of the standard library). None declares toolchains; the
+    repositories of the target triples do, pointing here.
 
     Args:
         name (str): The prefix of the repository names.
@@ -814,7 +869,8 @@ def _shared_tool_repositories(
         **kwargs: Download settings for `rust_toolchain_tools_repository` (`sha256s`, `urls`, `auth`, ...).
 
     Returns:
-        dict[str, str]: A label at the root of each repository, keyed by `rustc`, `cargo` and `clippy`.
+        dict[str, str]: A label at the root of each repository, keyed by `rustc`, `llvm-tools`, `cargo`, `clippy`
+            and `RUST_ANALYZER_REPOSITORY`.
     """
     names = {}
     for suffix in _SHARED_REPOSITORIES:
@@ -843,6 +899,16 @@ def _shared_tool_repositories(
         )
     return repositories
 
+def _shared_anchors(shared):
+    """The anchor attributes of a toolchain repository for the shared repositories of its release."""
+    return {
+        "cargo_anchor": shared[COMPONENT.cargo],
+        "clippy_anchor": shared[COMPONENT.clippy],
+        "llvm_tools_anchor": shared[COMPONENT.llvm_tools],
+        "rust_analyzer_anchor": shared[RUST_ANALYZER_REPOSITORY],
+        "rustc_anchor": shared[COMPONENT.rustc],
+    }
+
 def _target_components(exec_triple, target_triple, shared):
     """What a target triple's repository downloads and where its standard library is.
 
@@ -860,116 +926,6 @@ def _target_components(exec_triple, target_triple, shared):
     if target_triple == exec_triple:
         return {"components": [], "std_anchor": shared[COMPONENT.rustc]}
     return {"components": TARGET_COMPONENTS, "std_anchor": None}
-
-_RUST_ANALYZER_TOOLCHAIN_TOOLS_REPOSITORY_ATTRS = {
-    "auth": attr.string_dict(
-        doc = (
-            "Auth object compatible with repository_ctx.download to use when downloading files. " +
-            "See [repository_ctx.download](https://docs.bazel.build/versions/main/skylark/lib/repository_ctx.html#download) for more details."
-        ),
-    ),
-    "auth_patterns": attr.string_list(
-        doc = "A list of patterns to match against urls for which the auth object should be used.",
-    ),
-    "netrc": attr.string(
-        doc = ".netrc file to use for authentication; mirrors the eponymous attribute from http_archive",
-    ),
-    "sha256s": attr.string_dict(
-        doc = "A dict associating tool subdirectories to sha256 hashes. See [rust_register_toolchains](#rust_register_toolchains) for more details.",
-    ),
-    "urls": attr.string_list(
-        doc = "A list of mirror urls containing the tools from the Rust-lang static file server. These must contain the '{}' used to substitute the tool being fetched (using .format).",
-        default = DEFAULT_STATIC_RUST_URL_TEMPLATES,
-    ),
-    "version": attr.string(
-        doc = "The version of the tool among \"nightly\", \"beta\" with an iso date, or an exact version.",
-        mandatory = True,
-    ),
-}
-
-def _rust_analyzer_toolchain_tools_repository_impl(repository_ctx):
-    sha256s = dict(repository_ctx.attr.sha256s)
-    include_linker = True
-
-    iso_date = None
-    version = repository_ctx.attr.version
-    version_array = version.split("/")
-    if len(version_array) > 1:
-        version = version_array[0]
-        iso_date = version_array[1]
-
-    sha256s.update(load_rust_src(
-        ctx = repository_ctx,
-        iso_date = iso_date,
-        version = version,
-    ))
-
-    repository_ctx.file("WORKSPACE.bazel", """workspace(name = "{}")""".format(
-        repository_ctx.name,
-    ))
-
-    host_triple = get_host_triple(repository_ctx)
-    rustc_content, rustc_sha256 = load_rust_compiler(
-        ctx = repository_ctx,
-        iso_date = iso_date,
-        target_triple = host_triple,
-        version = version,
-        include_linker = include_linker,
-    )
-    build_contents = [rustc_content]
-    sha256s.update(rustc_sha256)
-
-    proc_macro_srv = None
-    if includes_rust_analyzer_proc_macro_srv(version, iso_date):
-        build_contents.append(BUILD_for_rust_analyzer_proc_macro_srv(host_triple))
-        proc_macro_srv = "//:rust_analyzer_proc_macro_srv"
-
-    # Load rust-analyzer binary from official Rust distribution
-    rust_analyzer = None
-    rust_analyzer_content, rust_analyzer_sha256 = load_rust_analyzer(
-        ctx = repository_ctx,
-        target_triple = host_triple,
-        version = version,
-        iso_date = iso_date,
-    )
-    if rust_analyzer_content:
-        build_contents.append(rust_analyzer_content)
-        sha256s.update(rust_analyzer_sha256)
-        rust_analyzer = "//:rust_analyzer"
-
-    build_contents.append(BUILD_for_rust_analyzer_toolchain(
-        name = "rust_analyzer_toolchain",
-        rustc = "//:rustc",
-        proc_macro_srv = proc_macro_srv,
-        rust_analyzer = rust_analyzer,
-        version = version,
-    ))
-
-    repository_ctx.file("BUILD.bazel", "\n".join(build_contents))
-    repository_ctx.file("WORKSPACE.bazel", """workspace(name = "{}")""".format(
-        repository_ctx.name,
-    ))
-
-    repro = {"name": repository_ctx.name}
-    for key in _RUST_ANALYZER_TOOLCHAIN_TOOLS_REPOSITORY_ATTRS:
-        repro[key] = getattr(repository_ctx.attr, key)
-    repro["sha256s"] = sha256s
-
-    # Bazel <8.3.0 lacks ctx.repo_metadata
-    if not hasattr(repository_ctx, "repo_metadata"):
-        return repro
-
-    reproducible = sha256s == dict(repository_ctx.attr.sha256s)
-    return repository_ctx.repo_metadata(
-        reproducible = reproducible,
-        attrs_for_reproducibility = {} if reproducible else repro,
-    )
-
-rust_analyzer_toolchain_tools_repository = repository_rule(
-    doc = "Fetches rust-analyzer toolchain components (rust-src, rustc, proc-macro-srv).",
-    implementation = _rust_analyzer_toolchain_tools_repository_impl,
-    attrs = _RUST_ANALYZER_TOOLCHAIN_TOOLS_REPOSITORY_ATTRS,
-)
 
 _RUSTFMT_TOOLCHAIN_TOOLS_ATTRS = {
     "auth": attr.string_dict(
@@ -1177,9 +1133,11 @@ def rust_repository_set(
 
     Per channel in `versions`, the release is spread over `<name>__<channel>__rustc` (the compiler,
     the tools beside it and the standard library of the execution platform, shared by every target
-    triple), `<name>__<channel>__cargo` and `<name>__<channel>__clippy` (fetched only by targets
-    running Cargo or Clippy), and one `<name>__<target_triple>__<channel>_tools` per target triple
-    holding the toolchain declarations and, for another target triple, its standard library.
+    triple), `<name>__<channel>__cargo`, `<name>__<channel>__clippy` and
+    `<name>__<channel>__rust_analyzer` (fetched only by targets running Cargo, Clippy or
+    rust-analyzer), `<name>__<channel>__llvm-tools` (fetched only under `bazel coverage`),
+    and one `<name>__<target_triple>__<channel>_tools` per target triple holding the toolchain
+    declarations and, for another target triple, its standard library.
 
     Args:
         name (str): The name of the generated repository
@@ -1230,8 +1188,9 @@ def rust_repository_set(
         aliases = aliases,
         compact_windows_names = compact_windows_names,
     ):
-        # The compiler, Cargo and Clippy of a release are the same for every
-        # target triple: `<name>__<channel>__rustc` and friends, declared once.
+        # The compiler, Cargo, Clippy and rust-analyzer of a release are the
+        # same for every target triple: `<name>__<channel>__rustc` and
+        # friends, declared once.
         if toolchain.channel.name not in shared_by_channel:
             shared_by_channel[toolchain.channel.name] = _shared_tool_repositories(
                 name = "{}__{}".format(name, toolchain.channel.name),
@@ -1283,10 +1242,7 @@ def rust_repository_set(
             auth = auth,
             netrc = netrc,
             auth_patterns = auth_patterns,
-            rustc_anchor = shared[COMPONENT.rustc],
-            cargo_anchor = shared[COMPONENT.cargo],
-            clippy_anchor = shared[COMPONENT.clippy],
-            **_target_components(exec_triple, toolchain.target_triple, shared)
+            **(_shared_anchors(shared) | _target_components(exec_triple, toolchain.target_triple, shared))
         )
 
         tools_toolchain_label = "@{}//:rust_toolchain".format(tools_repo_name)

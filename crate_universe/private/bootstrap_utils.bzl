@@ -14,7 +14,7 @@ CARGO_BAZEL_SRCS = [
 """
 
 def _format_src_label(label):
-    if label.workspace_name != "":
+    if label.repo_name != "":
         fail("`srcs` must be from the rules_rust repository")
     return "Label(\"{}\"),".format(str(label).lstrip("@"))
 

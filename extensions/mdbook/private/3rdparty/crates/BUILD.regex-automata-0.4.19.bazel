@@ -36,7 +36,9 @@ rust_library(
     ),
     crate_features = [
         "alloc",
+        "dfa-build",
         "dfa-onepass",
+        "dfa-search",
         "hybrid",
         "meta",
         "nfa",
@@ -59,51 +61,7 @@ rust_library(
         "unicode-script",
         "unicode-segment",
         "unicode-word-boundary",
-    ] + select({
-        "@rules_rust//rust/platform:aarch64-unknown-linux-gnu": [
-            "dfa-search",  # aarch64-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu": [
-            "dfa-search",  # aarch64-unknown-linux-gnu, aarch64-unknown-nixos-gnu
-        ],
-        "@rules_rust//rust/platform:arm-unknown-linux-gnueabi": [
-            "dfa-search",  # arm-unknown-linux-gnueabi
-        ],
-        "@rules_rust//rust/platform:arm-unknown-linux-musleabi": [
-            "dfa-search",  # arm-unknown-linux-musleabi
-        ],
-        "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi": [
-            "dfa-search",  # armv7-unknown-linux-gnueabi
-        ],
-        "@rules_rust//rust/platform:i686-unknown-linux-gnu": [
-            "dfa-search",  # i686-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu": [
-            "dfa-search",  # loongarch64-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:mips-unknown-linux-gnu": [
-            "dfa-search",  # mips-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [
-            "dfa-search",  # powerpc-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [
-            "dfa-search",  # riscv64gc-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [
-            "dfa-search",  # s390x-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:sparc64-unknown-linux-gnu": [
-            "dfa-search",  # sparc64-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:x86_64-unknown-linux-gnu": [
-            "dfa-search",  # x86_64-unknown-linux-gnu
-        ],
-        "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu": [
-            "dfa-search",  # x86_64-unknown-linux-gnu, x86_64-unknown-nixos-gnu
-        ],
-        "//conditions:default": [],
-    }),
+    ],
     crate_root = "src/lib.rs",
     edition = "2021",
     rustc_env_files = [
@@ -180,7 +138,7 @@ rust_library(
     version = "0.4.19",
     deps = [
         "@rmdbi__aho-corasick-1.1.5//:aho_corasick",
-        "@rmdbi__memchr-2.8.3//:memchr",
+        "@rmdbi__memchr-2.8.4//:memchr",
         "@rmdbi__regex-syntax-0.8.12//:regex_syntax",
     ],
 )

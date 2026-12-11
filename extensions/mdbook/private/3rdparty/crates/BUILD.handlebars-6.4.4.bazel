@@ -119,8 +119,8 @@ rust_library(
         "@rmdbi__log-0.4.35//:log",
         "@rmdbi__num-order-1.2.0//:num_order",
         "@rmdbi__pest-2.9.7//:pest",
-        "@rmdbi__serde-1.0.229//:serde",
-        "@rmdbi__serde_json-1.0.154//:serde_json",
+        "@rmdbi__serde-1.0.230//:serde",
+        "@rmdbi__serde_json-1.0.157//:serde_json",
         "@rmdbi__thiserror-2.0.21//:thiserror",
     ],
 )
