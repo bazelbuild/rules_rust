@@ -7,6 +7,7 @@ load(
     "@bazel_skylib//rules:common_settings.bzl",
     "bool_flag",
     "int_flag",
+    "repeatable_string_flag",
     "string_flag",
 )
 load(
@@ -473,6 +474,18 @@ def clippy_flag():
     )
 
 # buildifier: disable=unnamed-macro
+def rustdoc_flag():
+    """Pass an extra flag to rustdoc with `--@rules_rust//rust/settings:rustdoc_flag`.
+
+    Repeated values are passed in command-line order, before the target's
+    `rustdoc_flags`.
+    """
+    repeatable_string_flag(
+        name = "rustdoc_flag",
+        build_setting_default = [],
+    )
+
+# buildifier: disable=unnamed-macro
 def extra_rustc_flags():
     """This setting may be used to pass extra options to rustc from the command line in non-exec configuration.
 
@@ -564,6 +577,20 @@ def incompatible_do_not_include_transitive_data_in_compile_inputs():
         name = "incompatible_do_not_include_transitive_data_in_compile_inputs",
         build_setting_default = True,
         issue = "https://github.com/bazelbuild/rules_rust/issues/3915",
+    )
+
+# buildifier: disable=unnamed-macro
+def incompatible_do_not_include_link_inputs_in_rlib_compile_inputs():
+    """A flag to control whether an action which only produces an rlib or metadata takes link inputs.
+
+    Such an action never runs the linker. When enabled, the C++ toolchain's linker files and runtime
+    libraries and the `compile_data` of the build scripts of dependencies are only inputs of actions
+    which link.
+    """
+    incompatible_flag(
+        name = "incompatible_do_not_include_link_inputs_in_rlib_compile_inputs",
+        build_setting_default = True,
+        issue = "https://github.com/bazelbuild/rules_rust/issues/4561",
     )
 
 def codegen_units():

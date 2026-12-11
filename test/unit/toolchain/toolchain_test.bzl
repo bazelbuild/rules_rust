@@ -191,9 +191,9 @@ def _define_location_expand_toolchain(name):
         rustc = ":mock_rustc",
         linker = ":mock_rust_lld",
         staticlib_ext = ".a",
-        stdlib_linkflags = ["test:$(location :stdlib_srcs)", "test:sysroot=$(RUST_SYSROOT)"],
+        stdlib_linkflags = ["test:$(location :stdlib_srcs)", "test:sysroot=$(RUST_SYSROOT)"],  # buildifier: disable=make-location
         extra_rustc_flags = [
-            "extra_rustc_flags:$(location :stdlib_srcs)",
+            "extra_rustc_flags:$(location :stdlib_srcs)",  # buildifier: disable=make-location
             "extra_rustc_flags:sysroot=$(RUST_SYSROOT)",
         ],
         target_json = json.encode(TARGET_JSON),

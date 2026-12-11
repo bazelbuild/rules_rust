@@ -29,6 +29,7 @@ use cargo_util_schemas::manifest::RustVersion;
 use tracing::{debug, trace};
 
 use crate::config::CrateId;
+use crate::metadata::binary_only::locked_metadata;
 use crate::metadata::cargo_bin::Cargo;
 use crate::metadata::rustc_cfgs::print_cfgs;
 use crate::metadata::tree_resolver_metadata::{
@@ -119,36 +120,15 @@ impl CargoResolver {
         Ok(collapse_to_selects(per_triple))
     }
 
-    /// Runs `cargo metadata --all-features --locked`.
+    /// Runs `cargo metadata --all-features --locked`, completed with the
+    /// binary-only packages `cargo metadata` drops.
     ///
     /// `--all-features` is required: the `resolve` section omits optional
     /// dependencies nothing enables by default, and the feature resolver needs
     /// the complete graph to narrow.
     fn cargo_metadata(&self, manifest_path: &Utf8Path) -> Result<Metadata> {
-        let output = self
-            .cargo_bin
-            .metadata_command_with_options(
-                manifest_path.as_std_path(),
-                vec!["--locked".to_owned(), "--all-features".to_owned()],
-            )?
-            .cargo_command()
-            .output()
-            .with_context(|| {
-                format!(
-                    "Error spawning cargo in child process to compute metadata for manifest '{}'",
-                    manifest_path
-                )
-            })?;
-
-        if !output.status.success() {
-            tracing::error!("{}", String::from_utf8_lossy(&output.stderr));
-            bail!("Failed to run cargo metadata: {}", output.status);
-        }
-
-        let json = String::from_utf8(output.stdout)
-            .context("`cargo metadata` produced output which was not valid UTF-8")?;
-        serde_json::from_str(&json)
-            .with_context(|| format!("Failed to parse the metadata of '{manifest_path}'"))
+        locked_metadata(&self.cargo_bin, manifest_path.as_std_path(), true)
+            .with_context(|| format!("Failed to read the metadata of '{manifest_path}'"))
     }
 }
 
@@ -198,8 +178,9 @@ fn ensure_dependencies_resolved(
 
     bail!(
         "Dependencies on packages which `cargo metadata` did not resolve: [{}]. Cargo \
-         omits dependencies without a library target, so such a crate has to be \
-         resolved another way, such as a `crate.spec` of its own.",
+         omits dependencies without a library target; those from registries are put \
+         back from their downloaded sources, so this is a dependency which could not \
+         be recovered. Please report it to rules_rust.",
         unresolved.join(", "),
     )
 }
@@ -308,6 +289,67 @@ fn resolve_pair(
         target_tree_data,
         host_tree_data,
     })
+}
+
+/// The features and optional dependencies Cargo enables when it resolves a
+/// workspace's dependencies: unified over every platform and over host and
+/// target, which is what `cargo metadata` reports.
+pub(crate) struct UnifiedResolution {
+    resolved: ResolvedFeatures,
+}
+
+impl UnifiedResolution {
+    /// Resolves the graph of `metadata` with the default features of the
+    /// workspace members, or with `all_features`.
+    pub(crate) fn new(
+        metadata: &Metadata,
+        manifest_dir: &Path,
+        all_features: bool,
+    ) -> Result<Self> {
+        let graph = ResolveGraph::build(metadata)?;
+        let gctx = GlobalContext::new(Shell::new(), manifest_dir.into(), manifest_dir.into());
+        let mut ws = Workspace::new(&gctx, graph.members.clone());
+        ws.set_resolve_behavior(ResolveBehavior::V1);
+        let package_set = PackageSet::new(graph.packages.clone());
+        // The v1 behavior consults no platform, so the host needs no cfgs.
+        let mut target_data = RustcTargetData::new("host", Vec::new());
+        let resolved = FeatureResolver::resolve(
+            &ws,
+            &mut target_data,
+            &graph.resolve,
+            &package_set,
+            &CliFeatures::new_all(all_features),
+            &[],
+            &[CompileKind::Host],
+            FeatureOpts::new_behavior(ResolveBehavior::V1, HasDevUnits::Yes),
+        )
+        .context("Failed to resolve the features `cargo metadata` reports")?;
+        Ok(Self { resolved })
+    }
+
+    /// Whether Cargo builds `declaration` of `id`: `id` is itself built, and
+    /// the dependency is not optional or a feature enables it.
+    pub(crate) fn builds(&self, id: PackageId, declaration: &Dependency) -> bool {
+        self.resolved
+            .activated_features_unverified(id, FeaturesFor::NormalOrDev)
+            .is_some()
+            && (!declaration.is_optional()
+                || self.resolved.is_dep_activated(
+                    id,
+                    FeaturesFor::NormalOrDev,
+                    declaration.name_in_toml(),
+                ))
+    }
+
+    /// The features enabled on `id`.
+    pub(crate) fn features(&self, id: PackageId) -> Vec<String> {
+        self.resolved
+            .activated_features_unverified(id, FeaturesFor::NormalOrDev)
+            .unwrap_or_default()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
 }
 
 /// The dependency graph `cargo metadata` reports, as Cargo's `Resolve`.
@@ -419,7 +461,7 @@ impl ResolveGraph {
     }
 }
 
-fn package_id(package: &cargo_metadata::Package) -> Result<PackageId> {
+pub(crate) fn package_id(package: &cargo_metadata::Package) -> Result<PackageId> {
     let source = match &package.source {
         Some(source) => SourceId::from_url(&source.repr)?,
         None => SourceId::for_path(
@@ -463,6 +505,16 @@ fn targets(package: &cargo_metadata::Package) -> Vec<Target> {
             }
         })
         .collect()
+}
+
+/// The dependencies `package` declares, as Cargo holds them.
+pub(crate) fn declarations(package: &cargo_metadata::Package) -> Result<Vec<Dependency>> {
+    package
+        .dependencies
+        .iter()
+        .map(dependency)
+        .collect::<Result<Vec<_>>>()
+        .with_context(|| format!("dependencies of {}", package.id))
 }
 
 fn dependency(dep: &cargo_metadata::Dependency) -> Result<Dependency> {

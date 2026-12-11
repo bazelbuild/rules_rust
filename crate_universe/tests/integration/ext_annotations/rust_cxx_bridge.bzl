@@ -28,11 +28,11 @@ def rust_cxx_bridge(name, src, deps = []):
             src + ".cc",
         ],
         args = [
-            "$(location %s)" % src,
+            "$(execpath %s)" % src,
             "-o",
-            "$(location %s.h)" % src,
+            "$(execpath %s.h)" % src,
             "-o",
-            "$(location %s.cc)" % src,
+            "$(execpath %s.cc)" % src,
         ],
         tool = "@cxxbridge-cmd//:cxxbridge-cmd",
     )

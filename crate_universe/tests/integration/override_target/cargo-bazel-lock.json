@@ -1,52 +1,19 @@
 {
-  "checksum": "d459a070a04f1764c8b332f650314605b86773d6b97f60a3d6dc1aa3b8b3a96d",
-  "conditions": {
-    "aarch64-apple-darwin": [
-      "aarch64-apple-darwin"
-    ],
-    "aarch64-unknown-linux-gnu": [
-      "aarch64-unknown-linux-gnu"
-    ],
-    "wasm32-unknown-unknown": [
-      "wasm32-unknown-unknown"
-    ],
-    "wasm32-wasip1": [
-      "wasm32-wasip1"
-    ],
-    "x86_64-pc-windows-msvc": [
-      "x86_64-pc-windows-msvc"
-    ],
-    "x86_64-unknown-linux-gnu": [
-      "x86_64-unknown-linux-gnu"
-    ],
-    "x86_64-unknown-nixos-gnu": [
-      "x86_64-unknown-nixos-gnu"
-    ]
-  },
+  "checksum": "249c9605c5a9319e3dfbb38529555410f237842c2e448ef466c0953f70617617",
+  "conditions": {},
   "crates": {
     "anyhow 1.0.104": {
       "build_script_attrs": {},
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "std"
-        ],
+        "crate_features": ["default", "std"],
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
       "library_target_name": "anyhow",
       "license": "MIT OR Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "anyhow",
-      "override_targets": {
-        "custom-build": "@@//overrides:build_script"
-      },
       "package_url": "https://github.com/dtolnay/anyhow",
       "repository": {
         "Http": {
@@ -56,16 +23,10 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "anyhow",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "anyhow", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
       ],
       "version": "1.0.104"
@@ -73,21 +34,12 @@
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "anyhow 1.0.104",
-            "target": "anyhow"
-          },
-          {
-            "id": "foo 0.0.0",
-            "target": "foo"
-          }
+          {"id": "anyhow 1.0.104", "target": "anyhow"},
+          {"id": "foo 0.0.0", "target": "foo"}
         ],
         "edition": "2018",
         "proc_macro_deps": [
-          {
-            "id": "paste 1.0.15",
-            "target": "paste"
-          }
+          {"id": "paste 1.0.15", "target": "paste"}
         ]
       },
       "library_target_name": "direct_cargo_bazel_deps",
@@ -95,27 +47,17 @@
       "repository": null,
       "targets": [
         {
-          "Library": {
-            "crate_name": "direct_cargo_bazel_deps",
-            "crate_root": ".direct_cargo_bazel_deps.rs"
-          }
+          "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
         }
       ],
       "version": "0.0.1"
     },
     "foo 0.0.0": {
-      "common_attrs": {
-        "edition": "2015"
-      },
+      "common_attrs": {"edition": "2015"},
       "library_target_name": "foo",
       "license": "CC0-1.0",
-      "license_ids": [
-        "CC0-1.0"
-      ],
+      "license_ids": ["CC0-1.0"],
       "name": "foo",
-      "override_targets": {
-        "lib": "@@//:foo"
-      },
       "repository": {
         "Http": {
           "sha256": "f7dbb6acfeff1d490fba693a402456f76b344fea77a5e7cae43b5970c3332b8f",
@@ -124,10 +66,7 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "foo",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "foo", "crate_root": "src/lib.rs"}
         }
       ],
       "version": "0.0.0"
@@ -136,21 +75,13 @@
       "build_script_attrs": {},
       "common_attrs": {
         "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
       "library_target_name": "paste",
       "license": "MIT OR Apache-2.0",
       "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
+      "license_ids": ["Apache-2.0", "MIT"],
       "name": "paste",
-      "override_targets": {
-        "proc-macro": "@@//overrides:proc_macro"
-      },
       "package_url": "https://github.com/dtolnay/paste",
       "repository": {
         "Http": {
@@ -160,28 +91,27 @@
       },
       "targets": [
         {
-          "ProcMacro": {
-            "crate_name": "paste",
-            "crate_root": "src/lib.rs"
-          }
+          "ProcMacro": {"crate_name": "paste", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
       ],
       "version": "1.0.15"
     }
   },
-  "direct_deps": [
-    "anyhow 1.0.104",
-    "foo 0.0.0",
-    "paste 1.0.15"
-  ],
+  "direct_deps": ["anyhow 1.0.104", "foo 0.0.0", "paste 1.0.15"],
   "direct_dev_deps": [],
-  "workspace_members": {
-    "direct-cargo-bazel-deps 0.0.1": ""
-  }
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "direct_packages": "sha256:a39a05defe1bd167be700898ce16d78953f0d07cf02c5cea905c6fbc2d454a22",
+    "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "resolution": "sha256:a585597dc28ed2a98a62bbc9ffbccd006206520ab163632e7f6c30d71db8742a",
+    "resolver_version": "2",
+    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+  },
+  "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
 }

@@ -9,7 +9,6 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//rust/platform:triple.bzl", "triple")
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:lint_test.bzl", "rlocationpath")
 load("//rust/private:lto.bzl", "RustLtoInfo")
 load(
     "//rust/private:rust_allocator_libraries.bzl",
@@ -24,6 +23,7 @@ load(
     "is_exec_configuration",
     "is_std_dylib",
     "make_static_lib_symlink",
+    "rlocationpath",
 )
 load("//rust/private:xcode.bzl", "xcode_action_requirements")
 load("//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
@@ -640,6 +640,7 @@ def _rust_toolchain_impl(ctx):
         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
         _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
+        _incompatible_do_not_include_link_inputs_in_rlib_compile_inputs = ctx.attr._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
         _codegen_units = ctx.attr._codegen_units[BuildSettingInfo].value,
@@ -944,6 +945,10 @@ rust_toolchain = rule(
         "_incompatible_do_not_include_data_in_compile_data": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_data_in_compile_data"),
             doc = "Label to a boolean build setting that controls whether to include data files in compile_data.",
+        ),
+        "_incompatible_do_not_include_link_inputs_in_rlib_compile_inputs": attr.label(
+            default = Label("//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs"),
+            doc = "Label to a boolean build setting that controls whether actions which do not link take link inputs.",
         ),
         "_incompatible_do_not_include_transitive_data_in_compile_inputs": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_transitive_data_in_compile_inputs"),

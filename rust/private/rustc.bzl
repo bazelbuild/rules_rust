@@ -819,7 +819,21 @@ def collect_inputs(
     # rules_rust is not coupled with Bazel release. Remove conditional and change to
     # _linker_files once Starlark CcToolchainInfo is visible to Bazel.
     # https://github.com/bazelbuild/rules_rust/issues/2425
-    if not cc_toolchain:
+    # Whether this action runs the linker. One which only produces an rlib or
+    # metadata does not.
+    links = crate_info.type not in ("lib", "rlib") or include_linker_inputs
+
+    # The linker's files, the C++ runtime libraries and the files build
+    # scripts of dependencies provide for linking are only inputs of actions
+    # which link.
+    link_inputs = links or not toolchain._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs
+
+    # rustc runs `dlltool` to build the import libraries a `windows-gnu` rlib
+    # bundles, and without `rust_toolchain.dlltool` it is found next to the
+    # C++ toolchain's linker.
+    needs_cc_dlltool = toolchain.target_os == "windows" and toolchain.target_abi != "msvc" and not toolchain.dlltool
+
+    if not cc_toolchain or not (link_inputs or needs_cc_dlltool):
         linker_depset = depset()
     elif hasattr(cc_toolchain, "_linker_files"):
         linker_depset = cc_toolchain._linker_files
@@ -840,7 +854,7 @@ def collect_inputs(
     # flattened on each transitive rust_library dependency.
     libs_from_linker_inputs = []
     ambiguous_libs = {}
-    if crate_info.type not in ("lib", "rlib") or include_linker_inputs:
+    if links:
         linker_inputs = dep_info.transitive_noncrates.to_list()
         ambiguous_libs = _disambiguate_libs(ctx.actions, toolchain, crate_info, dep_info, use_pic)
         libs_from_linker_inputs = _collect_libs_from_linker_inputs(linker_inputs, use_pic) + [
@@ -876,7 +890,7 @@ def collect_inputs(
     if linker_script:
         nolinkstamp_compile_direct_inputs.append(linker_script)
 
-    if not cc_toolchain:
+    if not cc_toolchain or not link_inputs:
         runtime_libs = depset()
     elif crate_info.type in ["dylib", "cdylib"]:
         # For shared libraries we want to link C++ runtime library dynamically
@@ -950,6 +964,7 @@ def collect_inputs(
         is_test = crate_info.is_test,
         include_link_flags = include_link_flags,
         include_transitive_data = not toolchain._incompatible_do_not_include_transitive_data_in_compile_inputs,
+        include_transitive_build_script_data = link_inputs,
     )
 
     # TODO(parkmycar): Cleanup the handling of lint_files here.
@@ -1012,6 +1027,7 @@ def _extract_allowed_unstable_features_from_flags(rust_flags, all_allowed_unstab
             other_flags.append(flag)
     return other_flags
 
+# buildifier: disable=make-location
 def has_location_expansion(values):
     """Return True if any string in `values` contains a Bazel location-expansion directive.
 
@@ -1306,28 +1322,53 @@ def construct_arguments(
             expand_directories = False,
         )
 
-    # Build-script flag files (link search paths, link flags) embed the
-    # build script's `out_dir` as a `${<path>}` substitution token, using
-    # the full analysis-time path as the key so each build script gets a
-    # unique token. Add a `--subst` entry for every direct and transitive
-    # build script `out_dir` so `process_wrapper` can resolve each token.
-    # Routing through `File`-typed `Args` entries lets Bazel path mapping
-    # rewrite the value at execution time.
+    # Build script flag files reference `OUT_DIR`s through tokens written by
+    # `cargo_build_script_runner` (see `redact_paths` there). The producing
+    # script's own directory is `${out_dir}`, resolved per flag file right
+    # here; any other build script's directory, forwarded through a `DEP_*`
+    # variable, is `${out_dir:<short_path>}`, resolved from the
+    # `--subst` entries added below. Every value is sourced from a `File`-typed
+    # `Args` entry so Bazel path mapping (`--experimental_output_paths=strip`)
+    # rewrites it, and neither the tokens nor the keys carry the configuration
+    # segment of a path, so otherwise identical mapped actions are shared
+    # across configurations (https://github.com/bazelbuild/rules_rust/issues/4355).
+    #
+    # `${out_dir}` is bound per file rather than globally because a graph can
+    # contain the same build script in multiple configurations; a global or
+    # label-keyed token would resolve some of those flags to the wrong
+    # directory (https://github.com/bazelbuild/rules_rust/pull/4050).
+    flag_out_dirs = {}
+    for dep_build_info in dep_info.transitive_build_infos.to_list():
+        if dep_build_info.out_dir:
+            for flag_file in [
+                dep_build_info.flags,
+                dep_build_info.linker_flags,
+                dep_build_info.link_search_paths,
+                # Not every `BuildInfo` sets these, e.g. `cargo_dep_env`.
+                getattr(dep_build_info, "cdylib_link_flags", None),
+                getattr(dep_build_info, "bin_link_flags", None),
+            ]:
+                if flag_file:
+                    flag_out_dirs[flag_file] = dep_build_info.out_dir
+    for flag_file in build_flags_files.to_list() + ([bin_link_flags] if bin_link_flags else []):
+        if flag_file in flag_out_dirs:
+            process_wrapper_flags.add("--arg-file-out-dir")
+            process_wrapper_flags.add(flag_file)
+            process_wrapper_flags.add_all([flag_out_dirs[flag_file]], expand_directories = False)
+
+    # `${out_dir:<short_path>}` for every transitive build script. The key is
+    # the `out_dir`'s `short_path`, the same one `cargo_build_script` hands to
+    # the runner alongside the real path. Two configurations of one build
+    # script yield the same key; `process_wrapper` rejects a token that would
+    # resolve ambiguously instead of picking one.
     for dep_build_info in dep_info.transitive_build_infos.to_list():
         if dep_build_info.out_dir:
             process_wrapper_flags.add_all(
                 [dep_build_info.out_dir],
                 before_each = "--subst",
-                format_each = dep_build_info.out_dir.path + "=%s",
+                format_each = "out_dir:{}=%s".format(dep_build_info.out_dir.short_path),
                 expand_directories = False,
             )
-    if out_dir != None:
-        process_wrapper_flags.add_all(
-            [out_dir],
-            before_each = "--subst",
-            format_each = out_dir.path + "=%s",
-            expand_directories = False,
-        )
 
     # Arguments for launching rustc from the process wrapper. When a `File` is
     # provided via `tool_file`, add it directly so Bazel's path mapping can
@@ -1732,7 +1773,7 @@ def construct_arguments(
     )
 
     # Needed for bzlmod-aware runfiles resolution.
-    env["REPOSITORY_NAME"] = ctx.label.workspace_name
+    env["REPOSITORY_NAME"] = ctx.label.repo_name
 
     # Only pass workspace status files to process_wrapper when stamping is
     # enabled and an env file or env value can actually consume `{KEY}` stamp
@@ -1954,6 +1995,15 @@ def rustc_compile_action(
     cc_toolchain, feature_configuration = find_cc_toolchain(ctx, extra_disabled_features)
     if not cc_toolchain or not _are_linkstamps_supported(feature_configuration = feature_configuration):
         linkstamps = depset([])
+
+    # `cc_common.link` needs a C++ toolchain.
+    if experimental_use_cc_common_link and not cc_toolchain:
+        fail((
+            "{} is linked with `cc_common.link` but no C++ toolchain is available for it. Either register one for the " +
+            "target platform, set `experimental_use_cc_common_link = 0` on the target, point " +
+            "`rust_toolchain.experimental_use_cc_common_link` at a disabled setting, or disable " +
+            "`--@rules_rust//rust/settings:experimental_use_cc_common_link`."
+        ).format(ctx.label))
 
     # Determine if the build is currently running with --stamp
     stamp = is_stamping_enabled(ctx, attr)
@@ -2892,7 +2942,8 @@ def _process_build_scripts(
         crate_type,
         is_test = False,
         include_link_flags = True,
-        include_transitive_data = False):
+        include_transitive_data = False,
+        include_transitive_build_script_data = True):
     """Gathers the outputs from a target's `cargo_build_script` action.
 
     Args:
@@ -2902,6 +2953,8 @@ def _process_build_scripts(
         is_test (bool): Whether the consumer is a test harness.
         include_link_flags (bool, optional): Whether to include flags like `-l` that instruct the linker to search for a library.
         include_transitive_data (bool, optional): Whether to include transitive data dependencies in compile inputs.
+        include_transitive_build_script_data (bool, optional): Whether to include the `compile_data` of the build
+            scripts of dependencies. Only an action which links needs it.
 
     Returns:
         tuple: A tuple: A tuple of the following items:
@@ -2945,11 +2998,13 @@ def _process_build_scripts(
         transitive_inputs.append(build_info.compile_data)
 
     # We include transitive dep build_infos because cargo build scripts may generate files which get linked into the final binary.
-    # This should probably only actually be exposed to actions which link.
+    # Every `out_dir` stays an input of every action, as the search paths passed to each rustc invocation point into
+    # them. The `compile_data` of a dependency's build script is only for linking.
     for dep_build_info in dep_info.transitive_build_infos.to_list():
         if dep_build_info.out_dir:
             direct_inputs.append(dep_build_info.out_dir)
-        transitive_inputs.append(dep_build_info.compile_data)
+        if include_transitive_build_script_data:
+            transitive_inputs.append(dep_build_info.compile_data)
 
         # `cargo::rustc-cdylib-link-arg` applies only to cdylib targets, and (like
         # cargo, see rust-lang/cargo#9562) propagates transitively to them. The
