@@ -950,10 +950,11 @@ mod tests {
     #[test]
     fn missing_build_file_fails_assembly() {
         let workspace = crate::make_workspace("build_file_missing", &[("pkg/lib.rs", "")]);
-        let error = assemble_with_package_dir(&workspace.join("pkg")).unwrap_err();
+        let package_dir = workspace.join("pkg");
+        let error = assemble_with_package_dir(&package_dir).unwrap_err();
         assert_eq!(
             format!("{error:#}"),
-            format!("resolving BUILD file of //pkg:a: no BUILD file found in {workspace}/pkg"),
+            format!("resolving BUILD file of //pkg:a: no BUILD file found in {package_dir}"),
         );
         std::fs::remove_dir_all(&workspace).unwrap();
     }
