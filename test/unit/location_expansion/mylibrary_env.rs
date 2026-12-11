@@ -10,7 +10,7 @@
 // `supports-path-mapping`, the env path stays at
 // `bazel-out/<config>/bin/...` while the file only exists at
 // `bazel-out/cfg/bin/...` inside the sandbox, and this
-// `include_bytes!` fails at compile time. PR #4117 disables path
-// mapping for actions whose `rustc_env` contains location
-// expansions; this `const` exercises that contract.
+// `include_bytes!` fails at compile time. Path mapping is disabled
+// for actions whose expanded `rustc_env` holds an output path; this
+// `const` exercises that contract.
 pub const MY_DATA: &[u8] = include_bytes!(env!("MY_DATA"));
