@@ -320,8 +320,8 @@ fn run_buildrs() -> Result<(), String> {
 
 /// Recursively walk `dir` and delete any file whose basename appears in
 /// `RULES_RUST_OUT_DIR_VOLATILE_BASENAMES` (colon-separated, set by the
-/// `//cargo/settings:out_dir_volatile_file_basenames` flag) or has a `.d` or
-/// `.pc` extension. Errors are silently ignored: if a file cannot be removed
+/// `//cargo/settings:out_dir_volatile_file_basenames` flag) or has a `.d`,
+/// `.pc` or `.filelist` extension. Errors are silently ignored: if a file cannot be removed
 /// the worst outcome is a cache miss, not a build failure.
 fn remove_nondeterministic_out_dir_files(dir: &Path) {
     let volatile_basenames: Vec<String> = env::var("RULES_RUST_OUT_DIR_VOLATILE_BASENAMES")
@@ -349,6 +349,10 @@ fn remove_nondeterministic_out_dir_files_with_list(dir: &Path, volatile_basename
                 if volatile_basenames.iter().any(|b| b == name)
                     || name.ends_with(".d")
                     || name.ends_with(".pc")
+                    // The input list a build script's C toolchain writes next to an archive
+                    // (e.g. `libfoo.a.filelist` for Apple's libtool) names its objects by
+                    // absolute path.
+                    || name.ends_with(".filelist")
                 {
                     let _ = remove_file(&path);
                 }
@@ -627,11 +631,12 @@ mod test {
     }
 
     #[test]
-    fn remove_dot_d_and_pc_files() {
+    fn remove_dot_d_pc_and_filelist_files() {
         let dir = make_temp_dir("dotd");
         write(dir.join("foo.d"), "deps").unwrap();
         write(dir.join("bar.d"), "deps").unwrap();
         write(dir.join("jemalloc.pc"), "prefix=/sandbox/out").unwrap();
+        write(dir.join("libfoo.a.filelist"), "/sandbox/out/foo.o").unwrap();
         write(dir.join("output.o"), "keep").unwrap();
 
         remove_nondeterministic_out_dir_files_with_list(&dir, &[]);
@@ -641,6 +646,10 @@ mod test {
         assert!(
             !dir.join("jemalloc.pc").exists(),
             "jemalloc.pc should be removed"
+        );
+        assert!(
+            !dir.join("libfoo.a.filelist").exists(),
+            "libfoo.a.filelist should be removed"
         );
         assert!(dir.join("output.o").exists(), "output.o should be kept");
         std::fs::remove_dir_all(&dir).ok();
