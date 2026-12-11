@@ -329,7 +329,7 @@ _NORMAL_DEPENDENCIES = {
             "cargo-util-schemas": Label("@cui//cargo-util-schemas-0.15.0"),
             "cargo_metadata": Label("@cui//cargo_metadata-0.23.1"),
             "cargo_toml": Label("@cui//cargo_toml-0.22.3"),
-            "cfg-expr": Label("@cui//cfg-expr-0.18.0"),
+            "cfg-expr": Label("@cui//cfg-expr-0.20.4"),
             "clap": Label("@cui//clap-4.5.37"),
             "crates-index": Label("@cui//crates-index-3.7.0"),
             "glob": Label("@cui//glob-0.3.2"),
@@ -873,12 +873,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "cui__cfg-expr-0.18.0",
-        sha256 = "1a2b34126159980f92da2a08bdec0694fd80fb5eb9e48aff25d20a0d8dfa710d",
+        name = "cui__cfg-expr-0.20.4",
+        sha256 = "9acd0bdbbf4b2612d09f52ba61da432140cb10930354079d0d53fafc12968726",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/cfg-expr/0.18.0/download"],
-        strip_prefix = "cfg-expr-0.18.0",
-        build_file = Label("//crate_universe/3rdparty/crates:BUILD.cfg-expr-0.18.0.bazel"),
+        urls = ["https://static.crates.io/crates/cfg-expr/0.20.4/download"],
+        strip_prefix = "cfg-expr-0.20.4",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.cfg-expr-0.20.4.bazel"),
     )
 
     maybe(
@@ -3721,7 +3721,7 @@ def crate_repositories():
         struct(repo = "cui__cargo-util-schemas-0.15.0", is_dev_dep = False),
         struct(repo = "cui__cargo_metadata-0.23.1", is_dev_dep = False),
         struct(repo = "cui__cargo_toml-0.22.3", is_dev_dep = False),
-        struct(repo = "cui__cfg-expr-0.18.0", is_dev_dep = False),
+        struct(repo = "cui__cfg-expr-0.20.4", is_dev_dep = False),
         struct(repo = "cui__clap-4.5.37", is_dev_dep = False),
         struct(repo = "cui__crates-index-3.7.0", is_dev_dep = False),
         struct(repo = "cui__glob-0.3.2", is_dev_dep = False),
