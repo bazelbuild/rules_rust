@@ -1,5 +1,5 @@
 {
-  "checksum": "b7d3fb1a08ef51cca01798bfc087e9556bc06d988d09afa77c1073f95025a5d3",
+  "checksum": "3ba11403d1f532d1f08e879b721183e120d2541f53469d71f53ab3dc73313b13",
   "conditions": {},
   "crates": {
     "bitflags 2.11.1": {
@@ -479,6 +479,7 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:5024067600a88396eb19f4f75d2c4baa97d3abb2f329a1ed12dbd5cb52e44755",
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:abc9314cf027985e1f1655deb969d1cd37a461ad6853e86e079c197784ad31a8",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
