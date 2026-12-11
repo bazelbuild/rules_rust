@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "walkdir",
-    actual = "@cui__walkdir-2.5.0//:walkdir",
+    actual = "@cui__walkdir-2.5.1//:walkdir",
     tags = ["manual"],
 )

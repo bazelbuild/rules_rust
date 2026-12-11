@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "spdx",
-    actual = "@cui__spdx-0.10.8//:spdx",
+    actual = "@cui__spdx-0.10.9//:spdx",
     tags = ["manual"],
 )

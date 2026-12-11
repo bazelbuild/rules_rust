@@ -178,7 +178,7 @@ cargo_build_script(
     version = "0.2.19",
     visibility = ["//visibility:private"],
     deps = [
-        "@cui__autocfg-1.1.0//:autocfg",
+        "@cui__autocfg-1.5.1//:autocfg",
     ],
 )
 

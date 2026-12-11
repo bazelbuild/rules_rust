@@ -109,6 +109,6 @@ rust_library(
     }),
     version = "0.3.3",
     deps = [
-        "@cui__serde_core-1.0.229//:serde_core",
+        "@cui__serde_core-1.0.230//:serde_core",
     ],
 )

@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "crates-index",
-    actual = "@cui__crates-index-3.7.0//:crates_index",
+    actual = "@cui__crates-index-4.0.2//:crates_index",
     tags = ["manual"],
 )
