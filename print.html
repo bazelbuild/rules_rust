@@ -3104,32 +3104,31 @@ generated BUILD files, a path crate's or a vendored tree's, needs no dependency 
 <code>render_config(generate_rules_license_metadata = False)</code> turns this off; <code>crates_vendor</code> keeps
 opting in.</p>
 <h3 id="binary-dependencies"><a class="header" href="#binary-dependencies">Binary Dependencies</a></h3>
-<p>With cargo you <code>can install</code> binary dependencies (bindeps) as well with <code>cargo install</code> command.</p>
-<p>We don't have such easy facilities available in bazel besides specifying it as a dependency.
-To mimic cargo's bindeps feature we use the unstable feature called <a href="https://doc.rust-lang.org/nightly/cargo/reference/unstable.html?highlight=feature#artifact-dependencies">artifact-dependencies</a>
-which integrates well with bazel concepts.</p>
-<p>You could use the syntax specified in the above document to place it in <code>Cargo.toml</code>. For that you can consult the following <a href="https://github.com/bazelbuild/rules_rust/blob/main/crate_universe/tests/integration/cargo_bindeps/MODULE.bazel">example</a>.</p>
-<p>This method has the following consequences:</p>
-<ul>
-<li>if you use shared dependency tree with your project these binary dependencies will interfere with yours (may conflict)</li>
-<li>you have to use  nightly <code>host_tools</code> to generate dependencies because</li>
-</ul>
-<p>Alternatively you can specify this in a separate <code>repo</code> with <code>cargo.from_specs</code> syntax:</p>
+<p>A crate which ships only binaries, <code>bindgen-cli</code> or <code>cargo-machete</code> for example, is declared
+like any other dependency, in <code>Cargo.toml</code> or as a <code>crate.spec</code>, and <code>gen_binaries</code> or
+<code>gen_all_binaries</code> on its annotation renders its binaries. <code>cargo metadata</code> drops such a crate
+for having no library target, so crate_universe reads it back from the source Cargo already
+downloaded. No nightly toolchain is needed. The crate must come from a registry; git and path
+sources are not supported.</p>
 <pre><code class="language-python">bindeps = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
-bindeps.spec(package = "cargo-machete", version = "=0.7.0", artifact = "bin")
+bindeps.spec(package = "cargo-machete", version = "0.7.0")
 bindeps.annotation(crate = "cargo-machete", gen_all_binaries = True)
 
 bindeps.from_specs(
   name = "bindeps",
-  host_tools = "@rust_host_tools_nightly",
 )
 
 use_repo(bindeps, "bindeps")
 </code></pre>
-<p>You can run the specified binary dependency with the following command or create additional more complex rules on top of it.</p>
-<pre><code class="language-bash">bazel run @bindeps//:cargo-machete__cargo-machete
+<p>Each binary is a target of the hub, to run or to depend on from a rule:</p>
+<pre><code class="language-bash">bazel run @bindeps//cargo-machete__cargo-machete
 </code></pre>
+<p>Cargo's unstable <a href="https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#artifact-dependencies">artifact dependencies</a>,
+<code>artifact = "bin"</code> on a spec or in <code>Cargo.toml</code>, are supported as well, for a build script or a
+library which needs the binary of another package. <code>-Zbindeps</code> needs a nightly Cargo, so such a
+hub sets <code>host_tools</code> to a nightly toolchain, as <code>crate_universe/tests/integration/cargo_bindeps</code>
+does.</p>
 <p>Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.</p>
 <h3 id="offline-builds"><a class="header" href="#offline-builds">Offline builds</a></h3>
