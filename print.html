@@ -2232,7 +2232,7 @@ crates stay quiet (matching Cargo); first-party targets emit by default.</li>
 --@rules_rust//cargo/settings:out_dir_volatile_file_basenames
 </pre>
 <p>A flag which determines what file basenames are removed from <code>OUT_DIR</code> by <code>cargo_build_script</code> actions to make the <code>_bs.out_dir</code> TreeArtifact deterministic.</p>
-<p>Files whose names appear in this list, as well as files with a <code>.d</code> or <code>.pc</code>
+<p>Files whose names appear in this list, as well as files with a <code>.d</code>, <code>.pc</code> or <code>.filelist</code>
 extension, are deleted from <code>OUT_DIR</code> after the build script runs and before Bazel
 captures the directory. Files like <code>config.log</code> and <code>Makefile</code> embed the Bazel
 sandbox path, so their content changes on every action invocation, causing cache
