@@ -398,6 +398,6 @@ mod tests {
         assert!(filtered_lockfile
             .packages
             .iter()
-            .any(|pkg| pkg.name.as_str() == "anyhow"));
+            .any(|pkg| pkg.name.as_str() == "tokio"));
     }
 }

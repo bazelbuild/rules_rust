@@ -76,6 +76,7 @@ rust_proc_macro(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -108,8 +109,8 @@ rust_proc_macro(
     }),
     version = "0.1.31",
     deps = [
-        "//local_pkgs/crates/proc-macro2-1.0.106:proc_macro2",
-        "//local_pkgs/crates/quote-1.0.46:quote",
-        "//local_pkgs/crates/syn-2.0.118:syn",
+        "//local_pkgs/crates/proc-macro2-1.0.107:proc_macro2",
+        "//local_pkgs/crates/quote-1.0.47:quote",
+        "//local_pkgs/crates/syn-2.0.119:syn",
     ],
 )

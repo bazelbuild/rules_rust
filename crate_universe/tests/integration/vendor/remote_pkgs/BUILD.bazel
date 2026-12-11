@@ -12,11 +12,11 @@ crates_vendor(
     mode = "remote",
     packages = {
         "axum": crate.spec(
-            version = "0.4.0",
+            version = "0.6.20",
         ),
         "hyper": crate.spec(
             features = ["full"],
-            version = "0.14.22",
+            version = "0.14.32",
         ),
         "mime": crate.spec(
             version = "0.3",
@@ -28,11 +28,11 @@ crates_vendor(
         # following issue: https://github.com/hyperium/hyper/issues/3038
         "socket2": crate.spec(
             features = ["all"],
-            version = "0.4.7",
+            version = "0.5.7",
         ),
         "tokio": crate.spec(
             features = ["full"],
-            version = "1.26.0",
+            version = "1.54.1",
         ),
         "tower": crate.spec(
             features = ["util"],
@@ -40,13 +40,13 @@ crates_vendor(
         ),
         "tower-http": crate.spec(
             features = ["trace"],
-            version = "0.2.1",
+            version = "0.4.4",
         ),
         "tracing": crate.spec(
             version = "0.1",
         ),
         "tracing-subscriber": crate.spec(
-            version = "0.3",
+            version = "0.3.23",
         ),
     },
     # Demonstrate that `crates_vendor` can accept a render_config. To regen this target, simply

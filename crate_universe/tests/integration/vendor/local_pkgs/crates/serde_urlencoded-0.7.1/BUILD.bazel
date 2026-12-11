@@ -76,6 +76,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -108,9 +109,9 @@ rust_library(
     }),
     version = "0.7.1",
     deps = [
-        "//local_pkgs/crates/form_urlencoded-1.2.2:form_urlencoded",
-        "//local_pkgs/crates/itoa-1.0.18:itoa",
+        "//local_pkgs/crates/form_urlencoded-1.2.3:form_urlencoded",
+        "//local_pkgs/crates/itoa-1.0.19:itoa",
         "//local_pkgs/crates/ryu-1.0.23:ryu",
-        "//local_pkgs/crates/serde-1.0.228:serde",
+        "//local_pkgs/crates/serde-1.0.230:serde",
     ],
 )

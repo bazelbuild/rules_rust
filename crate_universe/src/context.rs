@@ -400,11 +400,11 @@ mod test {
                 .map(|dep| (&dep.id, context.has_duplicate_workspace_member_dep_by_alias(dep)))
                 .collect::<Vec<_>>(),
             [
+                (&CrateId::new("async-executor".to_owned(), Version::new(1, 14, 1)), false),
                 (&CrateId::new("log".to_owned(), Version::new(0, 3, 9)), false),
                 (&CrateId::new("log".to_owned(), Version::new(0, 4, 21)), false),
                 (&CrateId::new("names".to_owned(), Version::parse("0.12.1-dev").unwrap()), false),
                 (&CrateId::new("names".to_owned(), Version::new(0, 13, 0)), false),
-                (&CrateId::new("surrealdb".to_owned(), Version::new(1, 3, 1)), false),
                 (&CrateId::new("value-bag".to_owned(), Version::parse("1.0.0-alpha.7").unwrap()), false),
             ],
         }
@@ -421,8 +421,8 @@ mod test {
                 .map(|dep| (&dep.id, context.has_duplicate_workspace_member_dep_by_alias(dep)))
                 .collect::<Vec<_>>(),
             [
-                (&CrateId::new("tonic".to_owned(), Version::new(0, 4, 3)), false),
-                (&CrateId::new("tonic-build".to_owned(), Version::new(0, 4, 2)), false),
+                (&CrateId::new("tonic".to_owned(), Version::new(0, 14, 10)), false),
+                (&CrateId::new("tonic-build".to_owned(), Version::new(0, 14, 10)), false),
             ],
         }
     }

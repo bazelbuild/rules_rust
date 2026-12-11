@@ -7,10 +7,10 @@ load("//bazel/cargo/crates:syn.bzl", syn = "ANNOTATION")
 
 PACKAGES = {
     "anyhow": crate.spec(
-        version = "1.0.75",
+        version = "1.0.105",
     ),
     "tokio": crate.spec(
-        version = "1.34.0",
+        version = "1.54.1",
         features = [
             "full",
         ],

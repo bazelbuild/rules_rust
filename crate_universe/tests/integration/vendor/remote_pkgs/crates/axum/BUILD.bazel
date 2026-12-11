@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "axum",
-    actual = "@crates_vendor_pkgs__axum-0.4.8//:axum",
+    actual = "@crates_vendor_pkgs__axum-0.6.20//:axum",
     tags = ["manual"],
 )
