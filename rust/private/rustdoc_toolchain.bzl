@@ -1,8 +1,8 @@
 """The `rustdoc_toolchain` rule and helpers for rules which run rustdoc."""
 
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:lint_test.bzl", "rlocationpath")
 load("//rust/private:sysroot.bzl", "companion_rust_toolchain", "companion_rust_toolchain_attrs", "derive_sysroot", "expand_toolchain_flags")
+load("//rust/private:utils.bzl", "rlocationpath")
 
 def _rustdoc_toolchain_impl(ctx):
     # `rustdoc` is a rustc driver: it loads `librustc_driver` from `../lib`

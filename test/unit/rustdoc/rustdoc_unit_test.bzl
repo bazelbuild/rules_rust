@@ -127,6 +127,18 @@ def _rustdoc_with_args_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _rustdoc_with_global_flags_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = _get_rustdoc_action(env, analysistest.target_under_test(env))
+
+    asserts.equals(env, [
+        "--warn=rustdoc::broken_intra_doc_links",
+        "--deny=rustdoc::broken_intra_doc_links",
+        "--allow=rustdoc::broken_intra_doc_links",
+    ], [arg for arg in action.argv if arg.endswith("=rustdoc::broken_intra_doc_links")])
+
+    return analysistest.end(env)
+
 def _rustdoc_zip_output_test_impl(ctx):
     env = analysistest.begin(ctx)
     tut = analysistest.target_under_test(env)
@@ -167,13 +179,15 @@ def _rustdoc_with_json_error_format_test_impl(ctx):
 def _rustdoc_test_uses_cc_library_native_lib_test_impl(ctx):
     env = analysistest.begin(ctx)
     tut = analysistest.target_under_test(env)
-    action = tut.actions[0]
+    actions = [action for action in tut.actions if action.mnemonic in ["RustdocTestWriter", "RustdocTestCompile"]]
 
-    asserts.true(
+    asserts.equals(
         env,
-        action.mnemonic in ["RustdocTestWriter", "RustdocTestCompile"],
-        "Expected RustdocTestWriter or RustdocTestCompile, got {}".format(action.mnemonic),
+        1,
+        len(actions),
+        "Expected one RustdocTestWriter or RustdocTestCompile action, got {}".format([action.mnemonic for action in tut.actions]),
     )
+    action = actions[0]
     asserts.true(
         env,
         "-Clink-arg=-lrustdoc_cc_library" in action.argv or "-Clink-arg=-lrustdoc_cc_library.pic" in action.argv,
@@ -192,6 +206,12 @@ rustdoc_for_lib_with_proc_macro_in_docs_test = analysistest.make(_rustdoc_for_li
 rustdoc_for_bin_with_transitive_proc_macro_test = analysistest.make(_rustdoc_for_bin_with_transitive_proc_macro_test_impl)
 rustdoc_for_lib_with_cc_lib_test = analysistest.make(_rustdoc_for_lib_with_cc_lib_test_impl)
 rustdoc_with_args_test = analysistest.make(_rustdoc_with_args_test_impl)
+rustdoc_with_global_flags_test = analysistest.make(_rustdoc_with_global_flags_test_impl, config_settings = {
+    str(Label("//rust/settings:rustdoc_flag")): [
+        "--warn=rustdoc::broken_intra_doc_links",
+        "--deny=rustdoc::broken_intra_doc_links",
+    ],
+})
 rustdoc_zip_output_test = analysistest.make(_rustdoc_zip_output_test_impl)
 rustdoc_with_json_error_format_test = analysistest.make(_rustdoc_with_json_error_format_test_impl, config_settings = {
     str(Label("//rust/settings:error_format")): "json",
@@ -209,8 +229,22 @@ def _compiled_runner_test_impl(ctx):
     runner = _compiled_runner_file(target)
     executable = target[DefaultInfo].files_to_run.executable
 
-    asserts.true(env, any([action.mnemonic == "RustdocTestCompile" for action in target.actions]))
+    compile_actions = [action for action in target.actions if action.mnemonic == "RustdocTestCompile"]
+    asserts.equals(env, 1, len(compile_actions))
     asserts.equals(env, runner.extension, executable.extension)
+
+    # Merged doctests would run during compilation (rust-lang/rust#143858).
+    argv = compile_actions[0].argv
+    asserts.true(env, "--merge-doctests=no" in argv, "Expected --merge-doctests=no in {}".format(argv))
+
+    # Doctest attributes reach the runner through the extracted doctests.
+    asserts.true(env, "--doctests" in argv, "Expected --doctests in {}".format(argv))
+    extract_actions = [action for action in target.actions if action.mnemonic == "RustdocTestExtract"]
+    asserts.equals(env, 1, len(extract_actions))
+    asserts.true(env, "--output-format=doctest" in extract_actions[0].argv)
+    asserts.true(env, "--stdout-file" in extract_actions[0].argv)
+    extract_outputs = extract_actions[0].outputs.to_list()
+    asserts.true(env, extract_outputs[0] in compile_actions[0].inputs.to_list())
     return analysistest.end(env)
 
 compiled_runner_test = analysistest.make(
@@ -595,6 +629,11 @@ def rustdoc_test_suite(name):
         target_under_test = ":rustdoc_with_args",
     )
 
+    rustdoc_with_global_flags_test(
+        name = "rustdoc_with_global_flags_test",
+        target_under_test = ":rustdoc_with_args",
+    )
+
     rustdoc_with_json_error_format_test(
         name = "rustdoc_with_json_error_format_test",
         target_under_test = ":lib_doc",
@@ -662,6 +701,7 @@ def rustdoc_test_suite(name):
             ":rustdoc_for_lib_with_proc_macro_test",
             ":rustdoc_for_lib_with_cc_lib_test",
             ":rustdoc_with_args_test",
+            ":rustdoc_with_global_flags_test",
             ":rustdoc_with_json_error_format_test",
             ":rustdoc_test_uses_cc_library_native_lib_test",
             ":compiled_runner_test",

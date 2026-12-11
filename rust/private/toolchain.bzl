@@ -9,7 +9,6 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//rust/platform:triple.bzl", "triple")
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:lint_test.bzl", "rlocationpath")
 load("//rust/private:lto.bzl", "RustLtoInfo")
 load(
     "//rust/private:rust_allocator_libraries.bzl",
@@ -24,7 +23,9 @@ load(
     "is_exec_configuration",
     "is_std_dylib",
     "make_static_lib_symlink",
+    "rlocationpath",
 )
+load("//rust/private:xcode.bzl", "xcode_action_requirements")
 load("//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 
 def _rust_stdlib_filegroup_impl(ctx):
@@ -565,6 +566,8 @@ def _rust_toolchain_impl(ctx):
     # values (e.g. unset, or channel labels like "nightly" without a version).
     version_semver = semver(ctx.attr.version) if _is_semver_string(ctx.attr.version) else None
 
+    xcode = xcode_action_requirements(ctx.attr.xcode_config, exec_triple, target_triple)
+
     toolchain = platform_common.ToolchainInfo(
         all_files = depset(transitive = [sysroot.tree_files, support_files]),
         support_files = support_files,
@@ -621,6 +624,8 @@ def _rust_toolchain_impl(ctx):
         target_triple = target_triple,
         version = ctx.attr.version,
         version_semver = version_semver,
+        xcode_env = xcode.env,
+        xcode_execution_requirements = xcode.execution_requirements,
         require_explicit_unstable_features = _require_explicit_unstable_features(ctx),
 
         # Experimental and incompatible flags
@@ -635,6 +640,7 @@ def _rust_toolchain_impl(ctx):
         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
         _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
+        _incompatible_do_not_include_link_inputs_in_rlib_compile_inputs = ctx.attr._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
         _codegen_units = ctx.attr._codegen_units[BuildSettingInfo].value,
@@ -904,6 +910,14 @@ rust_toolchain = rule(
             doc = "The version of the Rust compiler (e.g. `1.94.1`).",
             default = "",
         ),
+        "xcode_config": attr.label(
+            doc = (
+                "The Xcode configuration used to locate the Apple SDK for actions that have no C++ toolchain. " +
+                "It only applies when `exec_triple` is macOS and `target_triple` is an Apple target. " +
+                "Use `@rules_rust//rust/toolchain:current_xcode_config` for the Xcode Bazel selected."
+            ),
+            providers = [apple_common.XcodeVersionConfig],
+        ),
         "_codegen_units": attr.label(
             default = Label("//rust/settings:codegen_units"),
         ),
@@ -931,6 +945,10 @@ rust_toolchain = rule(
         "_incompatible_do_not_include_data_in_compile_data": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_data_in_compile_data"),
             doc = "Label to a boolean build setting that controls whether to include data files in compile_data.",
+        ),
+        "_incompatible_do_not_include_link_inputs_in_rlib_compile_inputs": attr.label(
+            default = Label("//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs"),
+            doc = "Label to a boolean build setting that controls whether actions which do not link take link inputs.",
         ),
         "_incompatible_do_not_include_transitive_data_in_compile_inputs": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_transitive_data_in_compile_inputs"),

@@ -125,7 +125,7 @@ rust_library(
     version = "0.39.1",
     deps = [
         ":build_script_build",
-        "@rmdbi__memchr-2.8.3//:memchr",
+        "@rmdbi__memchr-2.8.4//:memchr",
     ],
 )
 
