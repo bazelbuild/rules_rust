@@ -257,6 +257,14 @@ impl Context {
 
         self.binary_crates = Self::binary_crates(&self.crates);
 
+        // A crate whose binaries the hub aliases is reached from the hub even
+        // when nothing depends on its library, and a binary-only package has no
+        // library to depend on, so its repository must be visible to the module.
+        // Which binaries are rendered is decided here, so this is too.
+        self.direct_deps.extend(self.binary_crates.iter().cloned());
+        self.direct_dev_deps
+            .retain(|id| !self.direct_deps.contains(id));
+
         Ok(self)
     }
 
