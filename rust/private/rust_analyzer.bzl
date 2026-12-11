@@ -135,7 +135,11 @@ def _rust_analyzer_aspect_impl(target, ctx):
     # rust-analyzer crate with the union of deps and the test target's
     # build label.
     _accumulate_rust_analyzer_info(dep_infos, labels_to_rais, getattr(ctx.rule.attr, "crate", None))
-    _accumulate_rust_analyzer_info(dep_infos, labels_to_rais, getattr(ctx.rule.attr, "actual", None))
+    actual = getattr(ctx.rule.attr, "actual", None)
+    if type(actual) == "list":
+        _accumulate_rust_analyzer_infos(dep_infos, labels_to_rais, actual)
+    else:
+        _accumulate_rust_analyzer_info(dep_infos, labels_to_rais, actual)
 
     if rust_common.crate_group_info in target:
         return [RustAnalyzerGroupInfo(deps = dep_infos)]
