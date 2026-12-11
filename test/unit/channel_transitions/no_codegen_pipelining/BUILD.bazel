@@ -1,0 +1,5 @@
+load(":no_codegen_pipelining_test.bzl", "no_codegen_pipelining_test_suite")
+
+no_codegen_pipelining_test_suite(
+    name = "no_codegen_pipelining_test_suite",
+)

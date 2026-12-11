@@ -45,6 +45,11 @@ metadata_output_groups_present_test = analysistest.make(
 
 metadata_output_groups_missing_test = analysistest.make(
     _metadata_output_groups_missing_test_impl,
+    # Pipelined compilation gives libraries these output groups as well.
+    config_settings = {
+        str(Label("//rust/settings:always_enable_metadata_output_groups")): False,
+        str(Label("//rust/settings:pipelined_compilation")): False,
+    },
 )
 
 def _output_groups_test(*, always_enable):

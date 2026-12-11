@@ -1,12 +1,20 @@
 """Unittests for rust rules."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro")
+
+# buildifier: disable=bzl-visibility
+load("//rust/private:semver.bzl", "semver")
+
+# buildifier: disable=bzl-visibility
+load("//rust/private:utils.bzl", "metadata_uses_no_codegen")
 load("//test/unit:common.bzl", "assert_argv_contains", "assert_list_contains_adjacent_elements", "assert_list_contains_adjacent_elements_not")
 load(":wrap.bzl", "wrap")
 
+# These tests are about the metadata action which has rustc killed, on any toolchain.
 ENABLE_PIPELINING = {
     str(Label("//rust/settings:pipelined_compilation")): True,
+    str(Label("//rust/settings:experimental_use_no_codegen_for_pipelining")): False,
 }
 
 # TODO: Fix pipeline compilation on windows
@@ -109,6 +117,40 @@ def _rmeta_paths_test_impl(ctx):
 
 rmeta_paths_test = analysistest.make(_rmeta_paths_test_impl, config_settings = ENABLE_PIPELINING)
 
+def _toolchain(channel, version, enabled = True):
+    return struct(
+        channel = channel,
+        version_semver = semver(version) if version else None,
+        _experimental_use_no_codegen_for_pipelining = enabled,
+    )
+
+def _no_codegen_toolchain_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    asserts.true(env, metadata_uses_no_codegen(_toolchain("nightly", "1.85.0"), "rlib"))
+    asserts.true(env, metadata_uses_no_codegen(_toolchain("nightly", "1.102.0"), "lib"))
+
+    # Off unless asked for.
+    asserts.false(env, metadata_uses_no_codegen(_toolchain("nightly", "1.102.0", enabled = False), "rlib"))
+
+    # `-Zno-codegen` is rejected outside of nightly.
+    asserts.false(env, metadata_uses_no_codegen(_toolchain("stable", "1.100.1"), "rlib"))
+    asserts.false(env, metadata_uses_no_codegen(_toolchain("beta", "1.101.0"), "rlib"))
+
+    # Older than what was checked, or unknown.
+    asserts.false(env, metadata_uses_no_codegen(_toolchain("nightly", "1.84.0"), "rlib"))
+    asserts.false(env, metadata_uses_no_codegen(_toolchain("nightly", ""), "rlib"))
+
+    # The flag does not stop these before codegen.
+    for crate_type in ["bin", "dylib", "cdylib", "staticlib", "proc-macro"]:
+        asserts.false(env, metadata_uses_no_codegen(_toolchain("nightly", "1.102.0"), crate_type))
+
+    return unittest.end(env)
+
+# Which toolchains get `-Zno-codegen`. The actions are tested in
+# `//test/unit/channel_transitions/no_codegen_pipelining`, as they need both channels.
+no_codegen_toolchain_test = unittest.make(_no_codegen_toolchain_test_impl)
+
 def _pipelined_compilation_test():
     rust_proc_macro(
         name = "my_macro",
@@ -153,10 +195,15 @@ def _pipelined_compilation_test():
         target_under_test = ":second",
     )
 
+    no_codegen_toolchain_test(
+        name = "no_codegen_toolchain_test",
+    )
+
     return [
         ":second_lib_test",
         ":bin_test",
         ":rmeta_paths_test",
+        ":no_codegen_toolchain_test",
     ]
 
 def _rmeta_is_propagated_through_custom_rule_test_impl(ctx):

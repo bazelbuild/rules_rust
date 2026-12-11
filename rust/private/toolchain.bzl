@@ -635,6 +635,7 @@ def _rust_toolchain_impl(ctx):
         _link_std_dylib = _resolve_link_std_dylib(ctx),
         _experimental_use_cc_common_link = _experimental_use_cc_common_link(ctx),
         _experimental_use_global_allocator = experimental_use_global_allocator,
+        _experimental_use_no_codegen_for_pipelining = ctx.attr._experimental_use_no_codegen_for_pipelining[BuildSettingInfo].value,
         _experimental_compile_rustdoc_tests = ctx.attr._experimental_compile_rustdoc_tests[BuildSettingInfo].value,
         _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
@@ -941,6 +942,9 @@ rust_toolchain = rule(
                 "Label to a boolean build setting that informs the target build whether a global allocator is being used." +
                 "This flag is only relevant when used together with --@rules_rust//rust/settings:experimental_use_global_allocator."
             ),
+        ),
+        "_experimental_use_no_codegen_for_pipelining": attr.label(
+            default = Label("//rust/settings:experimental_use_no_codegen_for_pipelining"),
         ),
         "_incompatible_do_not_include_data_in_compile_data": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_data_in_compile_data"),

@@ -115,6 +115,22 @@ def pipelined_compilation():
         build_setting_default = False,
     )
 
+def experimental_use_no_codegen_for_pipelining():
+    """When set, the `RustcMetadata` action of a pipelined library passes `-Zno-codegen` to rustc.
+
+    rustc then writes the same `.rmeta` as a full build and exits by itself, instead of being
+    killed once it reports the `.rmeta`.
+
+    The flag is unstable, so this only applies to toolchains which accept it and are known to
+    behave this way: the `nightly` channel from Rust 1.85.0. Any other toolchain keeps killing
+    rustc. It has no effect unless `pipelined_compilation` is enabled.
+    """
+    bool_flag(
+        name = "experimental_use_no_codegen_for_pipelining",
+        scope = "universal",
+        build_setting_default = False,
+    )
+
 # buildifier: disable=unnamed-macro
 def experimental_use_cc_common_link():
     """A flag to control whether to link rust_binary and rust_test targets using \

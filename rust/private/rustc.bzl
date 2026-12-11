@@ -57,6 +57,7 @@ load(
     "is_exec_configuration",
     "make_static_lib_symlink",
     "matches_prefix_filter",
+    "metadata_uses_no_codegen",
     "parse_env_strings",
     "relativize",
 )
@@ -1133,6 +1134,7 @@ def construct_arguments(
         remap_path_prefix = ".",
         use_json_output = False,
         build_metadata = False,
+        metadata_no_codegen = False,
         depend_on_metadata = None,
         skip_expanding_rustc_env = False,
         require_explicit_unstable_features = False,
@@ -1216,6 +1218,8 @@ def construct_arguments(
             from N_OSO linker entries.
         use_json_output (bool): Have rustc emit json and process_wrapper parse json messages to output rendered output.
         build_metadata (bool): Generate CLI arguments for building *only* .rmeta files. This requires use_json_output.
+        metadata_no_codegen (bool): With `build_metadata`, pass `-Zno-codegen` so rustc exits by itself after the
+            metadata is written, instead of having process_wrapper kill it.
         depend_on_metadata (bool, optional): Whether dependencies are metadata (`.rmeta`) rather than objects
             (`.rlib`). `True` for actions that only emit metadata, `False` to force objects even if metadata is
             available, `None` to infer it from the crate type.
@@ -1417,8 +1421,12 @@ def construct_arguments(
         error_format = "json"
 
     if build_metadata:
-        # Configure process_wrapper to terminate rustc when metadata are emitted
-        process_wrapper_flags.add("--rustc-quit-on-rmeta", "true")
+        if metadata_no_codegen:
+            # rustc writes the same metadata as a full build and exits before codegen.
+            rustc_flags.add("-Zno-codegen")
+        else:
+            # Configure process_wrapper to terminate rustc when metadata are emitted
+            process_wrapper_flags.add("--rustc-quit-on-rmeta", "true")
         if crate_info.rustc_rmeta_output:
             process_wrapper_flags.add("--output-file", crate_info.rustc_rmeta_output)
     elif crate_info.rustc_output:
@@ -2060,6 +2068,20 @@ def rustc_compile_action(
         full_rmeta = ctx.actions.declare_file("_rmeta_full/" + build_metadata.basename, sibling = build_metadata)
         emit_full = [("metadata", full_rmeta) if kind == "metadata" else kind for kind in emit]
 
+    # With `-Zno-codegen` the metadata action runs rustc to completion, and rustc writes a
+    # metadata-only `.rlib` where it was asked to link. That must not be the path of the real
+    # `.rlib`. The file is declared because rustc does not create its directory.
+    no_codegen = (
+        bool(build_metadata) and
+        not experimental_use_cc_common_link and
+        metadata_uses_no_codegen(toolchain, crate_info.type)
+    )
+    emit_metadata = emit
+    hollow_rlib = None
+    if no_codegen:
+        hollow_rlib = ctx.actions.declare_file("_hollow/" + crate_info.output.basename, sibling = build_metadata)
+        emit_metadata = [("link", hollow_rlib) if kind == "link" else kind for kind in emit]
+
     # Declares the outputs of the rustc compile action.
     # By default this is the binary output; if cc_common.link is used, this is
     # the main `.o` file (`output_o` below).
@@ -2163,7 +2185,7 @@ def rustc_compile_action(
             toolchain = toolchain,
             tool_file = toolchain.rustc,
             cc_toolchain = cc_toolchain,
-            emit = emit,
+            emit = emit_metadata,
             feature_configuration = feature_configuration,
             crate_info = crate_info,
             dep_info = dep_info,
@@ -2178,6 +2200,7 @@ def rustc_compile_action(
             stamp = stamp,
             use_json_output = True,
             build_metadata = True,
+            metadata_no_codegen = no_codegen,
             require_explicit_unstable_features = require_explicit_unstable_features,
             allowed_unstable_rust_features = allowed_unstable_rust_features,
             link_std_dylib = link_std_dylib,
@@ -2245,7 +2268,7 @@ def rustc_compile_action(
             ctx.actions.run(
                 executable = ctx.executable._process_wrapper,
                 inputs = metadata_inputs,
-                outputs = [build_metadata] + [x for x in [rustc_rmeta_output] if x],
+                outputs = [build_metadata] + [x for x in [rustc_rmeta_output, hollow_rlib] if x],
                 env = env,
                 arguments = args_metadata.all,
                 mnemonic = "RustcMetadata",
