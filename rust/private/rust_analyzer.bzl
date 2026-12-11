@@ -97,14 +97,74 @@ def _accumulate_rust_analyzer_infos(dep_infos_to_accumulate, label_index_to_accu
     for dep in deps_attr:
         _accumulate_rust_analyzer_info(dep_infos_to_accumulate, label_index_to_accumulate, dep)
 
+# The output groups of `rust_analyzer_aspect`.
+_OUTPUT_GROUPS = [
+    "rust_analyzer_crate_spec",
+    "rust_analyzer_proc_macro_dylib",
+    "rust_analyzer_src",
+    "rust_generated_srcs",
+]
+
+def _forwarded(ctx, group):
+    """The output group `group` of the targets this target's attributes name.
+
+    The aspect collects them from every attribute, so a rule which builds a
+    crate in another configuration only has to attach the aspect to the
+    attribute naming the crate for the artifacts of that crate to be built
+    through it. It forwards nothing itself.
+    """
+    groups = []
+    for name in dir(ctx.rule.attr):
+        value = getattr(ctx.rule.attr, name)
+        for dep in value if type(value) == "list" else [value]:
+            if type(dep) == "Target" and OutputGroupInfo in dep and hasattr(dep[OutputGroupInfo], group):
+                groups.append(getattr(dep[OutputGroupInfo], group))
+    return groups
+
+def _new_output_groups(target, groups):
+    """`groups` without the ones `target` provides itself.
+
+    A rule can provide `rust_generated_srcs` for the sources it generates. Bazel 7
+    fails with "Output group ... provided twice" when an aspect provides a group
+    of its target, and what the target provides is what its dependents collect.
+    """
+    if OutputGroupInfo in target:
+        groups = {
+            name: files
+            for name, files in groups.items()
+            if not hasattr(target[OutputGroupInfo], name)
+        }
+    return OutputGroupInfo(**groups)
+
+def _output_groups(target, ctx, infos):
+    """The output groups of `target`, whose crates are `infos`."""
+
+    # The crate spec can point rust-analyzer at the crate's own generated sources, or
+    # at the bazel-out copies rules_rust makes of its other sources when it mixes the
+    # two (see `transform_sources`), so build those too.
+    own_generated_srcs = [src for info in infos for src in info.crate.srcs.to_list() if not src.is_source]
+    return _new_output_groups(target, dict(
+        rust_analyzer_crate_spec = depset(transitive = [info.crate_specs for info in infos]),
+        rust_analyzer_proc_macro_dylib = depset(transitive = [info.proc_macro_dylibs for info in infos]),
+        rust_analyzer_src = depset(transitive = [info.build_info_out_dirs for info in infos]),
+        rust_generated_srcs = depset(own_generated_srcs, transitive = _forwarded(ctx, "rust_generated_srcs")),
+    ))
+
 def _rust_analyzer_aspect_impl(target, ctx):
+    # A target which describes its crates itself, as the prost aspect's do.
+    if RustAnalyzerInfo in target:
+        return [_output_groups(target, ctx, [target[RustAnalyzerInfo]])]
+    if RustAnalyzerGroupInfo in target:
+        return [_output_groups(target, ctx, target[RustAnalyzerGroupInfo].deps)]
+
+    # Not a crate: what the aspect produced below this target is built through it.
     if (rust_common.crate_info not in target and
         rust_common.test_crate_info not in target and
         rust_common.crate_group_info not in target):
-        return []
-
-    if RustAnalyzerInfo in target or RustAnalyzerGroupInfo in target:
-        return []
+        return [_new_output_groups(target, {
+            group: depset(transitive = _forwarded(ctx, group))
+            for group in _OUTPUT_GROUPS
+        })]
 
     toolchain = find_toolchain(ctx)
 
@@ -162,17 +222,6 @@ def _rust_analyzer_aspect_impl(target, ctx):
     proc_macro_dylibs = [proc_macro_dylib] if proc_macro_dylib else None
     build_info_out_dirs = [build_info.out_dir] if build_info != None and build_info.out_dir != None else None
 
-    rust_generated_srcs = []
-    for attr in ["srcs", "deps", "proc_macro_deps"]:
-        for dep in getattr(ctx.rule.attr, attr, []):
-            if OutputGroupInfo in dep and hasattr(dep[OutputGroupInfo], "rust_generated_srcs"):
-                rust_generated_srcs.append(dep[OutputGroupInfo].rust_generated_srcs)
-
-    # The crate spec can point rust-analyzer at the crate's own generated sources, or
-    # at the bazel-out copies rules_rust makes of its other sources when it mixes the
-    # two (see `transform_sources`), so build those too.
-    rust_generated_srcs.append(depset([src for src in crate_info.srcs.to_list() if not src.is_source]))
-
     rust_analyzer_info = write_rust_analyzer_spec_file(ctx, ctx.rule.attr, ctx.label, RustAnalyzerInfo(
         aliases = aliases,
         crate = crate_info,
@@ -186,15 +235,7 @@ def _rust_analyzer_aspect_impl(target, ctx):
         build_info = build_info,
     ))
 
-    return [
-        rust_analyzer_info,
-        OutputGroupInfo(
-            rust_analyzer_crate_spec = rust_analyzer_info.crate_specs,
-            rust_analyzer_proc_macro_dylib = rust_analyzer_info.proc_macro_dylibs,
-            rust_analyzer_src = rust_analyzer_info.build_info_out_dirs,
-            rust_generated_srcs = depset(transitive = rust_generated_srcs),
-        ),
-    ]
+    return [rust_analyzer_info, _output_groups(target, ctx, [rust_analyzer_info])]
 
 def find_proc_macro_dylib(toolchain, target):
     """Find the proc_macro_dylib of target. Returns None if target crate is not type proc-macro.

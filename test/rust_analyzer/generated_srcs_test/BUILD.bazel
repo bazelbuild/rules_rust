@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load(":generated_srcs_test.bzl", "generated_srcs_analysis_test_suite", "rust_generated_src")
+load(":generated_srcs_test.bzl", "crate_wrapper", "generated_srcs_analysis_test_suite", "rust_generated_src")
 
 rust_generated_src(
     name = "generated_rs",
@@ -27,6 +27,11 @@ rust_library(
     name = "write_file_only",
     srcs = [":write_file_rs"],
     edition = "2021",
+)
+
+crate_wrapper(
+    name = "write_file_only_wrapper",
+    wrapped = ":write_file_only",
 )
 
 rust_library(
