@@ -20,7 +20,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let runfiles = match runfiles::Runfiles::create() {
+    let runfiles = match runfiles::Runfiles::current() {
         Ok(r) => r,
         Err(err) => {
             eprintln!("Failed to locate runfiles: {err}");

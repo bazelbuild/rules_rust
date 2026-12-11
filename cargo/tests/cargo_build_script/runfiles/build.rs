@@ -10,7 +10,7 @@
 //!      source file alongside `build.rs`.
 
 fn main() {
-    let r = runfiles::Runfiles::create().expect(
+    let r = runfiles::Runfiles::current().expect(
         "Build scripts should be able to construct a Runfiles object — \
          RUNFILES_DIR or RUNFILES_MANIFEST_FILE must be exposed by the build script runner",
     );

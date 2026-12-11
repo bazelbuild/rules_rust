@@ -143,7 +143,7 @@ fn run_test_binary(bin: &Path, extra_args: &[String], info: TestInfo) -> TestRes
 }
 
 fn main() {
-    let r = Runfiles::create().unwrap();
+    let r = Runfiles::current().unwrap();
 
     let doctest_dir_rlocation = env::var(ARGS_ENV_VAR)
         .unwrap_or_else(|_| panic!("{} environment variable not set", ARGS_ENV_VAR));
@@ -151,7 +151,7 @@ fn main() {
     let doctest_dir = rlocation!(r, &doctest_dir_rlocation)
         .unwrap_or_else(|| panic!("Failed to locate doctests dir: {}", doctest_dir_rlocation));
 
-    let info_map = load_test_info_map(&r);
+    let info_map = load_test_info_map(r);
 
     let extra_args: Vec<String> = env::args().skip(1).collect();
     let bins = find_test_binaries(&doctest_dir);

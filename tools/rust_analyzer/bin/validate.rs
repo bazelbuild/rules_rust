@@ -67,7 +67,7 @@ fn main() {
     info!("Validating rust-project.json: {}", project_path.display());
 
     // Use runfiles to locate the rust-analyzer binary
-    let r = Runfiles::create().unwrap_or_else(|e| {
+    let r = Runfiles::current().unwrap_or_else(|e| {
         error!("Failed to create runfiles: {}", e);
         exit(1);
     });

@@ -97,7 +97,7 @@ const LIBRARY_EXTENSIONS: &[&str] = &["so", "dylib", "dll", "rlib", "rmeta", "a"
 
 #[test]
 fn sysroot_is_equivalent_to_a_copied_distribution() {
-    let runfiles = Runfiles::create().unwrap();
+    let runfiles = Runfiles::current().unwrap();
     let kind = env::var("KIND").unwrap();
     // The anchor resolves to the generated sysroot itself, in the output
     // tree, whether runfiles are a symlink tree or a manifest, so the tree is
