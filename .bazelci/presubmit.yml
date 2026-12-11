@@ -414,6 +414,22 @@ tasks:
     platform: ubuntu2204
     run_targets:
       - "//test/rustfmt:rustfmt_failure_tester"
+  rustfmt_shared_compiler_ubuntu2204:
+    name: Rustfmt sharing the compiler repository
+    platform: ubuntu2204
+    working_directory: test/integration/rustfmt_shared_compiler
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+  rustfmt_shared_compiler_windows:
+    name: Rustfmt sharing the compiler repository (Windows)
+    platform: windows
+    working_directory: test/integration/rustfmt_shared_compiler
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
   ide_integration_tests_linux:
     name: IDE VSCode Tests
     platform: ubuntu2204
