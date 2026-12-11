@@ -1,110 +1,75 @@
 """Unittests for rust rules."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
 
-def _metadata_output_groups_present_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
+_METADATA_CONFIG_SETTINGS = {
+    str(Label("//rust/settings:always_enable_metadata_output_groups")): True,
+    str(Label("//rust/settings:rustc_output_diagnostics")): True,
+}
 
-    output_groups = tut[OutputGroupInfo]
-    build_metadata = output_groups.build_metadata.to_list()
-    rustc_rmeta_output = output_groups.rustc_rmeta_output.to_list()
+def _metadata_output_groups_present_test_impl(env, target):
+    output_groups = target[OutputGroupInfo]
+    build_metadata = [f.basename for f in output_groups.build_metadata.to_list()]
+    rustc_rmeta_output = [f.basename for f in output_groups.rustc_rmeta_output.to_list()]
 
-    asserts.equals(env, 1, len(build_metadata), "Expected 1 build_metadata file")
-    asserts.true(
-        build_metadata[0].basename.endswith(".rmeta"),
-        "Expected %s to end with .rmeta" % build_metadata[0],
-    )
+    env.expect.that_collection(build_metadata).contains_exactly_predicates([
+        matching.str_endswith(".rmeta"),
+    ])
+    env.expect.that_collection(rustc_rmeta_output).contains_exactly_predicates([
+        matching.str_endswith(".rustc-output"),
+    ])
 
-    asserts.equals(env, 1, len(rustc_rmeta_output), "Expected 1 rustc_rmeta_output file")
-    asserts.true(
-        rustc_rmeta_output[0].basename.endswith(".rustc-output"),
-        "Expected %s to end with .rustc-output" % rustc_rmeta_output[0],
-    )
+def _metadata_output_groups_missing_test_impl(env, target):
+    output_groups = target[OutputGroupInfo]
+    env.expect.where(
+        detail = "Expected no build_metadata output group",
+    ).that_bool(hasattr(output_groups, "build_metadata")).equals(False)
+    env.expect.where(
+        detail = "Expected no rustc_rmeta_output output group",
+    ).that_bool(hasattr(output_groups, "rustc_rmeta_output")).equals(False)
 
-    return analysistest.end(env)
-
-def _metadata_output_groups_missing_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-
-    output_groups = tut[OutputGroupInfo]
-    asserts.false(env, hasattr(output_groups, "build_metadata"), "Expected no build_metadata output group")
-    asserts.false(env, hasattr(output_groups, "rustc_rmeta_output"), "Expected no rustc_rmeta_output output group")
-
-    return analysistest.end(env)
-
-metadata_output_groups_present_test = analysistest.make(
-    _metadata_output_groups_present_test_impl,
-    config_settings = {
-        str(Label("//rust/settings:always_enable_metadata_output_groups")): True,
-        str(Label("//rust/settings:rustc_output_diagnostics")): True,
-    },
-)
-
-metadata_output_groups_missing_test = analysistest.make(
-    _metadata_output_groups_missing_test_impl,
-)
-
-def _output_groups_test(*, always_enable):
-    suffix = "_with_metadata" if always_enable else "_without_metadata"
-
-    rust_binary(
-        name = "bin" + suffix,
-        srcs = ["bin.rs"],
+def _metadata_output_groups_test(name, rule_fn, src, always_enable):
+    util.helper_target(
+        rule_fn,
+        name = name + "_subject",
+        srcs = [src],
         edition = "2021",
     )
-
-    rust_library(
-        name = "lib" + suffix,
-        srcs = ["lib.rs"],
-        edition = "2021",
+    analysis_test(
+        name = name,
+        impl = (
+            _metadata_output_groups_present_test_impl if always_enable else _metadata_output_groups_missing_test_impl
+        ),
+        target = ":" + name + "_subject",
+        config_settings = _METADATA_CONFIG_SETTINGS if always_enable else {},
     )
 
-    rust_proc_macro(
-        name = "macro" + suffix,
-        srcs = ["macro.rs"],
-        edition = "2021",
-    )
+def _bin_test_with_metadata(name):
+    _metadata_output_groups_test(name, rust_binary, "bin.rs", always_enable = True)
 
-    rust_test(
-        name = "unit" + suffix,
-        srcs = ["unit.rs"],
-        edition = "2021",
-    )
+def _lib_test_with_metadata(name):
+    _metadata_output_groups_test(name, rust_library, "lib.rs", always_enable = True)
 
-    if always_enable:
-        test = metadata_output_groups_present_test
-    else:
-        test = metadata_output_groups_missing_test
+def _macro_test_with_metadata(name):
+    _metadata_output_groups_test(name, rust_proc_macro, "macro.rs", always_enable = True)
 
-    test(
-        name = "bin_test" + suffix,
-        target_under_test = ":bin" + suffix,
-    )
+def _unit_test_with_metadata(name):
+    _metadata_output_groups_test(name, rust_test, "unit.rs", always_enable = True)
 
-    test(
-        name = "lib_test" + suffix,
-        target_under_test = ":lib" + suffix,
-    )
+def _bin_test_without_metadata(name):
+    _metadata_output_groups_test(name, rust_binary, "bin.rs", always_enable = False)
 
-    test(
-        name = "macro_test" + suffix,
-        target_under_test = ":macro" + suffix,
-    )
+def _lib_test_without_metadata(name):
+    _metadata_output_groups_test(name, rust_library, "lib.rs", always_enable = False)
 
-    test(
-        name = "unit_test" + suffix,
-        target_under_test = ":unit" + suffix,
-    )
+def _macro_test_without_metadata(name):
+    _metadata_output_groups_test(name, rust_proc_macro, "macro.rs", always_enable = False)
 
-    return [
-        ":bin_test" + suffix,
-        ":lib_test" + suffix,
-        ":macro_test" + suffix,
-        ":unit_test" + suffix,
-    ]
+def _unit_test_without_metadata(name):
+    _metadata_output_groups_test(name, rust_test, "unit.rs", always_enable = False)
 
 def metadata_output_groups_test_suite(name):
     """Entry-point macro called from the BUILD file.
@@ -112,11 +77,16 @@ def metadata_output_groups_test_suite(name):
     Args:
         name: Name of the macro.
     """
-    tests = []
-    tests.extend(_output_groups_test(always_enable = True))
-    tests.extend(_output_groups_test(always_enable = False))
-
-    native.test_suite(
+    test_suite(
         name = name,
-        tests = tests,
+        tests = [
+            _bin_test_with_metadata,
+            _lib_test_with_metadata,
+            _macro_test_with_metadata,
+            _unit_test_with_metadata,
+            _bin_test_without_metadata,
+            _lib_test_without_metadata,
+            _macro_test_without_metadata,
+            _unit_test_without_metadata,
+        ],
     )
