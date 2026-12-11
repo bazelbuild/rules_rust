@@ -78,7 +78,7 @@ cargo-platform = "0.3.3"
 # `cargo_resolver`, so code reads as it does upstream.
 cargo-resolver = { package = "cargo-ext-resolver", version = "0.101.0" }
 cargo-util-schemas = "0.15.0"
-cfg-expr = "0.18.0"
+cfg-expr = "0.20.4"
 clap = { version = "4.5.37", features = ["derive", "env"] }
 crates-index = { version = "3.7.0", default-features = false, features = [
     "git",

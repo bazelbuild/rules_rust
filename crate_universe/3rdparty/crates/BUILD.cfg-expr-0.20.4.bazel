@@ -38,7 +38,7 @@ rust_library(
         "default",
     ],
     crate_root = "src/lib.rs",
-    edition = "2021",
+    edition = "2024",
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -110,7 +110,7 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.18.0",
+    version = "0.20.4",
     deps = [
         "@cui__smallvec-1.15.0//:smallvec",
     ],
