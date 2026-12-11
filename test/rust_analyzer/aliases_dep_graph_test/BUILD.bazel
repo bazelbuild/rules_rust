@@ -1,0 +1,35 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load(":aliases_dep_graph_test.bzl", "aliases_dep_graph_test", "dependency_lattice")
+
+# rust_analyzer_aspect once keyed a crate's aliases by the aliased dependency's
+# RustAnalyzerInfo. Hashing that provider hashes its `deps` recursively with no
+# memoization, so analysis of :aliases_lattice took time proportional to the
+# 2**(DEPTH - 1) paths: about 80 s at this depth (and 4x per two more layers),
+# against about 1 s once the aliases are keyed by crate ID.
+DEPTH = 28
+
+dependency_lattice(
+    name = "lattice",
+    depth = DEPTH,
+)
+
+# Aliases a dependency that is reachable from the bottom of the lattice by
+# 2**(DEPTH - 1) paths.
+rust_library(
+    name = "aliases_lattice",
+    srcs = ["lib.rs"],
+    aliases = {
+        ":lattice_{}_a".format(DEPTH - 1): "renamed",
+    },
+    edition = "2021",
+    deps = [
+        ":lattice_{}_a".format(DEPTH - 1),
+        ":lattice_{}_b".format(DEPTH - 1),
+    ],
+)
+
+############################ UNIT TESTS #############################
+aliases_dep_graph_test(
+    name = "aliases_dep_graph_test",
+    target_under_test = ":aliases_lattice",
+)
