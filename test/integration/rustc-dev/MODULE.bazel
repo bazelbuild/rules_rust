@@ -1,0 +1,45 @@
+module(
+    name = "rules_rust_test_rustc_dev",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.0.0")
+local_path_override(
+    module_name = "rules_rust",
+    path = "../../..",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+
+# `@buildkite_config`, which the RBE job uses, names `@platforms` and
+# `@rules_cc`.
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.9")
+
+bazel_dep(name = "bazel_ci_rules", version = "1.0.0", dev_dependency = True)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+
+# Any test that needs the `rustc-dev` component belongs in this module, so only
+# this module's CI jobs download it.
+#
+# `rustc_private` needs the compiler's own crates, which only `rustc-dev`, a
+# nightly component, ships.
+rust.toolchain(
+    dev_components = True,
+    edition = "2021",
+    versions = ["nightly/2026-04-15"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+rust_ext_dev = use_extension(
+    "//:internal_extensions.bzl",
+    "rust_ext_dev",
+    dev_dependency = True,
+)
+use_repo(
+    rust_ext_dev,
+    "buildkite_config",
+)

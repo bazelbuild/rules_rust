@@ -882,6 +882,33 @@ tasks:
     working_directory: test/integration/unstable_rust_features
     build_targets:
       - "//..."
+  rustc_dev_ubuntu2204:
+    name: rustc-dev (dev_components) on ubuntu2204
+    platform: ubuntu2204
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
+  rustc_dev_linux_rbe:
+    name: rustc-dev (dev_components) on rbe_ubuntu2204
+    platform: rbe_ubuntu2204
+    working_directory: test/integration/rustc-dev
+    shell_commands:
+      - sed -i 's/^# load("@bazel_ci_rules/load("@bazel_ci_rules/' WORKSPACE.bazel
+      - sed -i 's/^# rbe_preconfig/rbe_preconfig/' WORKSPACE.bazel
+    test_targets:
+      - "//..."
+  rustc_dev_macos_arm64:
+    name: rustc-dev (dev_components) on macos_arm64
+    platform: macos_arm64
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
+  rustc_dev_windows:
+    name: rustc-dev (dev_components) on windows
+    platform: windows
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
   repo_mapping_runfiles:
     name: repo mapping test
     platform: ubuntu2204

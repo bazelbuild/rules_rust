@@ -59,11 +59,29 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().expect("Failed to get build working directory"));
 
-    let mut command = Command::new(wrapped_tool_path);
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+
+    // `rustc` and `rustdoc` live in `bin/` of the toolchain's generated
+    // sysroot, the only place that holds the standard library: their own
+    // default sysroot is the downloaded compiler, which does not.
+    let sysroot = match WRAPPED_TOOL_NAME {
+        "rustc" | "rustdoc" if !has_sysroot_arg(&args) => Some(
+            tool_directory
+                .parent()
+                .expect("sysroot directory of tool binary")
+                .to_path_buf(),
+        ),
+        _ => None,
+    };
+
+    let mut command = Command::new(&wrapped_tool_path);
     command
         .current_dir(&working_directory)
-        .args(std::env::args_os().skip(1))
+        .args(&args)
         .env("PATH", new_path);
+    if let Some(sysroot) = sysroot {
+        command.arg("--sysroot").arg(sysroot);
+    }
     let status = command
         .status()
         .unwrap_or_else(|e| panic!("Failed to run spawn command: {:#?}\n{:#}", command, e));
@@ -72,6 +90,13 @@ fn main() {
     }
     exit_for_signal(&status);
     panic!("Child rustfmt process didn't exit or get a signal - don't know how to handle it");
+}
+
+fn has_sysroot_arg(args: &[OsString]) -> bool {
+    args.iter().any(|arg| {
+        arg.to_str()
+            .is_some_and(|arg| arg == "--sysroot" || arg.starts_with("--sysroot="))
+    })
 }
 
 #[cfg(target_family = "unix")]
