@@ -273,6 +273,36 @@ mod test {
     }
 
     #[test]
+    fn resolve_qnx800() {
+        let aarch64 = TargetTriple::from_bazel("aarch64-unknown-nto-qnx800".to_owned());
+        let x86_64 = TargetTriple::from_bazel("x86_64-pc-nto-qnx800".to_owned());
+        let supported = BTreeSet::from([
+            aarch64.clone(),
+            x86_64.clone(),
+            TargetTriple::from_bazel("x86_64-unknown-linux-gnu".to_owned()),
+        ]);
+
+        for (configuration, expectation) in [
+            (
+                r#"cfg(target_os = "nto")"#,
+                BTreeSet::from([aarch64.clone(), x86_64.clone()]),
+            ),
+            (
+                r#"cfg(all(target_os = "nto", target_arch = "aarch64"))"#,
+                BTreeSet::from([aarch64]),
+            ),
+            (
+                r#"cfg(all(target_os = "nto", target_arch = "x86_64"))"#,
+                BTreeSet::from([x86_64]),
+            ),
+        ] {
+            let context = mock_resolve_context(configuration.to_owned());
+            let configurations = resolve_cfg_platforms(vec![&context], &supported).unwrap();
+            assert_eq!(configurations[configuration], expectation);
+        }
+    }
+
+    #[test]
     fn resolve_platforms() {
         let configuration = r#"x86_64-unknown-linux-gnu"#.to_owned();
         let mut deps: Select<BTreeSet<CrateDependency>> = Select::default();
