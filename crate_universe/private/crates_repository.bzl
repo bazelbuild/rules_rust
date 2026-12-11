@@ -2,6 +2,8 @@
 
 load(
     "//crate_universe/private:common_utils.bzl",
+    "LOCKFILE_MODES",
+    "LOCKFILE_MODE_DOC",
     "get_rust_tools",
     "new_cargo_bazel_fn",
 )
@@ -80,6 +82,7 @@ def _crates_repository_impl(repository_ctx):
         lockfile_path = lockfiles.bazel,
         config = config_path,
         splicing_manifest = splicing_manifest,
+        lockfile_mode = repository_ctx.attr.lockfile_mode,
         repin_instructions = repository_ctx.attr.repin_instructions,
     )
 
@@ -179,6 +182,7 @@ Environment Variables:
 | `CARGO_BAZEL_ISOLATED` | An authoritative flag as to whether or not the `CARGO_HOME` environment variable should be isolated from the host configuration |
 | `CARGO_BAZEL_REPIN` | An indicator that the dependencies represented by the rule should be regenerated. `REPIN` may also be used. See [Repinning / Updating Dependencies](#repinning--updating-dependencies) for more details. |
 | `CARGO_BAZEL_REPIN_ONLY` | A comma-delimited allowlist for rules to execute repinning. Can be useful if multiple instances of the repository rule are used in a Bazel workspace, but repinning should be limited to one of them. |
+| `CARGO_BAZEL_LOCKFILE_MODE` | Overrides `lockfile_mode` for every repository: `error` or `update`. Only read once a `lockfile` is found out of date. See [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes). |
 | `CARGO_BAZEL_TIMEOUT` | An integer value to override the default timeout setting when running the cargo-bazel binary. This value must be in seconds. |
 
 Example:
@@ -257,6 +261,15 @@ allowlist:
 CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_index
 ```
 
+### Lockfile modes
+
+`lockfile_mode` says what happens when the `lockfile` no longer matches its inputs. For this
+rule the default, `auto`, is `error`: the build fails with instructions to repin, as it always
+has. `lockfile_mode = "update"` or `CARGO_BAZEL_LOCKFILE_MODE=update` regenerates the lockfile
+in place instead, but only when its recorded `inputs` say what changed. Nothing detects a
+regenerated lockfile which was not committed here, so leave both unset on CI. The module
+extension can do more, see [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes).
+
 """,
     implementation = _crates_repository_impl,
     attrs = {
@@ -332,6 +345,11 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
                 "If you already have a `MODULE.bazel.lock` file, you don't need this." +
                 "If you don't have a `MODULE.bazel.lock` file, the `lockfile` will save you generation time."
             ),
+        ),
+        "lockfile_mode": attr.string(
+            doc = LOCKFILE_MODE_DOC,
+            values = LOCKFILE_MODES,
+            default = "auto",
         ),
         "manifests": attr.label_list(
             doc = "A list of Cargo manifests (`Cargo.toml` files).",
