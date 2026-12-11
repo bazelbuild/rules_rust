@@ -595,24 +595,33 @@ def _strip_canonical_repo(label):
             return label[idx:]
     return label
 
-def _fresh_patch_index(annotations):
-    """Maps (crate, repo-stripped patch label) to the label resolved in the current context.
+def _fresh_label_index(annotations, field):
+    """Maps (crate, repo-stripped label) to the label resolved in the current context.
 
     Labels stored in `cargo-bazel-lock.json` are canonical strings from whichever module was
     root when the lockfile was pinned, and the digest ignores the repository
-    part, so a lockfile pinned in one context is reused verbatim in another and a label of the
-    main repository then points at the wrong one. The annotation tags are resolved against the module
-    points at the wrong main repository. The annotation tags are resolved against the module
+    part, so a lockfile pinned in one context is reused verbatim in another and its labels
+    then point at the wrong repositories. The annotation tags are resolved against the module
     that declared them, so prefer those.
+
+    Args:
+        annotations (dict): The encoded annotations, keyed by crate name.
+        field (str): The annotation field holding the labels, a list or a dict of labels.
+
+    Returns:
+        dict: `"<crate>|<repo-stripped label>"` to the label resolved in the current context.
     """
     index = {}
     for crate, encoded_annotations in annotations.items():
         for encoded in encoded_annotations:
             _version, data = json.decode(encoded)
-            for patch in data.get("patches") or []:
-                key = crate + "|" + _strip_canonical_repo(patch)
+            labels = data.get(field) or []
+            if type(labels) == "dict":
+                labels = labels.values()
+            for label in labels:
+                key = crate + "|" + _strip_canonical_repo(label)
                 if key not in index:
-                    index[key] = patch
+                    index[key] = label
     return index
 
 def _resolve_patches(index, crate, patches):
@@ -622,6 +631,41 @@ def _resolve_patches(index, crate, patches):
         index.get(crate + "|" + _strip_canonical_repo(patch), patch)
         for patch in patches
     ]
+
+def _resolve_override_targets(module_ctx, tag_path, lockfile, annotations):
+    """Returns `lockfile`, or a copy of it with `override_targets` resolved in the current context.
+
+    Without a repin, cargo-bazel renders `override_targets` straight from the lockfile, so the
+    resolved labels have to go into the lockfile it reads.
+
+    Args:
+        module_ctx (module_ctx): The module context object.
+        tag_path (path): The working directory of this extension call.
+        lockfile (path): The path to the crate_universe lock file.
+        annotations (dict): The encoded annotations, keyed by crate name.
+
+    Returns:
+        path: The lockfile to render from.
+    """
+    index = _fresh_label_index(annotations, "override_targets")
+    if not index:
+        return lockfile
+
+    contents = json.decode(module_ctx.read(lockfile))
+    changed = False
+    for crate in contents["crates"].values():
+        overrides = crate.get("override_targets") or {}
+        for kind, target in overrides.items():
+            fresh = index.get(crate["name"] + "|" + _strip_canonical_repo(target), target)
+            if fresh != target:
+                overrides[kind] = fresh
+                changed = True
+    if not changed:
+        return lockfile
+
+    resolved = tag_path.get_child("cargo-bazel-lock.resolved.json")
+    module_ctx.file(resolved, json.encode_indent(contents, indent = "  "), executable = False)
+    return resolved
 
 def _generate_hub_and_spokes(
         *,
@@ -768,6 +812,8 @@ def _generate_hub_and_spokes(
             # We can only watch paths in our workspace.
             if path_to_track.startswith(str(nonhermetic_root_bazel_workspace_dir)):
                 module_ctx.watch(path_to_track)
+    else:
+        lockfile = _resolve_override_targets(module_ctx, tag_path, lockfile, annotations)
 
     paths_to_track_file = tag_path.get_child("paths_to_track.json")
     warnings_output_file = tag_path.get_child("warnings_output.json")
@@ -825,7 +871,7 @@ def _generate_hub_and_spokes(
     )
 
     contents = json.decode(module_ctx.read(lockfile))
-    fresh_patches = _fresh_patch_index(annotations)
+    fresh_patches = _fresh_label_index(annotations, "patches")
 
     for crate in contents["crates"].values():
         repo = crate["repository"]
