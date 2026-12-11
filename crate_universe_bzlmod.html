@@ -319,6 +319,10 @@ every module, so the root decides how a crate is built wherever a dependency
 resolved it. Naming repositories narrows it to those, which must be the
 declaring module's. An annotation matching no crate of a repository it
 applies to fails the build, so none goes stale unnoticed.</p>
+<p>An annotation applies when a repository is rendered, not when it is pinned:
+changing one never repins, a lockfile holds none, and a dependency module's
+lockfile serves under any root. The labels an annotation names, in <code>patches</code>,
+<code>deps</code>, <code>build_script_data</code> and the like, resolve in the module declaring it.</p>
 <h3 id="license-metadata"><a class="header" href="#license-metadata">License metadata</a></h3>
 <p>Every generated crate declares its identity and license through the
 <a href="https://github.com/bazel-contrib/supply-chain"><code>package_metadata</code></a> module: a <code>package_metadata</code>
