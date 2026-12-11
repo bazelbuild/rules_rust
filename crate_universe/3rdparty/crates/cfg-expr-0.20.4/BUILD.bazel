@@ -9,7 +9,7 @@
 package(default_visibility = ["//visibility:public"])
 
 alias(
-    name = "cfg-expr-0.18.0",
-    actual = "@cui__cfg-expr-0.18.0//:cfg_expr",
+    name = "cfg-expr-0.20.4",
+    actual = "@cui__cfg-expr-0.20.4//:cfg_expr",
     tags = ["manual"],
 )
