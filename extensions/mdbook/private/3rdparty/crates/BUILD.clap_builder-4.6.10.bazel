@@ -119,8 +119,8 @@ rust_library(
     }),
     version = "4.6.10",
     deps = [
-        "@rmdbi__anstream-1.0.0//:anstream",
-        "@rmdbi__anstyle-1.0.14//:anstyle",
+        "@rmdbi__anstream-1.0.1//:anstream",
+        "@rmdbi__anstyle-1.0.15//:anstyle",
         "@rmdbi__clap_lex-1.1.2//:clap_lex",
         "@rmdbi__strsim-0.11.1//:strsim",
         "@rmdbi__terminal_size-0.4.4//:terminal_size",
