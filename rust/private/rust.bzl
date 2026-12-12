@@ -1521,8 +1521,8 @@ rust_binary_without_process_wrapper = rule(
 )
 
 # Builds the bootstrap process wrapper itself. Nothing exists to wrap `rustc`
-# at this point, so `rustc` is the action executable and the action carries no
-# `${pwd}`-style placeholders. It must stay a single `rustc` invocation with no
+# at this point, so `rustc` is the action executable and the rules add no
+# `${pwd}`-style placeholders to the action. It must stay a single `rustc` invocation with no
 # Rust dependencies: an `rlib` records the directory it was compiled in, which
 # only `--remap-path-prefix=${pwd}=` can hide.
 rust_binary_without_bootstrap_process_wrapper = rule(

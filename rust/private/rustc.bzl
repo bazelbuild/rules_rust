@@ -2385,16 +2385,44 @@ def rustc_compile_action(
     # this is the final list of env vars
     env.update(env_from_args)
 
+    sdkroot_args = None
+    has_unmapped_apple_path = False
     if runs_rustc_directly:
         # `CARGO_MANIFEST_DIR` is always `${pwd}`-relative.
         env.pop("CARGO_MANIFEST_DIR", None)
-        for key, value in env.items():
-            if _has_placeholder(value):
-                fail("`{}={}` cannot be expanded for {} because it runs `rustc` with no process wrapper.".format(
-                    key,
-                    value,
-                    ctx.label,
-                ))
+
+        # Nothing expands `${pwd}` for this action. The variables that locate
+        # the Apple SDK are rewritten to work from the directory the action
+        # runs in. Any other value is passed as it is.
+
+        # rustc ignores an `SDKROOT` that is not absolute, but the linker
+        # takes the path as an argument with no `${pwd}` in front of it.
+        sdkroot = _pwd_relative_path(env.get("SDKROOT", ""))
+        if sdkroot != None:
+            env.pop("SDKROOT")
+            if toolchain.target_os.startswith(("mac", "darwin", "ios")):
+                uses_direct_linker = (
+                    toolchain.linker and
+                    toolchain.linker_type == "direct" and
+                    (not cc_toolchain or toolchain.linker_preference == "rust")
+                )
+                sdkroot_args = ctx.actions.args()
+                sdkroot_args.add_all(
+                    ["-syslibroot" if uses_direct_linker else "-isysroot", sdkroot],
+                    format_each = "--codegen=link-arg=%s",
+                )
+
+                # The path is a string, which Bazel does not path map.
+                has_unmapped_apple_path = _has_generated_path(ctx, [sdkroot])
+
+        # `xcrun` accepts a relative `DEVELOPER_DIR`.
+        developer_dir = _pwd_relative_path(env.get("DEVELOPER_DIR", ""))
+        if developer_dir != None:
+            env["DEVELOPER_DIR"] = developer_dir
+
+            # The environment of an action is never path mapped.
+            if _has_generated_path(ctx, [developer_dir]):
+                has_unmapped_apple_path = True
 
     # For a cdylib that might be added as a dependency to a cc_* target on Windows, it is important to include the
     # interface library that rustc generates in the output files.
@@ -2465,9 +2493,14 @@ def rustc_compile_action(
         # Run without process_wrapper
         if build_env_files or build_flags_files or args.uses_stamp or build_metadata:
             fail("build_env_files, build_flags_files, stamp, build_metadata are not supported when building without process_wrapper")
+        bootstrap_requirements = _execution_requirements(args)
         if runs_rustc_directly:
             bootstrap_executable = toolchain.rustc
             bootstrap_arguments = [args.rustc_flags]
+            if sdkroot_args:
+                bootstrap_arguments.append(sdkroot_args)
+            if has_unmapped_apple_path and bootstrap_requirements:
+                bootstrap_requirements.pop("supports-path-mapping", None)
         else:
             # The bootstrap process wrapper takes the same arguments as the
             # real one.
@@ -2483,7 +2516,7 @@ def rustc_compile_action(
             progress_message = "Compiling Rust (without process_wrapper) {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
             resource_set = get_rustc_resource_set(toolchain),
-            execution_requirements = _execution_requirements(args),
+            execution_requirements = bootstrap_requirements or None,
         )
     else:
         fail("No process wrapper was defined for {}".format(ctx.label))
@@ -2766,6 +2799,25 @@ def _runs_rustc_directly(ctx):
 def _has_placeholder(value):
     """Whether a string holds a placeholder that only a process wrapper can expand."""
     return "${pwd}" in value or "${exec_root}" in value or "${output_base}" in value
+
+def _pwd_relative_path(value):
+    """Strips a leading `${pwd}` from a path.
+
+    Args:
+        value (str): A path that may start with `${pwd}`.
+
+    Returns:
+        str: The path relative to the directory the action runs in, or `None`
+            if the value is not `${pwd}` followed by a path with no placeholders.
+    """
+    if value == "${pwd}":
+        return "."
+    if not value.startswith("${pwd}/"):
+        return None
+    path = value[len("${pwd}/"):].strip("/")
+    if _has_placeholder(path):
+        return None
+    return path or "."
 
 def is_no_std(ctx, toolchain, crate_is_test):
     return not (is_exec_configuration(ctx) or crate_is_test or toolchain._no_std == "off")
