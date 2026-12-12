@@ -365,6 +365,7 @@ def error_format():
     """
     _error_format(
         name = "error_format",
+        scope = "universal",
         build_setting_default = "human",
     )
 
@@ -374,6 +375,7 @@ def clippy_error_format():
     """
     _error_format(
         name = "clippy_error_format",
+        scope = "universal",
         build_setting_default = "human",
     )
 
@@ -421,6 +423,7 @@ def rustc_output_diagnostics():
     """
     _rustc_output_diagnostics(
         name = "rustc_output_diagnostics",
+        scope = "universal",
         build_setting_default = False,
         visibility = ["//visibility:public"],
     )
