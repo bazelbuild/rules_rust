@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-868f2f03.js";
+            window.path_to_searchindex_js = "searchindex-dad8d8ac.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-251e7b0f.js"></script>
+        <script src="toc-5bbc782f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -187,9 +187,6 @@ generated env vars, <code>[lints]</code> tables) without switching build systems
 <li><a href="./cargo_build_script.html">cargo_build_script</a> — Compile and run a crate’s
 <code>build.rs</code> at build time, then feed the emitted <code>cargo:*</code> directives (env vars,
 link args, rerun-if-changed inputs) into consumers of the crate.</li>
-<li><a href="./cargo_env.html">cargo_env</a> — Helper that returns Cargo’s standard
-<code>CARGO_*</code> env-var dict, used by rules that need to reproduce Cargo’s
-compilation environment.</li>
 <li><a href="./extract_cargo_lints.html">extract_cargo_lints</a> — Read the <code>[lints]</code> table
 from a <code>Cargo.toml</code> and produce a <a href="./rust_lint_config.html"><code>rust_lint_config</code></a>
 target from it, so Cargo-defined lints apply to Bazel-built crates.</li>

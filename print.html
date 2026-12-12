@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-868f2f03.js";
+            window.path_to_searchindex_js = "searchindex-dad8d8ac.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-251e7b0f.js"></script>
+        <script src="toc-5bbc782f.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -1584,9 +1584,6 @@ generated env vars, <code>[lints]</code> tables) without switching build systems
 <li><a href="#cargo_build_scriptbzl">cargo_build_script</a> — Compile and run a crate’s
 <code>build.rs</code> at build time, then feed the emitted <code>cargo:*</code> directives (env vars,
 link args, rerun-if-changed inputs) into consumers of the crate.</li>
-<li><a href="#cargo_envbzl">cargo_env</a> — Helper that returns Cargo’s standard
-<code>CARGO_*</code> env-var dict, used by rules that need to reproduce Cargo’s
-compilation environment.</li>
 <li><a href="#extract_cargo_lintsbzl">extract_cargo_lints</a> — Read the <code>[lints]</code> table
 from a <code>Cargo.toml</code> and produce a <a href="#rust_lint_configbzl"><code>rust_lint_config</code></a>
 target from it, so Cargo-defined lints apply to Bazel-built crates.</li>
@@ -1702,52 +1699,6 @@ rust_library(
 </tbody>
 </table>
 </div>
-<div style="break-before: page; page-break-before: always;"></div><!-- Generated with Stardoc: http://skydoc.bazel.build -->
-<h1 id="cargo_envbzl"><a class="header" href="#cargo_envbzl">cargo_env.bzl</a></h1>
-<p><a id="cargo_env"></a></p>
-<h2 id="cargo_env-1"><a class="header" href="#cargo_env-1">cargo_env</a></h2>
-<pre>
-load("@rules_rust//cargo:cargo_env.bzl", "cargo_env")
-
-cargo_env(<a href="#cargo_env-env">env</a>)
-</pre>
-
-<p>A helper for generating platform specific environment variables</p>
-<pre><code class="language-python">load("@rules_rust//rust:defs.bzl", "rust_common")
-load("@rules_rust//cargo:defs.bzl", "cargo_bootstrap_repository", "cargo_env")
-
-cargo_bootstrap_repository(
-    name = "bootstrapped_bin",
-    cargo_lockfile = "//:Cargo.lock",
-    cargo_toml = "//:Cargo.toml",
-    srcs = ["//:resolver_srcs"],
-    version = rust_common.default_version,
-    binary = "my-crate-binary",
-    env = {
-        "x86_64-unknown-linux-gnu": cargo_env({
-            "FOO": "BAR",
-        }),
-    },
-    env_label = {
-        "aarch64-unknown-linux-musl": cargo_env({
-            "DOC": "//:README.md",
-        }),
-    }
-)
-</code></pre>
-<p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
-</thead>
-<tbody>
-<tr><td style="text-align: left"><a id="cargo_env-env"></a>env</td><td style="text-align: left">A map of environment variables</td><td style="text-align: left">none</td></tr>
-</tbody>
-</table>
-</div>
-<p><strong>RETURNS</strong></p>
-<p>str: A json encoded string of the environment variables</p>
 <div style="break-before: page; page-break-before: always;"></div><!-- Generated with Stardoc: http://skydoc.bazel.build -->
 <h1 id="extract_cargo_lintsbzl"><a class="header" href="#extract_cargo_lintsbzl">extract_cargo_lints.bzl</a></h1>
 <p><a id="extract_cargo_lints"></a></p>
