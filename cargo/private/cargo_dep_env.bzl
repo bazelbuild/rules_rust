@@ -69,6 +69,7 @@ def _cargo_dep_env_impl(ctx):
             transitive_crate_outputs = depset(),
             transitive_crates = depset(),
             transitive_noncrates = depset(),
+            transitive_srcs = depset(),
         ),
     ]
 

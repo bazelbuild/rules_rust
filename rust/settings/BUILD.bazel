@@ -43,6 +43,7 @@ load(
     "third_party_dir",
     "toolchain_generated_sysroot",
     "toolchain_linker_preference",
+    "transitive_srcs_in_inputs",
     "unpretty",
     "zself_profile_events",
 )
@@ -146,6 +147,8 @@ third_party_dir()
 toolchain_generated_sysroot()
 
 toolchain_linker_preference()
+
+transitive_srcs_in_inputs()
 
 unpretty()
 

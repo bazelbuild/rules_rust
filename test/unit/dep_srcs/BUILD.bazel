@@ -1,0 +1,4 @@
+load(":dep_srcs_test.bzl", "dep_srcs_test_suite")
+
+############################ UNIT TESTS #############################
+dep_srcs_test_suite(name = "dep_srcs_test_suite")
