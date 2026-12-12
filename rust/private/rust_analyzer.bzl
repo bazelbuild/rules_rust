@@ -29,7 +29,7 @@ load(
     "companion_rust_toolchain",
     "companion_rust_toolchain_attrs",
     "derive_sysroot",
-    "symlink_sysroot_bin",
+    "install_sysroot_bin",
 )
 load(
     "//rust/private:utils.bzl",
@@ -411,7 +411,7 @@ def _rust_analyzer_toolchain_impl(ctx):
 
     proc_macro_srv = None
     if ctx.file.proc_macro_srv:
-        proc_macro_srv = symlink_sysroot_bin(
+        proc_macro_srv = install_sysroot_bin(
             ctx = ctx,
             name = ctx.label.name,
             directory = "libexec",
