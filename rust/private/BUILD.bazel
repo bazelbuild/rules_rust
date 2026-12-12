@@ -27,6 +27,7 @@ bzl_library(
         ":bazel_tools_bzl_lib",
         ":rules_cc_bzl_lib",
         "//rust/platform:bzl_lib",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:structs",
         "@bazel_skylib//rules:common_settings",

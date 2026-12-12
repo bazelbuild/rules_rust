@@ -15,7 +15,7 @@ load(
     "make_libstd_and_allocator_ccinfo",
 )
 load("//rust/private:semver.bzl", "semver")
-load("//rust/private:sysroot.bzl", "symlink_sysroot_bin", "symlink_sysroot_tree")
+load("//rust/private:sysroot.bzl", "distribution_relative_path", "install_sysroot_bin", "symlink_sysroot_tree")
 load(
     "//rust/private:utils.bzl",
     "deduplicate",
@@ -177,7 +177,7 @@ def _generate_sysroot(
     declared = {}
 
     # Rustc
-    sysroot_rustc = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustc)
+    sysroot_rustc = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustc)
     direct_files.append(sysroot_rustc)
 
     # Rustc dependencies
@@ -189,31 +189,31 @@ def _generate_sysroot(
     # Rustdoc
     sysroot_rustdoc = None
     if rustdoc:
-        sysroot_rustdoc = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustdoc)
+        sysroot_rustdoc = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustdoc)
         direct_files.append(sysroot_rustdoc)
 
     # Clippy
     sysroot_clippy = None
     if clippy:
-        sysroot_clippy = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = clippy)
+        sysroot_clippy = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = clippy)
         direct_files.append(sysroot_clippy)
 
     # Cargo
     sysroot_cargo = None
     if cargo:
-        sysroot_cargo = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo)
+        sysroot_cargo = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo)
         direct_files.append(sysroot_cargo)
 
     # Cargo-clippy
     sysroot_cargo_clippy = None
     if cargo_clippy:
-        sysroot_cargo_clippy = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo_clippy)
+        sysroot_cargo_clippy = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo_clippy)
         direct_files.append(sysroot_cargo_clippy)
 
     # Rustfmt
     sysroot_rustfmt = None
     if rustfmt:
-        sysroot_rustfmt = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustfmt)
+        sysroot_rustfmt = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustfmt)
         direct_files.append(sysroot_rustfmt)
 
     # Linker
@@ -235,7 +235,7 @@ def _generate_sysroot(
             idx = linker_bin.dirname.find("/lib/rustlib/")
             dest = linker_bin.dirname[idx + 1:]
 
-        sysroot_linker = symlink_sysroot_bin(ctx = ctx, name = name, directory = dest, target = linker_bin)
+        sysroot_linker = install_sysroot_bin(ctx = ctx, name = name, directory = dest, target = linker_bin)
         sysroot_linker_files = symlink_sysroot_tree(ctx = ctx, name = name, target = linker, target_files = linker[DefaultInfo].default_runfiles.files, declared = declared)
         direct_files.append(sysroot_linker)
         transitive_file_sets.append(sysroot_linker_files)
@@ -249,7 +249,39 @@ def _generate_sysroot(
         if "/lib/rustlib/" in rust_objcopy.dirname:
             idx = rust_objcopy.dirname.find("/lib/rustlib/")
             dest = rust_objcopy.dirname[idx + 1:]
-        sysroot_rust_objcopy = symlink_sysroot_bin(ctx = ctx, name = name, directory = dest, target = rust_objcopy)
+
+        # On macOS `rust-objcopy` loads `libLLVM.dylib` from the `lib`
+        # directory next to its `bin` directory, where only the `llvm-tools`
+        # component has it. The `rustc` component has the same library in
+        # `lib`, so that one is placed beside a copy of the tool.
+        llvm_dylibs = []
+        if rustc_lib and dest.endswith("/bin"):
+            llvm_dylibs = [
+                file
+                for file in rustc_lib.files.to_list()
+                if file.basename.startswith("libLLVM") and
+                   distribution_relative_path(file, rustc_lib) == "lib/{}".format(file.basename) and
+                   file.basename.endswith(".dylib")
+            ]
+
+        # A Bazel that cannot copy a binary keeps the symlink, and rustc
+        # warns that it could not strip.
+        sysroot_rust_objcopy = install_sysroot_bin(
+            ctx = ctx,
+            name = name,
+            directory = dest,
+            target = rust_objcopy,
+            copy = bool(llvm_dylibs),
+            symlink_fallback = True,
+        )
+        for llvm_dylib in llvm_dylibs:
+            llvm_dylib_path = "{}/lib/{}".format(dest[:-len("/bin")], llvm_dylib.basename)
+            if llvm_dylib_path in declared:
+                continue
+            declared[llvm_dylib_path] = llvm_dylib
+            sysroot_llvm_dylib = ctx.actions.declare_file("{}/{}".format(name, llvm_dylib_path))
+            ctx.actions.symlink(output = sysroot_llvm_dylib, target_file = llvm_dylib)
+            direct_files.append(sysroot_llvm_dylib)
         direct_files.append(sysroot_rust_objcopy)
 
     # Llvm tools

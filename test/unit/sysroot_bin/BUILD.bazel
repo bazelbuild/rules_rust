@@ -1,0 +1,3 @@
+load(":sysroot_bin_test.bzl", "sysroot_bin_test_suite")
+
+sysroot_bin_test_suite(name = "sysroot_bin_test_suite")
