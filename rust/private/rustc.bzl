@@ -1910,6 +1910,52 @@ def setup_zself_profile(ctx, crate_info):
 
     return profiling_dir, profiling_flags
 
+_MSVC_DEBUG_NONE = ("/debug:none", "-debug:none")
+
+def _disables_msvc_pdb(flags):
+    """Returns whether `flags` pass `/DEBUG:NONE` to the linker."""
+    take_next = False
+    for flag in flags:
+        if take_next:
+            take_next = False
+            value = flag
+        elif flag in ("-C", "--codegen"):
+            take_next = True
+            continue
+        elif flag.startswith(("-C", "--codegen=")):
+            value = flag.removeprefix("--codegen=").removeprefix("-C")
+        else:
+            continue
+        if value.startswith("link-arg="):
+            args = [value.removeprefix("link-arg=")]
+        elif value.startswith("link-args="):
+            args = value.removeprefix("link-args=").split(" ")
+        else:
+            continue
+        for arg in args:
+            if arg.lower() in _MSVC_DEBUG_NONE:
+                return True
+    return False
+
+def _rustc_strips_msvc_pdb(toolchain):
+    """Whether rustc passes `/DEBUG:NONE` unless `-Cstrip=none`, as it did before 1.79."""
+    if toolchain.version_semver:
+        return (toolchain.version_semver.major, toolchain.version_semver.minor) < (1, 79)
+    if toolchain.iso_date:
+        return toolchain.iso_date < ("2024-05-02" if toolchain.version == "beta" else "2024-04-23")
+    return False
+
+def _rustc_writes_msvc_pdb(ctx, toolchain, crate_info, cc_toolchain, feature_configuration):
+    """Whether linking an MSVC `bin` or `cdylib` writes a PDB."""
+    if _rustc_strips_msvc_pdb(toolchain) and get_compilation_mode_opts(ctx, toolchain).strip_level != "none":
+        return False
+    if _disables_msvc_pdb(getattr(ctx.attr, "rustc_flags", []) + collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type)):
+        return False
+    if cc_toolchain:
+        _, _, link_args, _ = get_linker_and_args(ctx, crate_info.type, toolchain, cc_toolchain, feature_configuration, depset())
+        return not [a for a in link_args if a.lower() in _MSVC_DEBUG_NONE]
+    return True
+
 def rustc_compile_action(
         *,
         ctx,
@@ -2206,15 +2252,12 @@ def rustc_compile_action(
     if profiling_dir:
         action_outputs.append(profiling_dir)
 
-    # Get the compilation mode for the current target.
-    compilation_mode = get_compilation_mode_opts(ctx, toolchain)
-
     # Rustc generates a pdb file (on Windows) or a dsym folder (on Apple platforms) so provide it in an output group
     # for crate types that benefit from having debug information in a separate file.
     pdb_file = None
     dsym_folder = None
     if crate_info.type in ("cdylib", "bin") and not experimental_use_cc_common_link:
-        if toolchain.target_abi == "msvc" and compilation_mode.strip_level == "none":
+        if toolchain.target_abi == "msvc" and _rustc_writes_msvc_pdb(ctx, toolchain, crate_info, cc_toolchain, feature_configuration):
             pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
             action_outputs.append(pdb_file)
         elif toolchain.target_os.startswith(("mac", "darwin", "ios")):
