@@ -390,8 +390,31 @@ def _msvc_libpath(arg):
         return "-LIBPATH:" + arg[9:]
     return None
 
-def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_configuration, rpaths, add_flags_for_binary = False):
-    """Gathers cc_common linker information
+_LinkerConfigInfo = provider(
+    doc = """\
+What is needed to expand the linker, its arguments and its environment.
+
+Nothing from the C++ toolchain is expanded when this is created. Instances are
+passed to `Args.add_all` so `_get_linker_path` and `_get_linker_args` run as
+`map_each` callbacks with the action's path mapper.
+""",
+    fields = {
+        "action_name": "str: The C++ link action the linker and its arguments are expanded for. None without a `cc_toolchain`.",
+        "feature_configuration": "FeatureConfiguration: The feature configuration of the `cc_toolchain`. None without a `cc_toolchain`.",
+        "is_direct_driver": "bool: Whether the linker is a direct driver (e.g. `ld`, `rust-lld`) vs a wrapper (e.g. `gcc`).",
+        "rpaths": "depset[str]: Directories where the loader will look for libraries at runtime.",
+        "rust_linker": "File: `rust_toolchain.linker` when it is the linker to use. None when the linker comes from the `cc_toolchain`.",
+        "variables": "CcToolchainVariables: The link build variables of the `cc_toolchain`. None without a `cc_toolchain`.",
+    },
+)
+
+def _get_linker_config(ctx, crate_type, toolchain, cc_toolchain, feature_configuration, rpaths, add_flags_for_binary = False):
+    """Gathers what is needed to expand the linker, its arguments and its environment.
+
+    Nothing from the C++ toolchain is expanded here. `_get_linker_path` and
+    `_get_linker_args` are `Args.add_all` `map_each` callbacks so `cc_common`
+    and `File.path` run with the action's path mapper
+    (`--experimental_output_paths=strip`).
 
     Args:
         ctx (ctx): The current target's context object
@@ -402,20 +425,14 @@ def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_config
         rpaths (depset): Depset of directories where loader will look for libraries at runtime.
         add_flags_for_binary (bool, optional): Whether to add "bin" link flags to the command regardless of `crate_type`.
 
-
     Returns:
-        tuple: A tuple of the following items:
-            - (str): The tool path for given action.
-            - (bool): Whether or not the linker is a direct driver (e.g. `ld`) vs a wrapper (e.g. `gcc`).
-            - (sequence): A flattened command line flags for given action.
-            - (dict): Environment variables to be set for given action.
+        _LinkerConfigInfo: The inputs of `_get_linker_path`, `_get_linker_args` and `_get_linker_env`.
     """
     user_link_flags = get_cc_user_link_flags(ctx)
 
-    ld = None
-    ld_is_direct_driver = False
-    link_args = []
-    link_env = {}
+    cc_linker = None
+    action_name = None
+    link_variables = None
 
     if cc_toolchain:
         if crate_type in ("bin") or add_flags_for_binary:
@@ -443,35 +460,99 @@ def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_config
             runtime_library_search_directories = rpaths,
             user_link_flags = user_link_flags,
         )
+        cc_linker = cc_common.get_tool_for_action(
+            feature_configuration = feature_configuration,
+            action_name = action_name,
+        )
+
+    use_rust_linker = not cc_linker or toolchain.linker_preference == "rust"
+    if use_rust_linker and not toolchain.linker:
+        fail("No linker available for rustc. Either `rust_toolchain.linker` must be set or a `cc_toolchain` configured for the current configuration.")
+
+    return _LinkerConfigInfo(
+        feature_configuration = feature_configuration,
+        action_name = action_name,
+        variables = link_variables,
+        rust_linker = toolchain.linker if use_rust_linker else None,
+        is_direct_driver = use_rust_linker and toolchain.linker_type == "direct",
+        rpaths = rpaths,
+    )
+
+def _get_linker_path(linker_config):
+    """Expands the linker path. Usable as a `map_each` callback.
+
+    Args:
+        linker_config (_LinkerConfigInfo): The linker configuration.
+
+    Returns:
+        str: The path of the linker.
+    """
+    if linker_config.rust_linker:
+        return linker_config.rust_linker.path
+    return cc_common.get_tool_for_action(
+        feature_configuration = linker_config.feature_configuration,
+        action_name = linker_config.action_name,
+    )
+
+def _get_linker_env(linker_config):
+    """Expands the environment variables the C++ toolchain sets for linking.
+
+    Args:
+        linker_config (_LinkerConfigInfo): The linker configuration.
+
+    Returns:
+        dict: The environment variables, empty without a `cc_toolchain`.
+    """
+    if linker_config.variables == None:
+        return {}
+    return cc_common.get_environment_variables(
+        feature_configuration = linker_config.feature_configuration,
+        action_name = linker_config.action_name,
+        variables = linker_config.variables,
+    )
+
+def _get_linker_args(linker_config):
+    """Expands the linker arguments. Usable as a `map_each` callback.
+
+    The environment is expanded here too, so that the `LIB` directories that
+    are passed as arguments are path mapped along with the rest.
+
+    Args:
+        linker_config (_LinkerConfigInfo): The linker configuration.
+
+    Returns:
+        list[str]: The arguments to pass to the linker.
+    """
+    return _expand_linker_args(linker_config, _get_linker_env(linker_config))
+
+def _expand_linker_args(linker_config, link_env):
+    """Expands the linker arguments.
+
+    Args:
+        linker_config (_LinkerConfigInfo): The linker configuration.
+        link_env (dict): The result of `_get_linker_env` for `linker_config`.
+
+    Returns:
+        list[str]: The arguments to pass to the linker.
+    """
+    link_args = []
+    if linker_config.variables != None:
         link_args.extend(cc_common.get_memory_inefficient_command_line(
-            feature_configuration = feature_configuration,
-            action_name = action_name,
-            variables = link_variables,
+            feature_configuration = linker_config.feature_configuration,
+            action_name = linker_config.action_name,
+            variables = linker_config.variables,
         ))
-        link_env = cc_common.get_environment_variables(
-            feature_configuration = feature_configuration,
-            action_name = action_name,
-            variables = link_variables,
-        )
-        ld = cc_common.get_tool_for_action(
-            feature_configuration = feature_configuration,
-            action_name = action_name,
-        )
-        ld_is_direct_driver = False
 
-    if not ld or toolchain.linker_preference == "rust":
-        ld = toolchain.linker.path
-        ld_is_direct_driver = toolchain.linker_type == "direct"
-
+    if linker_config.rust_linker:
         # Make sure we include RPATHs for Rust ABI dylibs even when no cc_toolchain.
-        if not cc_toolchain and rpaths:
-            for rpath in rpaths.to_list():
+        if linker_config.variables == None and linker_config.rpaths:
+            for rpath in linker_config.rpaths.to_list():
                 link_args.append("-Wl,-rpath,$ORIGIN/" + rpath)
 
         # When using rust-lld directly, we still need library search paths from cc_toolchain
         # to find system libraries that rustc's stdlib depends on (like -lgcc_s, -lutil, etc.)
         # Filter link_args to only include flags that help locate libraries.
-        if cc_toolchain and link_args:
+        if linker_config.variables != None and link_args:
             filtered_args = []
             skip_next = False
             for i, arg in enumerate(link_args):
@@ -481,7 +562,7 @@ def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_config
 
                 # Strip -Wl, prefix if using direct driver (it's only for compiler drivers)
                 processed_arg = arg
-                if ld_is_direct_driver and arg.startswith("-Wl,"):
+                if linker_config.is_direct_driver and arg.startswith("-Wl,"):
                     # Remove -Wl, prefix and split on commas (e.g., "-Wl,-rpath,/path" -> ["-rpath", "/path"])
                     # For now, we'll handle common cases; complex -Wl, args might need more sophisticated handling
                     processed_arg = arg[4:]  # Strip "-Wl,"
@@ -521,9 +602,6 @@ def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_config
                     filtered_args.append(processed_arg)
             link_args = filtered_args
 
-    if not ld:
-        fail("No linker available for rustc. Either `rust_toolchain.linker` must be set or a `cc_toolchain` configured for the current configuration.")
-
     if "LIB" in link_env:
         # Needed to ensure that link.exe will use msvcrt.lib from the cc_toolchain,
         # and not a non-hermetic system version.
@@ -536,7 +614,80 @@ def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_config
             for element in link_env["LIB"].split(";")
         ])
 
-    return ld, ld_is_direct_driver, link_args, link_env
+    return link_args
+
+def get_linker_and_args(ctx, crate_type, toolchain, cc_toolchain, feature_configuration, rpaths, add_flags_for_binary = False):
+    """Gathers cc_common linker information
+
+    The values are expanded during analysis, so paths of generated files are
+    not path mapped. Rustc actions defer the expansion instead, see
+    `_get_linker_config`.
+
+    Args:
+        ctx (ctx): The current target's context object
+        crate_type (str): The target crate's type (i.e. "bin", "proc-macro", etc.).
+        toolchain (rust_toolchain): The current Rust toolchain.
+        cc_toolchain (CcToolchain): cc_toolchain for which we are creating build variables.
+        feature_configuration (FeatureConfiguration): Feature configuration to be queried.
+        rpaths (depset): Depset of directories where loader will look for libraries at runtime.
+        add_flags_for_binary (bool, optional): Whether to add "bin" link flags to the command regardless of `crate_type`.
+
+
+    Returns:
+        tuple: A tuple of the following items:
+            - (str): The tool path for given action.
+            - (bool): Whether or not the linker is a direct driver (e.g. `ld`) vs a wrapper (e.g. `gcc`).
+            - (sequence): A flattened command line flags for given action.
+            - (dict): Environment variables to be set for given action.
+    """
+    linker_config = _get_linker_config(
+        ctx,
+        crate_type,
+        toolchain,
+        cc_toolchain,
+        feature_configuration,
+        rpaths,
+        add_flags_for_binary = add_flags_for_binary,
+    )
+    link_env = _get_linker_env(linker_config)
+    return (
+        _get_linker_path(linker_config),
+        linker_config.is_direct_driver,
+        _expand_linker_args(linker_config, link_env),
+        link_env,
+    )
+
+def _has_generated_path(ctx, values):
+    """Checks strings expanded from the C++ toolchain for paths into the output tree.
+
+    Bazel only applies an action's path mapper to `cc_common` once it includes
+    https://github.com/bazelbuild/bazel/pull/30789, which
+    `--@rules_rust//rust/settings:experimental_cc_common_supports_path_mapping`
+    declares. Until then a generated linker (the `cc_wrapper.sh` of
+    `apple_support`), linker script or sysroot keeps its configuration
+    specific path under `--experimental_output_paths=strip` while the file is
+    staged under `bazel-out/cfg`. The environment of an action is never
+    mapped.
+
+    Args:
+        ctx (ctx): The current target's context object
+        values (list): Strings from `cc_common`: the linker, `dlltool`, the link arguments or the link environment.
+
+    Returns:
+        bool: True if any value names a generated file.
+    """
+    output_root = ctx.bin_dir.path.split("/")[0] + "/"
+    for value in values:
+        if output_root in value.replace("\\", "/"):
+            return True
+    return False
+
+def _get_dlltool_path(feature_configuration):
+    """Derives dlltool's path from the C++ linker. Usable as a `map_each` callback."""
+    return dlltool_path_from_linker_path(cc_common.get_tool_for_action(
+        feature_configuration = feature_configuration,
+        action_name = CPP_LINK_EXECUTABLE_ACTION_NAME,
+    ))
 
 # The environment variables rustc reads the Apple deployment target from,
 # keyed by the OS names clang accepts in a `-target` triple and in
@@ -1518,19 +1669,26 @@ def construct_arguments(
     # Requirements the action needs beyond its arguments and environment.
     execution_requirements = {}
 
+    # Generated paths that come out of `cc_common` as strings are only path
+    # mapped by a Bazel that includes
+    # https://github.com/bazelbuild/bazel/pull/30789. An action that has one
+    # that is not mapped can not be path mapped either.
+    cc_common_maps_paths = toolchain._experimental_cc_common_supports_path_mapping
+    has_unmapped_link_paths = False
+
     # gcc runs dlltool internally when acting as the linker, but rustc drives the linker directly so
     # it needs dlltool's path: apply outside the link-emit gate below since rlib compiles need it too.
     if toolchain.target_os == "windows" and toolchain.target_abi != "msvc":
         if toolchain.dlltool:
             rustc_flags.add(toolchain.dlltool, format = "--codegen=dlltool=%s")
         elif cc_toolchain:
-            linker_path = cc_common.get_tool_for_action(
-                feature_configuration = feature_configuration,
-                action_name = CPP_LINK_EXECUTABLE_ACTION_NAME,
+            rustc_flags.add_all(
+                [feature_configuration],
+                map_each = _get_dlltool_path,
+                format_each = "--codegen=dlltool=%s",
             )
-            dlltool_path = dlltool_path_from_linker_path(linker_path)
-            if dlltool_path:
-                rustc_flags.add(dlltool_path, format = "--codegen=dlltool=%s")
+            if not cc_common_maps_paths:
+                has_unmapped_link_paths = _has_generated_path(ctx, [_get_dlltool_path(feature_configuration) or ""])
 
     # Link!
     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
@@ -1550,7 +1708,7 @@ def construct_arguments(
             else:
                 rpaths = depset()
 
-            ld, ld_is_direct_driver, link_args, link_env = get_linker_and_args(
+            linker_config = _get_linker_config(
                 ctx,
                 crate_info.type,
                 toolchain,
@@ -1559,8 +1717,23 @@ def construct_arguments(
                 rpaths,
                 add_flags_for_binary = add_flags_for_binary,
             )
+            ld_is_direct_driver = linker_config.is_direct_driver
 
+            link_env = _get_linker_env(linker_config)
             env.update(link_env)
+
+            # The environment of an action is never path mapped, so a
+            # generated path in it rules mapping out on any Bazel.
+            if _has_generated_path(ctx, link_env.values()):
+                has_unmapped_link_paths = True
+
+            # `rust_toolchain.linker` is a `File` and is always mapped.
+            link_args = _expand_linker_args(linker_config, link_env)
+            if not cc_common_maps_paths and _has_generated_path(
+                ctx,
+                ([] if linker_config.rust_linker else [_get_linker_path(linker_config)]) + link_args,
+            ):
+                has_unmapped_link_paths = True
 
             # With no cc_toolchain nothing tells rustc where the Apple SDK is.
             # Ask Bazel for it the way the Apple C++ toolchain does. An
@@ -1577,11 +1750,24 @@ def construct_arguments(
                 if key not in ctx.configuration.default_shell_env:
                     env[key] = value
 
-            rustc_flags.add(ld, format = "--codegen=linker=%s")
+            # The C++ linker and the link arguments are expanded in `map_each`
+            # callbacks so that generated paths in them are path mapped.
+            if linker_config.rust_linker:
+                rustc_flags.add(linker_config.rust_linker, format = "--codegen=linker=%s")
+            else:
+                rustc_flags.add_all(
+                    [linker_config],
+                    map_each = _get_linker_path,
+                    format_each = "--codegen=linker=%s",
+                )
 
             # Split link args into individual "--codegen=link-arg=" flags to handle nested spaces.
             # Additional context: https://github.com/rust-lang/rust/pull/36574
-            rustc_flags.add_all(link_args, format_each = "--codegen=link-arg=%s")
+            rustc_flags.add_all(
+                [linker_config],
+                map_each = _get_linker_args,
+                format_each = "--codegen=link-arg=%s",
+            )
 
             if remap_path_prefix != None and _should_add_oso_prefix(
                 toolchain,
@@ -1824,7 +2010,7 @@ def construct_arguments(
         rustc_path = rustc_path,
         rustc_flags = rustc_flags,
         extra_rustc_flags = rust_flags_args,
-        supports_path_mapping = not target_has_location_expansion,
+        supports_path_mapping = not target_has_location_expansion and not has_unmapped_link_paths,
         execution_requirements = execution_requirements,
         uses_stamp = rustc_needs_stamp,
         all = all_args,
