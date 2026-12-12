@@ -37,6 +37,19 @@
 //! a single process needs more than one instance (see also
 //! [`Runfiles::builder`]).
 //!
+//! ## Platforms without discovery
+//!
+//! Discovery needs an environment, `argv[0]` or a filesystem, none of which
+//! exist on `wasm32-unknown-unknown`. There the host tells the program where
+//! its runfiles are and the program's entry point hands that to
+//! [`RunfilesBuilder::install`] before anything calls [`Runfiles::current`]:
+//!
+//! ```ignore
+//! Runfiles::builder().directory("/").install().unwrap();
+//! ```
+//!
+//! Library code keeps calling [`Runfiles::current`] on every platform.
+//!
 //! ## Migrating from `create()`
 //!
 //! Code that calls [`Runfiles::create`] inside a helper that resolves a
@@ -109,6 +122,10 @@ pub enum RunfilesError {
     /// An [I/O Error](https://doc.rust-lang.org/std/io/struct.Error.html)
     /// which occurred when operating with a particular runfile.
     RunfileIoError(io::Error),
+
+    /// [`RunfilesBuilder::install`] was called after the process-wide
+    /// [`Runfiles`] was already set.
+    RunfilesAlreadyInstalled,
 }
 
 impl std::fmt::Display for RunfilesError {
@@ -127,6 +144,7 @@ impl std::fmt::Display for RunfilesError {
                 write!(f, "RunfileNotFound: {}", path.display())
             }
             RunfilesError::RunfileIoError(err) => write!(f, "RunfileIoError: {:?}", err),
+            RunfilesError::RunfilesAlreadyInstalled => write!(f, "RunfilesAlreadyInstalled"),
         }
     }
 }
@@ -217,6 +235,9 @@ impl Default for RepoMapping {
 }
 
 /// An interface for accessing to [Bazel runfiles](https://bazel.build/extending/rules#runfiles).
+/// The instance behind [`Runfiles::current`].
+static CURRENT: OnceLock<Runfiles> = OnceLock::new();
+
 #[derive(Debug)]
 pub struct Runfiles {
     mode: Mode,
@@ -245,10 +266,12 @@ impl Runfiles {
     /// needs to point at a different tree should use [`Runfiles::builder`].
     /// A failed discovery is not cached, so the next call tries again.
     ///
+    /// Discovery is skipped entirely when [`RunfilesBuilder::install`] set
+    /// the instance first.
+    ///
     /// The returned reference may be shared freely across threads; see the
     /// crate-level notes on thread safety.
     pub fn current() -> Result<&'static Runfiles> {
-        static CURRENT: OnceLock<Runfiles> = OnceLock::new();
         if let Some(runfiles) = CURRENT.get() {
             return Ok(runfiles);
         }
@@ -376,6 +399,24 @@ impl RunfilesBuilder {
         };
 
         Ok(Runfiles { mode, repo_mapping })
+    }
+
+    /// Builds the [`Runfiles`] and makes it the process-wide instance that
+    /// [`Runfiles::current`] returns.
+    ///
+    /// This is for the entry point of a program on a platform where
+    /// discovery has nothing to work with (notably `wasm32-unknown-unknown`),
+    /// so that library code can call [`Runfiles::current`] everywhere.
+    ///
+    /// The instance can be set once. If it already is, by an earlier
+    /// `install` or by a successful [`Runfiles::current`], this returns
+    /// [`RunfilesError::RunfilesAlreadyInstalled`] and changes nothing.
+    pub fn install(self) -> Result<&'static Runfiles> {
+        let runfiles = self.build()?;
+        CURRENT
+            .set(runfiles)
+            .map_err(|_| RunfilesError::RunfilesAlreadyInstalled)?;
+        Ok(CURRENT.get().expect("The instance was just set"))
     }
 }
 
