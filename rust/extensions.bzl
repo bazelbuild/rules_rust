@@ -99,6 +99,7 @@ def _rust_impl(module_ctx):
                 "allocator_library": str(repository_set.allocator_library) if repository_set.allocator_library else None,
                 "auth": repository_set.auth if repository_set.auth else None,
                 "auth_patterns": repository_set.auth_patterns if repository_set.auth_patterns else None,
+                "default_target_compatible_with": [str(v) for v in repository_set.exec_target_compatible_with] if repository_set.exec_target_compatible_with else None,
                 "dev_components": repository_set.dev_components,
                 "dlltool": str(repository_set.dlltool) if repository_set.dlltool else None,
                 "edition": repository_set.edition,
@@ -293,6 +294,13 @@ _RUST_REPOSITORY_SET_TAG_ATTRS = {
     ),
     "exec_compatible_with": attr.label_list(
         doc = "A list of constraints for the execution platform for this toolchain.",
+    ),
+    "exec_target_compatible_with": attr.label_list(
+        doc = (
+            "Target platform constraints for the toolchain that builds for the exec triple, " +
+            "for example when compiling procedural macros. Defaults to the constraints derived " +
+            "from the exec triple. A repository_set that explicitly configures that target triple takes precedence."
+        ),
     ),
     "exec_triple": attr.string(
         doc = "Exec triple for this repository_set.",
