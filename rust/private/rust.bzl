@@ -1465,7 +1465,7 @@ rust_binary = rule(
 """),
 )
 
-def _common_attrs_for_binary_without_process_wrapper(attrs):
+def _common_attrs_for_binary_without_process_wrapper(attrs, bootstrap_process_wrapper = Label("//util/process_wrapper:bootstrap_process_wrapper")):
     new_attr = dict(attrs)
 
     # use a fake process wrapper
@@ -1476,8 +1476,9 @@ def _common_attrs_for_binary_without_process_wrapper(attrs):
         cfg = "exec",
     )
 
+    # `None` runs `rustc` as the action executable with nothing in front of it.
     new_attr["_bootstrap_process_wrapper"] = attr.label(
-        default = Label("//util/process_wrapper:bootstrap_process_wrapper"),
+        default = bootstrap_process_wrapper,
         executable = True,
         allow_single_file = True,
         cfg = "exec",
@@ -1512,6 +1513,26 @@ rust_binary_without_process_wrapper = rule(
     doc = "A variant of `rust_binary` that uses a minimal process wrapper for `Rustc` actions.",
     provides = COMMON_PROVIDERS + [_RustBuiltWithoutProcessWrapperInfo],
     attrs = _common_attrs_for_binary_without_process_wrapper(_COMMON_ATTRS | _RUST_BINARY_ATTRS),
+    executable = True,
+    fragments = ["cpp"],
+    toolchains = [
+        str(Label("//rust:toolchain_type")),
+    ] + use_cc_toolchain(mandatory = False),
+)
+
+# Builds the bootstrap process wrapper itself. Nothing exists to wrap `rustc`
+# at this point, so `rustc` is the action executable and the rules add no
+# `${pwd}`-style placeholders to the action. It must stay a single `rustc` invocation with no
+# Rust dependencies: an `rlib` records the directory it was compiled in, which
+# only `--remap-path-prefix=${pwd}=` can hide.
+rust_binary_without_bootstrap_process_wrapper = rule(
+    implementation = _rust_binary_without_process_wrapper_impl,
+    doc = "A variant of `rust_binary` that runs `rustc` directly for `Rustc` actions.",
+    provides = COMMON_PROVIDERS + [_RustBuiltWithoutProcessWrapperInfo],
+    attrs = _common_attrs_for_binary_without_process_wrapper(
+        _COMMON_ATTRS | _RUST_BINARY_ATTRS,
+        bootstrap_process_wrapper = None,
+    ),
     executable = True,
     fragments = ["cpp"],
     toolchains = [

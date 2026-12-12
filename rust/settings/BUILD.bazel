@@ -13,13 +13,13 @@ load(
     "collect_cfgs",
     "default_allocator_library",
     "error_format",
+    "experimental_cc_common_supports_path_mapping",
     "experimental_compile_rustdoc_tests",
     "experimental_link_std_dylib",
     "experimental_use_allocator_libraries_with_mangled_symbols",
     "experimental_use_cc_common_link",
     "experimental_use_coverage_metadata_files",
     "experimental_use_global_allocator",
-    "experimental_use_sh_toolchain_for_bootstrap_process_wrapper",
     "extra_exec_rustc_env",
     "extra_exec_rustc_flag",
     "extra_exec_rustc_flags",
@@ -89,6 +89,8 @@ error_format()
 
 clippy_error_format()
 
+experimental_cc_common_supports_path_mapping()
+
 experimental_compile_rustdoc_tests()
 
 experimental_link_std_dylib()
@@ -100,8 +102,6 @@ experimental_use_coverage_metadata_files()
 experimental_use_global_allocator()
 
 experimental_use_allocator_libraries_with_mangled_symbols()
-
-experimental_use_sh_toolchain_for_bootstrap_process_wrapper()
 
 extra_exec_rustc_env()
 

@@ -12,10 +12,13 @@ module(
 bazel_dep(name = "bazel_features", version = "1.50.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.1.0")
+
+# `apple_support` must come before `rules_cc` so its Xcode C++ toolchain is
+# registered first and wins on macOS.
+bazel_dep(name = "apple_support", version = "1.24.1")
 bazel_dep(name = "rules_cc", version = "0.2.9")
 bazel_dep(name = "package_metadata", version = "0.0.15")
 bazel_dep(name = "rules_shell", version = "0.6.1")
-bazel_dep(name = "apple_support", version = "1.24.1")
 
 internal_deps = use_extension("//rust/private:internal_extensions.bzl", "i")
 use_repo(
