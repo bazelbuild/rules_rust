@@ -110,6 +110,16 @@ def _rlocationpath(file, workspace_name):
         return file.short_path.removeprefix("../")
     return "{}/{}".format(workspace_name, file.short_path)
 
+def _doctest_runfiles(ctx, files, transitive_files, runfiles_targets = []):
+    return ctx.runfiles(
+        files = files + ctx.files.data,
+        transitive_files = transitive_files,
+    ).merge_all([
+        target[DefaultInfo].default_runfiles
+        for target in runfiles_targets + ctx.attr.data
+        if target[DefaultInfo].default_runfiles != None
+    ])
+
 def _compiled_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info):
     """Implementation for rust_doc_test using pre-compiled doc test binaries.
 
@@ -240,14 +250,12 @@ def _compiled_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info):
     return [
         DefaultInfo(
             files = depset([test_runner]),
-            runfiles = ctx.runfiles(
+            runfiles = _doctest_runfiles(
+                ctx,
                 files = [doctest_dir, test_metadata, ctx.executable._test_runner_bin] + runtime_libraries,
                 transitive_files = crate_info.compile_data,
-            ).merge_all([
-                target[DefaultInfo].default_runfiles
-                for target in [ctx.attr.crate] + ctx.attr.deps + [ctx.attr._test_runner_bin]
-                if target[DefaultInfo].default_runfiles != None
-            ]),
+                runfiles_targets = [ctx.attr.crate] + ctx.attr.deps + [ctx.attr._test_runner_bin],
+            ),
             executable = test_runner,
         ),
         RunEnvironmentInfo(
@@ -332,7 +340,7 @@ def _legacy_rust_doc_test_impl(ctx, toolchain, rustdoc_toolchain, crate_info):
 
     return [DefaultInfo(
         files = depset([test_runner]),
-        runfiles = ctx.runfiles(files = tools + [opt_test_params], transitive_files = action.inputs),
+        runfiles = _doctest_runfiles(ctx, files = tools + [opt_test_params], transitive_files = action.inputs),
         executable = test_runner,
     )]
 
@@ -379,6 +387,14 @@ rust_doc_test = rule(
             doc = dedent("""\
                 List of features to enable for the crate being documented.
             """),
+        ),
+        "data": attr.label_list(
+            doc = dedent("""\
+                Files and targets needed at runtime by the doctests.
+                A target contributes its default outputs and default runfiles.
+                For files read during compilation, use `compile_data` on the crate.
+            """),
+            allow_files = True,
         ),
         "deps": attr.label_list(
             doc = dedent("""\
