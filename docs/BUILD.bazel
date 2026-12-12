@@ -327,7 +327,11 @@ bzl_library(
     ],
     deps = [
         "@com_google_protobuf//bazel:cc_proto_library_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_helper",
+        "@rules_cc//cc/common:cc_info",
+        "@rules_cc//cc/common:cc_shared_library_hint_info",
+        "@rules_cc//cc/common:debug_package_info",
         "@rules_cc//cc/toolchains:toolchain_rules",
         "@rules_rust_bindgen//:bzl_lib",
     ],
