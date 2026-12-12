@@ -18,6 +18,13 @@ rust_test(
     data = ["data/sample.txt"],
 )
 
+rust_test(
+    name = "install_test",
+    srcs = ["install_test.rs"],
+    edition = "2018",
+    deps = [":runfiles"],
+)
+
 rust_doc(
     name = "runfiles_doc",
     crate = ":runfiles",
