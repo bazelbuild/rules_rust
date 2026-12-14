@@ -232,6 +232,7 @@ def rust_clippy_action(
         build_flags_files = build_flags_files,
         emit = ["dep-info", "metadata"],
         skip_expanding_rustc_env = True,
+        force_param_file = bool(process_wrapper),
         use_json_output = bool(clippy_diagnostics_file),
         error_format = error_format,
     )
