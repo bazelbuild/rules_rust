@@ -27,6 +27,7 @@ CrateInfo = provider(
         "data": "depset[File]: Runtime data associated with the target. Not passed to `Rustc` actions, except for `proc-macro` targets where `Rustc` is the runtime.",
         "deps": "depset[DepVariantInfo]: This crate's direct (rust or cc) dependencies' providers.",
         "edition": "str: The edition of this crate.",
+        "exports_macros": "bool: Whether dependents may expand macros defined in this crate's `srcs`.",
         "extra_named_deps": "depset[AliasableDepInfo]: Extra named dependencies.",
         "is_test": "bool: If the crate is being compiled in a test context",
         "metadata": "File: The output from rustc from producing the output file. It is optional.",
@@ -68,7 +69,7 @@ DepInfo = provider(
         "transitive_metadata_outputs": "depset[File]: All transitive metadata dependencies (.rmeta, for crates that provide them) and all transitive object dependencies (.rlib) for crates that don't provide metadata.",
         "transitive_noncrates": "depset[LinkerInput]: All transitive dependencies that aren't crates.",
         "transitive_proc_macro_data": "depset[File]: Data of all transitive proc-macro dependencies, and non-macro dependencies of those macros.",
-        "transitive_srcs": "depset[File]: Sources of all transitive non-proc-macro dependencies. rustc reads them when it expands their `macro_rules!` macros.",
+        "transitive_srcs": "depset[File]: Sources of the transitive non-proc-macro dependencies that export macros. rustc reads them when it expands their `macro_rules!` macros.",
     },
 )
 

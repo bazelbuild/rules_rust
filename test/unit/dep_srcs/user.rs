@@ -4,3 +4,8 @@
 pub fn ff() -> String {
     dep_srcs_outer::hex!(255)
 }
+
+/// Returns the answer of a crate whose items come from a proc macro.
+pub const fn answer() -> u32 {
+    dep_srcs_generated::answer()
+}

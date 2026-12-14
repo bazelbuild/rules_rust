@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cargo:defs.bzl", "cargo_dep_env")
-load("//rust:defs.bzl", "rust_common", "rust_library")
+load("//rust:defs.bzl", "rust_common", "rust_library", "rust_proc_macro")
 
 _ENABLE_PIPELINING = {
     str(Label("//rust/settings:pipelined_compilation")): True,
@@ -12,7 +12,9 @@ _ENABLE_TRANSITIVE_SRCS = _ENABLE_PIPELINING | {
     str(Label("//rust/settings:transitive_srcs_in_inputs")): True,
 }
 
-_EXPECTED = ["dep_srcs/inner.rs", "dep_srcs/outer.rs"]
+_EXPECTED = ["dep_srcs/inner.rs", "dep_srcs/generated.rs"]
+
+_NOT_EXPORTING = ["dep_srcs/outer.rs"]
 
 def _transitive_srcs_are_inputs_impl(ctx):
     env = analysistest.begin(ctx)
@@ -27,6 +29,12 @@ def _transitive_srcs_are_inputs_impl(ctx):
                 any([p.endswith(expected) for p in inputs]),
                 "{} does not read {}".format(action.mnemonic, expected),
             )
+        for unexpected in _NOT_EXPORTING:
+            asserts.false(
+                env,
+                any([p.endswith(unexpected) for p in inputs]),
+                "{} reads {}".format(action.mnemonic, unexpected),
+            )
     return analysistest.end(env)
 
 def _transitive_srcs_are_not_inputs_by_default_impl(ctx):
@@ -36,7 +44,7 @@ def _transitive_srcs_are_not_inputs_by_default_impl(ctx):
     asserts.equals(env, ["Rustc", "RustcMetadata"], sorted([a.mnemonic for a in actions]))
     for action in actions:
         inputs = [f.short_path for f in action.inputs.to_list()]
-        for unexpected in _EXPECTED:
+        for unexpected in _EXPECTED + _NOT_EXPORTING:
             asserts.false(
                 env,
                 any([p.endswith(unexpected) for p in inputs]),
@@ -80,7 +88,24 @@ def dep_srcs_test_suite(name):
         srcs = ["outer.rs"],
         crate_name = "dep_srcs_outer",
         edition = "2021",
+        exports_macros = False,
         deps = [":inner"],
+    )
+
+    rust_proc_macro(
+        name = "derive",
+        srcs = ["derive.rs"],
+        crate_name = "dep_srcs_derive",
+        edition = "2021",
+    )
+
+    rust_library(
+        name = "generated",
+        srcs = ["generated.rs"],
+        crate_name = "dep_srcs_generated",
+        edition = "2021",
+        exports_macros = False,
+        proc_macro_deps = [":derive"],
     )
 
     rust_library(
@@ -88,7 +113,7 @@ def dep_srcs_test_suite(name):
         srcs = ["user.rs"],
         crate_name = "dep_srcs_user",
         edition = "2021",
-        deps = [":outer"],
+        deps = [":generated", ":outer"],
     )
 
     transitive_srcs_are_inputs_test(

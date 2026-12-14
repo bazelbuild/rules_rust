@@ -278,7 +278,9 @@ def collect_deps(
                 transitive_data.append(dep_info.transitive_data)
 
                 # rustc reads a dep's sources when `format_args!` expands in its `macro_rules!`, and the spans reach the SVH.
-                transitive_srcs.extend([crate_info.srcs, dep_info.transitive_srcs])
+                if crate_info.exports_macros:
+                    transitive_srcs.append(crate_info.srcs)
+                transitive_srcs.append(dep_info.transitive_srcs)
 
             # If this dependency produces metadata, add it to the metadata outputs.
             # If it doesn't (for example a custom library that exports crate_info),
