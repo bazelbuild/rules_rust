@@ -117,7 +117,7 @@ rust_library(
     deps = [
         "@rmdbi__futures-util-0.3.34//:futures_util",
         "@rmdbi__log-0.4.35//:log",
-        "@rmdbi__tokio-1.54.1//:tokio",
+        "@rmdbi__tokio-1.54.2//:tokio",
         "@rmdbi__tungstenite-0.29.0//:tungstenite",
     ],
 )
