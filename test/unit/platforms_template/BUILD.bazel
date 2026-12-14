@@ -1,0 +1,6 @@
+# Copyright 2026 The Bazel Authors. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+load(":platforms_template_test.bzl", "platforms_template_test_suite")
+
+platforms_template_test_suite(name = "platforms_template_test_suite")
