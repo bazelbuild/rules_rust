@@ -8,7 +8,7 @@ use clap::Parser;
 
 use crate::config::Config;
 use crate::context::Context;
-use crate::lockfile::Digest;
+use crate::lockfile::{Digest, Inputs, Provenance};
 use crate::metadata::Cargo;
 use crate::splicing::SplicingManifest;
 
@@ -71,16 +71,34 @@ pub fn query(opt: QueryOptions) -> Result<()> {
     let splicing_manifest = SplicingManifest::try_from_path(&opt.splicing_manifest)?;
 
     // Generate a new digest so we can compare it with the one in the lockfile
-    let expected = Digest::new(
-        &lockfile,
-        &config,
-        &splicing_manifest,
+    let provenance = Provenance::current(
+        &config.supported_platform_triples,
         &Cargo::new(opt.cargo, opt.rustc.clone()),
         &opt.rustc,
     )?;
+    let expected = Digest::new(&lockfile, &provenance, &splicing_manifest)?;
 
     if digest != expected {
-        bail!("Digests do not match: Current {digest:?} != Expected {expected:?}");
+        // Say which input changed, so a repin is never a mystery.
+        let current = Inputs::new(&lockfile, &provenance, &splicing_manifest)?;
+        let reason = match &lockfile.inputs {
+            Some(recorded) => {
+                let changed = recorded.changed_since(&current);
+                if changed.is_empty() {
+                    "None of the inputs the lockfile records changed; what the digest covers did."
+                        .to_owned()
+                } else {
+                    format!(
+                        "Changed since the lockfile was written: {}",
+                        changed.join(", ")
+                    )
+                }
+            }
+            None => {
+                "The lockfile does not record its inputs, so what changed is not known.".to_owned()
+            }
+        };
+        bail!("Digests do not match: Current {digest:?} != Expected {expected:?}\n{reason}");
     }
 
     // There is no need to repin

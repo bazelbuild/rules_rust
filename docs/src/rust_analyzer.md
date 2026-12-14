@@ -101,6 +101,31 @@ The `vscode` subcommand adds:
 - **Format-on-save** via the Bazel-toolchain rustfmt.
 - **Workspace reload** on watched `BUILD` / `MODULE.bazel` changes.
 
+## Toolchain
+
+Everything rust-analyzer runs comes from Bazel: the `rust-analyzer` binary,
+its proc-macro server, the `rustc` it asks about each target, the standard
+library sources and `rustfmt`. A Rust install on the host is never consulted.
+
+With toolchains registered through the `rust` module extension there is
+nothing to declare. Every `rust_toolchain` it registers comes with a
+`rust_analyzer_toolchain` of the same release, fetched the first time
+rust-analyzer is set up or run and not before. The `rust_analyzer_version`
+attribute of `rust.toolchain` is no longer needed and is ignored.
+
+With a hand-written `rust_toolchain`, declare a
+[`rust_analyzer_toolchain`](./rust_analyzer_toolchain.md) beside it and
+register both. Its `rust_analyzer`, `proc_macro_srv` and `rust_src` are the
+`rust-analyzer` binary, the `rust-analyzer-proc-macro-srv` found in `libexec/`
+of the `rustc` component and the files of the `rust-src` component, all of the
+toolchain's release, and `rust_toolchain` points at your toolchain. The sysroot
+rust-analyzer sees is derived from that toolchain's, which keeps the proc-macro
+server and the compiler which built the proc-macro crates in step.
+
+The discovery build lays that sysroot out in the output base it runs in, so a
+`bazel clean` or a different `--output_base` costs a rebuild of a few symlinks
+and no setup step.
+
 ## Troubleshooting
 
 ### Symbols / deps look wrong

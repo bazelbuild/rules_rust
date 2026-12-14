@@ -173,7 +173,7 @@ cargo_build_script(
     visibility = ["//visibility:private"],
     deps = [
         "@rmdbi__ar_archive_writer-0.5.5//:ar_archive_writer",
-        "@rmdbi__cc-1.12.0//:cc",
+        "@rmdbi__cc-1.14.0//:cc",
     ],
 )
 

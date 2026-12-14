@@ -129,7 +129,7 @@ rust_library(
     version = "1.13.2",
     deps = [
         "@rmdbi__aho-corasick-1.1.5//:aho_corasick",
-        "@rmdbi__memchr-2.8.3//:memchr",
+        "@rmdbi__memchr-2.8.4//:memchr",
         "@rmdbi__regex-automata-0.4.19//:regex_automata",
         "@rmdbi__regex-syntax-0.8.12//:regex_syntax",
     ],

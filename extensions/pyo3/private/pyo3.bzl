@@ -34,7 +34,7 @@ def _get_imports(ctx, imports):
     Returns:
         depset: A set of the resolved import paths.
     """
-    workspace_name = ctx.label.workspace_name
+    workspace_name = ctx.label.repo_name
     if not workspace_name:
         workspace_name = ctx.workspace_name
 

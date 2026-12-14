@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 # buildifier: disable=bzl-visibility
-load("//rust/private:lint_test.bzl", "rlocationpath")
+load("//rust/private:utils.bzl", "rlocationpath")
 load("//test/unit:common.bzl", "assert_action_mnemonic", "assert_env_value")
 
 _RUST_TOOLCHAIN_ENV = {
@@ -34,6 +34,15 @@ _CLIPPY_TOOLCHAIN_ENV = {
 _CARGO_TOOLCHAIN_ENV = {
     "ENV_VAR_CARGO": "$(CARGO)",
     "ENV_VAR_CARGO_RLOCATIONPATH": "$(CARGO_RLOCATIONPATH)",
+}
+
+_RUST_ANALYZER_TOOLCHAIN_ENV = {
+    "ENV_VAR_RUST_ANALYZER": "$(RUST_ANALYZER)",
+    "ENV_VAR_RUST_ANALYZER_PROC_MACRO_SRV": "$(RUST_ANALYZER_PROC_MACRO_SRV)",
+    "ENV_VAR_RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH": "$(RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH)",
+    "ENV_VAR_RUST_ANALYZER_RLOCATIONPATH": "$(RUST_ANALYZER_RLOCATIONPATH)",
+    "ENV_VAR_RUST_ANALYZER_SYSROOT": "$(RUST_ANALYZER_SYSROOT)",
+    "ENV_VAR_RUST_ANALYZER_SYSROOT_SRC": "$(RUST_ANALYZER_SYSROOT_SRC)",
 }
 
 def _rust_toolchain_make_variable_expansion_test_common_impl(ctx, mnemonic):
@@ -76,6 +85,17 @@ def _rust_toolchain_make_variable_expansion_test_common_impl(ctx, mnemonic):
         expected_values = {
             "ENV_VAR_CARGO": toolchain.cargo.path,
             "ENV_VAR_CARGO_RLOCATIONPATH": rlocationpath(toolchain.cargo, ctx.workspace_name),
+        }
+    elif mnemonic in ["RustAnalyzerToolchainConsumer", "CurrentRustAnalyzerToolchainConsumer"]:
+        toolchain = ctx.attr._current_rust_analyzer_toolchain[platform_common.ToolchainInfo]
+        env_vars = _RUST_ANALYZER_TOOLCHAIN_ENV
+        expected_values = {
+            "ENV_VAR_RUST_ANALYZER": toolchain.rust_analyzer.path,
+            "ENV_VAR_RUST_ANALYZER_PROC_MACRO_SRV": toolchain.proc_macro_srv.path,
+            "ENV_VAR_RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH": rlocationpath(toolchain.proc_macro_srv, ctx.workspace_name),
+            "ENV_VAR_RUST_ANALYZER_RLOCATIONPATH": rlocationpath(toolchain.rust_analyzer, ctx.workspace_name),
+            "ENV_VAR_RUST_ANALYZER_SYSROOT": toolchain.sysroot,
+            "ENV_VAR_RUST_ANALYZER_SYSROOT_SRC": toolchain.sysroot_src_path,
         }
     else:
         toolchain = ctx.attr._current_rust_toolchain[platform_common.ToolchainInfo]
@@ -148,6 +168,17 @@ def cargo_toolchain_make_toolchain_make_variable_test(impl):
             "_current_cargo_toolchain": attr.label(
                 doc = "The currently registered cargo toolchain",
                 default = Label("//cargo:current_cargo_toolchain"),
+            ),
+        },
+    )
+
+def rust_analyzer_toolchain_make_toolchain_make_variable_test(impl):
+    return analysistest.make(
+        impl = impl,
+        attrs = {
+            "_current_rust_analyzer_toolchain": attr.label(
+                doc = "The currently registered rust-analyzer toolchain",
+                default = Label("//rust/toolchain:current_rust_analyzer_toolchain"),
             ),
         },
     )
@@ -227,6 +258,20 @@ def _current_cargo_toolchain_make_variable_expansion_test_impl(ctx):
 
 current_cargo_toolchain_make_variable_expansion_test = cargo_toolchain_make_toolchain_make_variable_test(
     impl = _current_cargo_toolchain_make_variable_expansion_test_impl,
+)
+
+def _rust_analyzer_env_variable_expansion_test_impl(ctx):
+    return _rust_toolchain_make_variable_expansion_test_common_impl(ctx, "RustAnalyzerToolchainConsumer")
+
+rust_analyzer_env_variable_expansion_test = rust_analyzer_toolchain_make_toolchain_make_variable_test(
+    impl = _rust_analyzer_env_variable_expansion_test_impl,
+)
+
+def _current_rust_analyzer_toolchain_make_variable_expansion_test_impl(ctx):
+    return _rust_toolchain_make_variable_expansion_test_common_impl(ctx, "CurrentRustAnalyzerToolchainConsumer")
+
+current_rust_analyzer_toolchain_make_variable_expansion_test = rust_analyzer_toolchain_make_toolchain_make_variable_test(
+    impl = _current_rust_analyzer_toolchain_make_variable_expansion_test_impl,
 )
 
 def _rust_toolchain_consumer_common_impl(ctx, mnemonic):
@@ -422,6 +467,27 @@ current_cargo_toolchain_consumer = rule(
     attrs = _CONSUMER_ATTRS,
 )
 
+def _rust_analyzer_toolchain_consumer_impl(ctx):
+    return _rust_toolchain_consumer_common_impl(ctx, "RustAnalyzerToolchainConsumer")
+
+rust_analyzer_toolchain_consumer = rule(
+    implementation = _rust_analyzer_toolchain_consumer_impl,
+    doc = "A helper rule to test make variable expansion of rules that depend on `rust_analyzer_toolchain`.",
+    attrs = _CONSUMER_ATTRS,
+    toolchains = [
+        "@rules_rust//rust/rust_analyzer:toolchain_type",
+    ],
+)
+
+def _current_rust_analyzer_toolchain_consumer_impl(ctx):
+    return _rust_toolchain_consumer_common_impl(ctx, "CurrentRustAnalyzerToolchainConsumer")
+
+current_rust_analyzer_toolchain_consumer = rule(
+    implementation = _current_rust_analyzer_toolchain_consumer_impl,
+    doc = "A helper rule to test make variable expansion of `current_rust_analyzer_toolchain`.",
+    attrs = _CONSUMER_ATTRS,
+)
+
 def _define_targets():
     rust_library(
         name = "library",
@@ -515,6 +581,19 @@ def _define_targets():
         writer = ":binary",
     )
 
+    rust_analyzer_toolchain_consumer(
+        name = "rust_analyzer_toolchain_consumer",
+        env = _RUST_ANALYZER_TOOLCHAIN_ENV,
+        writer = ":binary",
+    )
+
+    current_rust_analyzer_toolchain_consumer(
+        name = "current_rust_analyzer_toolchain_consumer",
+        env = _RUST_ANALYZER_TOOLCHAIN_ENV,
+        toolchains = ["//rust/toolchain:current_rust_analyzer_toolchain"],
+        writer = ":binary",
+    )
+
 def toolchain_make_variable_test_suite(name):
     """Defines a test suite
 
@@ -593,6 +672,16 @@ def toolchain_make_variable_test_suite(name):
         target_under_test = ":current_cargo_toolchain_consumer",
     )
 
+    rust_analyzer_env_variable_expansion_test(
+        name = "rust_analyzer_env_variable_expansion_test",
+        target_under_test = ":rust_analyzer_toolchain_consumer",
+    )
+
+    current_rust_analyzer_toolchain_make_variable_expansion_test(
+        name = "current_rust_analyzer_toolchain_make_variable_expansion_test",
+        target_under_test = ":current_rust_analyzer_toolchain_consumer",
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -619,5 +708,9 @@ def toolchain_make_variable_test_suite(name):
             # cargo_toolchain tests
             ":cargo_env_variable_expansion_test",
             ":current_cargo_toolchain_make_variable_expansion_test",
+        ] + [
+            # rust_analyzer_toolchain tests
+            ":rust_analyzer_env_variable_expansion_test",
+            ":current_rust_analyzer_toolchain_make_variable_expansion_test",
         ],
     )

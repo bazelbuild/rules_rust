@@ -33,6 +33,20 @@ def _no_xcode_env_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _cc_common_link_required_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "is linked with `cc_common.link` but no C++ toolchain is available for it")
+    return analysistest.end(env)
+
+def _cc_common_link_not_required_test_impl(ctx):
+    env = analysistest.begin(ctx)
+
+    # The target analyzes and rustc is the one linking, if anything is.
+    action = _rustc_action(env)
+    asserts.equals(env, ctx.attr.links, bool([arg for arg in action.argv if arg.startswith("--codegen=linker=")]))
+
+    return analysistest.end(env)
+
 def _toolchain_requirements_test_impl(ctx):
     env = analysistest.begin(ctx)
     toolchain = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
@@ -102,6 +116,34 @@ _user_sdkroot_no_xcode_env_test = analysistest.make(
 _linux_exec_no_xcode_env_test = analysistest.make(
     _no_xcode_env_test_impl,
     config_settings = _config_settings(":macos_from_linux"),
+)
+
+# `cc_common.link` cannot link without a C++ toolchain, whether a target asks
+# for it or the toolchain wide setting does.
+_cc_common_link_attr_test = analysistest.make(
+    _cc_common_link_required_test_impl,
+    config_settings = _config_settings(":macos"),
+    expect_failure = True,
+)
+
+_cc_common_link_setting_test = analysistest.make(
+    _cc_common_link_required_test_impl,
+    config_settings = _config_settings(":macos", **{
+        str(Label("//rust/settings:experimental_use_cc_common_link")): True,
+    }),
+    expect_failure = True,
+)
+
+# The toolchain wide setting only reaches targets that would link with
+# `cc_common.link`: a library has nothing to link and a target can opt out.
+_cc_common_link_setting_not_required_test = analysistest.make(
+    _cc_common_link_not_required_test_impl,
+    attrs = {
+        "links": attr.bool(mandatory = True),
+    },
+    config_settings = _config_settings(":macos", **{
+        str(Label("//rust/settings:experimental_use_cc_common_link")): True,
+    }),
 )
 
 def _mock_toolchain(name, *, exec_triple, target_triple, constraint):
@@ -190,6 +232,21 @@ def xcode_test_suite(name):
         name = "bin",
         srcs = ["main.rs"],
         edition = "2021",
+        # There is no C++ toolchain for `cc_common.link` to use.
+        experimental_use_cc_common_link = 0,
+        tags = ["manual"],
+    )
+    rust_binary(
+        name = "cc_common_link_bin",
+        srcs = ["main.rs"],
+        edition = "2021",
+        experimental_use_cc_common_link = 1,
+        tags = ["manual"],
+    )
+    rust_binary(
+        name = "cc_common_link_default_bin",
+        srcs = ["main.rs"],
+        edition = "2021",
         tags = ["manual"],
     )
     rust_library(
@@ -224,6 +281,26 @@ def xcode_test_suite(name):
         target_under_test = ":bin",
     )
 
+    _cc_common_link_attr_test(
+        name = "cc_common_link_attr_test",
+        target_under_test = ":cc_common_link_bin",
+    )
+    _cc_common_link_setting_test(
+        name = "cc_common_link_setting_test",
+        target_under_test = ":cc_common_link_default_bin",
+    )
+
+    _cc_common_link_setting_not_required_test(
+        name = "cc_common_link_setting_lib_test",
+        links = False,
+        target_under_test = ":lib",
+    )
+    _cc_common_link_setting_not_required_test(
+        name = "cc_common_link_setting_opt_out_test",
+        links = True,
+        target_under_test = ":bin",
+    )
+
     _toolchain_requirements_test(
         name = "macos_toolchain_requirements_test",
         requires_xcode = True,
@@ -238,6 +315,10 @@ def xcode_test_suite(name):
     native.test_suite(
         name = name,
         tests = [
+            ":cc_common_link_attr_test",
+            ":cc_common_link_setting_lib_test",
+            ":cc_common_link_setting_opt_out_test",
+            ":cc_common_link_setting_test",
             ":ios_simulator_xcode_env_test",
             ":linux_exec_no_xcode_env_test",
             ":linux_exec_toolchain_requirements_test",

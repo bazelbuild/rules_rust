@@ -136,12 +136,20 @@ pub const FLYCHECK_BINARY_FILENAME: &str = "flycheck.exe";
 
 pub const DISCOVER_BINARY_FILENAME: &str = "discover_bazel_rust_project.exe";
 
-/// Env var wired via the `:toolchain_info_env` rule so the JSON path
-/// goes through Bazel's `Args` (path-mapping-aware); a plain
-/// `rustc_env` `$(execpath ...)` misses the rewrite under
-/// `--experimental_output_paths=strip`. Placeholders resolved by
-/// `deserialize_with_substitution`.
-const TOOLCHAIN_INFO_RAW: &str = include_str!(env!("RUST_ANALYZER_TOOLCHAIN_JSON"));
+/// The target describing the resolved `rust_analyzer_toolchain`'s sysroot,
+/// built along with the crate specs. Its output group lays the sysroot out
+/// in the output base the discovery build runs in, so the paths in the
+/// description are valid there, whatever happened to the output base the
+/// tools were set up from since.
+const TOOLCHAIN_TARGET: &str = "//rust/private:rust_analyzer_detect_sysroot";
+
+/// Output group of [`TOOLCHAIN_TARGET`] holding the description and the
+/// sysroot. Must match `rust_analyzer_detect_sysroot` in
+/// `rust/private/rust_analyzer.bzl`.
+const TOOLCHAIN_OUTPUT_GROUP: &str = "rust_analyzer_toolchain";
+
+/// Suffix of the description file in [`TOOLCHAIN_OUTPUT_GROUP`].
+const TOOLCHAIN_INFO_SUFFIX: &str = ".rust_analyzer_toolchain.json";
 
 /// `dirname(current_exe())`. Uses `current_exe` not `argv[0]` because
 /// the install is a real `fs::copy` — the runfiles crate's
@@ -171,6 +179,15 @@ pub fn generate_rust_project(
     let bep_file = output_base.join(format!("rules_rust_ra_bep_{}.json", std::process::id()));
     let _bep_cleanup = RemoveOnDrop(bep_file.clone());
 
+    // The sysroot description joins the targets in a pattern file, which
+    // takes labels and patterns alike, negative ones included, where the
+    // command line refuses a target next to `--target_pattern_file`.
+    let target_file = output_base.join(format!("rules_rust_ra_targets_{}.txt", std::process::id()));
+    let _target_file_cleanup = RemoveOnDrop(target_file.clone());
+    let mut patterns = vec![format!("{rules_rust_name}{TOOLCHAIN_TARGET}")];
+    patterns.extend(targets.iter().cloned());
+    let target_args = write_target_pattern_file(&target_file, &patterns)?;
+
     let build = generate_crate_info(
         bazel,
         output_base,
@@ -178,7 +195,7 @@ pub fn generate_rust_project(
         bazel_startup_options,
         bazel_args,
         rules_rust_name,
-        targets,
+        &target_args,
         &bep_file,
     )?;
 
@@ -202,14 +219,14 @@ pub fn generate_rust_project(
     }
     log::info!("discovered {} crate spec files via BEP", spec_paths.len());
 
-    let toolchain_info_raw = TOOLCHAIN_INFO_RAW;
+    let toolchain_info_raw = read_toolchain_info(&bep_file, execution_root, &build)?;
 
     let spec_contents = read_specs(&spec_paths)?;
 
     let launcher_dir = std::env::var(cache::LAUNCHER_DIR_ENV_VAR).unwrap_or_default();
     let cache_key = cache::compute_key(
         &spec_contents,
-        toolchain_info_raw,
+        &toolchain_info_raw,
         bazel,
         workspace,
         execution_root,
@@ -230,8 +247,8 @@ pub fn generate_rust_project(
     }
 
     let toolchain_info: ToolchainInfo =
-        deserialize_with_substitution(toolchain_info_raw, output_base, workspace, execution_root)
-            .context("parsing embedded toolchain info JSON")?;
+        deserialize_with_substitution(&toolchain_info_raw, output_base, workspace, execution_root)
+            .context("parsing the toolchain info JSON")?;
 
     let crate_specs =
         parse_and_consolidate(&spec_contents, output_base, workspace, execution_root)?;
@@ -332,6 +349,29 @@ fn report_diagnostics(workspace: &Utf8Path, crate_specs: &std::collections::BTre
     if let Err(e) = fs::write(&log_path, &report) {
         log::warn!("could not write {log_path}: {e}");
     }
+}
+
+/// The description of the `rust_analyzer_toolchain` sysroot the discovery
+/// build wrote, found through the BEP like the crate specs.
+fn read_toolchain_info(
+    bep_file: &Utf8Path,
+    execution_root: &Utf8Path,
+    build: &DiscoveryBuild,
+) -> anyhow::Result<String> {
+    let paths = bep::parse_output_group_paths(bep_file, TOOLCHAIN_OUTPUT_GROUP, execution_root)
+        .with_context(|| format!("parsing BEP file {bep_file}"))?;
+    let Some(path) = paths
+        .iter()
+        .find(|path| path.as_str().ends_with(TOOLCHAIN_INFO_SUFFIX))
+    else {
+        bail!(
+            "the discovery build produced no rust-analyzer toolchain description \
+             (`{TOOLCHAIN_TARGET}` in output group `{TOOLCHAIN_OUTPUT_GROUP}`). Is a \
+             `rust_analyzer_toolchain` registered for the host platform?\n{}",
+            build.stderr
+        )
+    };
+    fs::read_to_string(path).with_context(|| format!("reading toolchain info {path}"))
 }
 
 fn read_specs(spec_paths: &[Utf8PathBuf]) -> anyhow::Result<Vec<(Utf8PathBuf, String)>> {
@@ -498,11 +538,14 @@ fn generate_crate_info(
     bazel_startup_options: &[String],
     bazel_args: &[String],
     rules_rust: &str,
-    targets: &[String],
+    target_args: &[String],
     bep_file: &Utf8Path,
 ) -> anyhow::Result<DiscoveryBuild> {
     log::info!("running bazel build with BEP discovery...");
-    log::debug!("Building rust_analyzer_crate_spec files for {:?}", targets);
+    log::debug!(
+        "Building rust_analyzer_crate_spec files with {:?}",
+        target_args
+    );
 
     let output = bazel_command(bazel, Some(workspace), Some(output_base))
         .args(bazel_startup_options)
@@ -516,12 +559,12 @@ fn generate_crate_info(
         .arg(format!(
             "--aspects={rules_rust}//rust:defs.bzl%rust_analyzer_aspect"
         ))
-        .arg("--output_groups=rust_analyzer_crate_spec,rust_generated_srcs,rust_analyzer_proc_macro_dylib,rust_analyzer_src")
+        .arg(format!("--output_groups=rust_analyzer_crate_spec,rust_generated_srcs,rust_analyzer_proc_macro_dylib,rust_analyzer_src,{TOOLCHAIN_OUTPUT_GROUP}"))
         .arg(format!("--build_event_json_file={bep_file}"))
         // Make BEP report URIs whether or not the file lives in the local
         // execution root, so bep.rs has a consistent shape to parse.
         .arg("--build_event_publish_all_actions")
-        .args(targets)
+        .args(target_args)
         .output()?;
 
     let success = output.status.success();

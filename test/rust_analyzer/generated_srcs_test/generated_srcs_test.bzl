@@ -25,12 +25,15 @@ def _rust_generated_srcs_test_impl(ctx):
     target = analysistest.target_under_test(env)
 
     rust_generated_srcs = target[OutputGroupInfo].rust_generated_srcs.to_list()
-    asserts.equals(env, ["generated.rs"], [f.basename for f in rust_generated_srcs])
+    asserts.equals(env, ctx.attr.expected, sorted([f.basename for f in rust_generated_srcs]))
 
     return analysistest.end(env)
 
 rust_generated_srcs_test = analysistest.make(
     _rust_generated_srcs_test_impl,
+    attrs = {
+        "expected": attr.string_list(doc = "Sorted basenames expected in rust_generated_srcs."),
+    },
     extra_target_under_test_aspects = [rust_analyzer_aspect],
 )
 
@@ -40,14 +43,33 @@ def generated_srcs_analysis_test_suite(name):
     Args:
         name: Name of the test suite.
     """
+
+    # The crate mixes a generated file with a checked-in one, so rules_rust compiles it
+    # from bazel-out copies, and the crate spec points at the copy of lib.rs.
     rust_generated_srcs_test(
         name = "rust_generated_srcs_propagation_test",
+        expected = ["generated.rs", "lib.rs"],
         target_under_test = ":generated_srcs",
+    )
+
+    # A crate root made by an action that knows nothing of rust-analyzer.
+    rust_generated_srcs_test(
+        name = "rust_generated_srcs_write_file_test",
+        expected = ["write_file_lib.rs"],
+        target_under_test = ":write_file_only",
+    )
+
+    rust_generated_srcs_test(
+        name = "rust_generated_srcs_source_only_test",
+        expected = [],
+        target_under_test = ":source_only",
     )
 
     native.test_suite(
         name = name,
         tests = [
             ":rust_generated_srcs_propagation_test",
+            ":rust_generated_srcs_write_file_test",
+            ":rust_generated_srcs_source_only_test",
         ],
     )

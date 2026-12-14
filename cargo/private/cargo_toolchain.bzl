@@ -4,7 +4,7 @@
 load("//rust/private:common.bzl", "rust_common")
 
 # buildifier: disable=bzl-visibility
-load("//rust/private:lint_test.bzl", "rlocationpath")
+load("//rust/private:utils.bzl", "rlocationpath")
 
 def _cargo_toolchain_impl(ctx):
     cargo = ctx.file.cargo

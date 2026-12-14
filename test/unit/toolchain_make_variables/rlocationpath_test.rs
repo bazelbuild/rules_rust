@@ -4,7 +4,7 @@ use runfiles::{rlocation, Runfiles};
 use std::process::Command;
 
 fn assert_version(rlocationpath: &str) {
-    let r = Runfiles::create().unwrap();
+    let r = Runfiles::current().unwrap();
     let bin = rlocation!(r, rlocationpath).unwrap();
     assert!(
         bin.exists(),
@@ -47,4 +47,9 @@ fn clippy_driver() {
 #[test]
 fn cargo() {
     assert_version(env!("CARGO_RLOCATIONPATH"));
+}
+
+#[test]
+fn rust_analyzer() {
+    assert_version(env!("RUST_ANALYZER_RLOCATIONPATH"));
 }

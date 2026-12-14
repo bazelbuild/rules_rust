@@ -24,7 +24,7 @@ rust_binary(
 sh_test(
     name = "test",
     srcs = ["test.sh"],
-    args = ["$(location :app)"],
+    args = ["$(rootpath :app)"],
     data = [":app"],
     target_compatible_with = [
         "@platforms//os:macos",

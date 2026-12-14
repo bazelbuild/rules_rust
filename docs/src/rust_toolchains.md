@@ -37,8 +37,10 @@ cover.
 - [rustfmt_toolchain](./rustfmt_toolchain.md) — Declare a toolchain providing the
   `rustfmt` binary used by [rustfmt](./rustfmt.md) rules.
 - [rust_analyzer_toolchain](./rust_analyzer_toolchain.md) — Declare a toolchain
-  providing the `rust-analyzer` binary and proc-macro server used by the
-  [rust_analyzer](./rust_analyzer.md) integration.
+  providing the `rust-analyzer` binary, its proc-macro server and the standard
+  library sources for the [rust_analyzer](./rust_analyzer.md) integration. The
+  `rust` extension declares one beside every `rust_toolchain` it registers;
+  declare your own beside a hand-written `rust_toolchain`.
 - [cargo_toolchain](./cargo_toolchain.md) — Declare a toolchain providing the
   `cargo` binary used by rules which run Cargo, such as
   [cargo_build_script](./cargo_build_script.md) and

@@ -143,6 +143,20 @@ def _path_parts(path):
     # (the root package) as one directory.
     return [part for part in path_parts if part not in (".", "")]
 
+def rlocationpath(file, workspace_name):
+    """Compute the runfile rlocationpath for a `File`.
+
+    Args:
+        file (File): The file to compute the rlocationpath for.
+        workspace_name (str): The name of the current workspace.
+
+    Returns:
+        str: The rlocationpath the runner should look up for `file`.
+    """
+    if file.short_path.startswith("../"):
+        return file.short_path[len("../"):]
+    return "{}/{}".format(workspace_name, file.short_path)
+
 def get_lib_name_default(lib):
     """Returns the name of a library artifact.
 
@@ -285,12 +299,12 @@ def _expand_location_for_build_script_runner(ctx, v, data, known_variables):
     if "$" not in v:
         return v
 
-    for directive in ("$(execpath ", "$(location "):
+    for directive in ("$(execpath ", "$(location "):  # buildifier: disable=make-location
         if directive in v:
             # build script runner will expand pwd to execroot for us
             v = v.replace(directive, "$${pwd}/" + directive)
 
-    for directive in ("$(execpaths ", "$(locations "):
+    for directive in ("$(execpaths ", "$(locations "):  # buildifier: disable=make-location
         if directive in v:
             # Plural forms expand to multiple space-separated paths, so we must
             # expand each macro individually and prefix every resulting path.
@@ -315,6 +329,7 @@ def _expand_location_for_build_script_runner(ctx, v, data, known_variables):
         known_variables,
     )
 
+# buildifier: disable=make-location
 def expand_dict_value_locations(ctx, env, data, known_variables):
     """Performs location-macro expansion on string values.
 
@@ -350,6 +365,7 @@ def expand_dict_value_locations(ctx, env, data, known_variables):
     """
     return {k: _expand_location_for_build_script_runner(ctx, v, data, known_variables) for (k, v) in env.items()}
 
+# buildifier: disable=make-location
 def expand_list_element_locations(ctx, args, data, known_variables):
     """Performs location-macro expansion on a list of string values.
 

@@ -200,6 +200,11 @@ resolved it. Naming repositories narrows it to those, which must be the
 declaring module's. An annotation matching no crate of a repository it
 applies to fails the build, so none goes stale unnoticed.
 
+An annotation applies when a repository is rendered, not when it is pinned:
+changing one never repins, a lockfile holds none, and a dependency module's
+lockfile serves under any root. The labels an annotation names, in `patches`,
+`deps`, `build_script_data` and the like, resolve in the module declaring it.
+
 ### License metadata
 
 Every generated crate declares its identity and license through the
@@ -218,39 +223,37 @@ opting in.
 
 ### Binary Dependencies
 
-With cargo you `can install` binary dependencies (bindeps) as well with `cargo install` command.
-
-We don't have such easy facilities available in bazel besides specifying it as a dependency.
-To mimic cargo's bindeps feature we use the unstable feature called [artifact-dependencies](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html?highlight=feature#artifact-dependencies)
-which integrates well with bazel concepts.
-
-You could use the syntax specified in the above document to place it in `Cargo.toml`. For that you can consult the following [example](https://github.com/bazelbuild/rules_rust/blob/main/crate_universe/tests/integration/cargo_bindeps/MODULE.bazel).
-
-This method has the following consequences:
-* if you use shared dependency tree with your project these binary dependencies will interfere with yours (may conflict)
-* you have to use  nightly `host_tools` to generate dependencies because
-
-Alternatively you can specify this in a separate `repo` with `cargo.from_specs` syntax:
+A crate which ships only binaries, `bindgen-cli` or `cargo-machete` for example, is declared
+like any other dependency, in `Cargo.toml` or as a `crate.spec`, and `gen_binaries` or
+`gen_all_binaries` on its annotation renders its binaries. `cargo metadata` drops such a crate
+for having no library target, so crate_universe reads it back from the source Cargo already
+downloaded. No nightly toolchain is needed. The crate must come from a registry; git and path
+sources are not supported.
 
 ```python
 bindeps = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
-bindeps.spec(package = "cargo-machete", version = "=0.7.0", artifact = "bin")
+bindeps.spec(package = "cargo-machete", version = "0.7.0")
 bindeps.annotation(crate = "cargo-machete", gen_all_binaries = True)
 
 bindeps.from_specs(
   name = "bindeps",
-  host_tools = "@rust_host_tools_nightly",
 )
 
 use_repo(bindeps, "bindeps")
 ```
 
-You can run the specified binary dependency with the following command or create additional more complex rules on top of it.
+Each binary is a target of the hub, to run or to depend on from a rule:
 
 ```bash
-bazel run @bindeps//:cargo-machete__cargo-machete
+bazel run @bindeps//cargo-machete__cargo-machete
 ```
+
+Cargo's unstable [artifact dependencies](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#artifact-dependencies),
+`artifact = "bin"` on a spec or in `Cargo.toml`, are supported as well, for a build script or a
+library which needs the binary of another package. `-Zbindeps` needs a nightly Cargo, so such a
+hub sets `host_tools` to a nightly toolchain, as `crate_universe/tests/integration/cargo_bindeps`
+does.
 
 Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.
@@ -587,42 +590,6 @@ def _collect_splicing_config(module, repository):
 
     return config
 
-def _strip_canonical_repo(label):
-    """Strips a label's canonical repository, leaving `//pkg:file`; mirrors `normalize_labels_for_digest`."""
-    if label.startswith("@@"):  # buildifier: disable=canonical-repository
-        idx = label.find("//")
-        if idx >= 0:
-            return label[idx:]
-    return label
-
-def _fresh_patch_index(annotations):
-    """Maps (crate, repo-stripped patch label) to the label resolved in the current context.
-
-    Labels stored in `cargo-bazel-lock.json` are canonical strings from whichever module was
-    root when the lockfile was pinned, and the digest ignores the repository
-    part, so a lockfile pinned in one context is reused verbatim in another and a label of the
-    main repository then points at the wrong one. The annotation tags are resolved against the module
-    points at the wrong main repository. The annotation tags are resolved against the module
-    that declared them, so prefer those.
-    """
-    index = {}
-    for crate, encoded_annotations in annotations.items():
-        for encoded in encoded_annotations:
-            _version, data = json.decode(encoded)
-            for patch in data.get("patches") or []:
-                key = crate + "|" + _strip_canonical_repo(patch)
-                if key not in index:
-                    index[key] = patch
-    return index
-
-def _resolve_patches(index, crate, patches):
-    if not patches:
-        return patches
-    return [
-        index.get(crate + "|" + _strip_canonical_repo(patch), patch)
-        for patch in patches
-    ]
-
 def _generate_hub_and_spokes(
         *,
         module_ctx,
@@ -772,6 +739,7 @@ def _generate_hub_and_spokes(
     paths_to_track_file = tag_path.get_child("paths_to_track.json")
     warnings_output_file = tag_path.get_child("warnings_output.json")
     hub_packages_output_file = tag_path.get_child("hub_packages.json")
+    rendered_context_output_file = tag_path.get_child("rendered_context.json")
 
     # Run the generator
     module_ctx.report_progress("Generating crate BUILD files for `{}`".format(cfg.name))
@@ -786,6 +754,7 @@ def _generate_hub_and_spokes(
         paths_to_track_file = paths_to_track_file,
         warnings_output_file = warnings_output_file,
         hub_packages_output_file = hub_packages_output_file,
+        rendered_context_output_file = rendered_context_output_file,
         skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile = strip_internal_dependencies_from_cargo_lockfile,
         **kwargs
@@ -824,8 +793,10 @@ def _generate_hub_and_spokes(
         contents = hub_contents,
     )
 
-    contents = json.decode(module_ctx.read(lockfile))
-    fresh_patches = _fresh_patch_index(annotations)
+    # The context as rendered, not the lockfile: annotations apply at render
+    # time, and a crate's source carries the patches they name while a path
+    # crate renders from its entry.
+    contents = json.decode(module_ctx.read(rendered_context_output_file))
 
     for crate in contents["crates"].values():
         repo = crate["repository"]
@@ -849,7 +820,7 @@ def _generate_hub_and_spokes(
                 name = crate_repo_name,
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
-                patches = _resolve_patches(fresh_patches, name, repo.get("patches", None)),
+                patches = repo.get("patches", None),
                 remote_patch_strip = 1,
                 sha256 = repo.get("sha256", None),
                 type = "tar.gz",
@@ -872,7 +843,7 @@ def _generate_hub_and_spokes(
                 init_submodules = True,
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
-                patches = _resolve_patches(fresh_patches, name, repo.get("patches", None)),
+                patches = repo.get("patches", None),
                 shallow_since = repo.get("shallow_since", None),
                 remote = repo["remote"],
                 build_file_content = build_file_content,

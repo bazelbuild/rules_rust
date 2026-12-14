@@ -48,6 +48,10 @@ def _sysroot_for_test_impl(ctx):
         toolchain = ctx.toolchains[rust_common.rustdoc_toolchain_type]
         anchor = toolchain.sysroot_anchor
         files = toolchain.all_files
+    elif ctx.attr.kind == "rust_analyzer":
+        toolchain = ctx.toolchains[rust_common.rust_analyzer_toolchain_type]
+        anchor = toolchain.sysroot_anchor
+        files = toolchain.all_files
     else:
         toolchain = ctx.toolchains[rust_common.clippy_toolchain_type]
         anchor = toolchain.sysroot_anchor
@@ -74,7 +78,7 @@ toolchain_sysroot = rule(
     doc = "The sysroot of a toolchain resolved with `extra_toolchains` registered first.",
     attrs = dict(_EXTRA_TOOLCHAINS_ATTRS, kind = attr.string(
         doc = "Which toolchain's sysroot to expose.",
-        values = ["rust", "rustdoc", "clippy"],
+        values = ["rust", "rustdoc", "clippy", "rust_analyzer"],
         mandatory = True,
     )),
     cfg = _with_extra_toolchains,
@@ -82,6 +86,7 @@ toolchain_sysroot = rule(
         config_common.toolchain_type(rust_common.toolchain_type),
         config_common.toolchain_type(rust_common.rustdoc_toolchain_type),
         config_common.toolchain_type(rust_common.clippy_toolchain_type),
+        config_common.toolchain_type(rust_common.rust_analyzer_toolchain_type, mandatory = False),
     ],
 )
 
@@ -205,7 +210,7 @@ def materialized_sysroot_test(name, kind, extra_toolchains):
 
     Args:
         name (str): The name of the test.
-        kind (str): `rust`, `rustdoc` or `clippy`: whose sysroot to test.
+        kind (str): `rust`, `rustdoc`, `clippy` or `rust_analyzer`: whose sysroot to test.
         extra_toolchains (list[str]): `toolchain` targets to register first, or
             none to test the toolchains registered for the current platform.
     """
@@ -247,11 +252,14 @@ def sysroot_test_suite(name):
     symlinked = symlinked_distribution_toolchains("symlinked_distribution")
 
     tests = []
-    for kind in ("rust", "rustdoc", "clippy"):
+    for kind in ("rust", "rustdoc", "clippy", "rust_analyzer"):
         generated_test = "generated_{}_materialized_sysroot_test".format(kind)
         materialized_sysroot_test(name = generated_test, kind = kind, extra_toolchains = generated)
         tests.append(":" + generated_test)
 
+        # The symlinked distribution carries no rust-analyzer.
+        if kind == "rust_analyzer":
+            continue
         symlinked_test = "symlinked_distribution_{}_materialized_sysroot_test".format(kind)
         materialized_sysroot_test(name = symlinked_test, kind = kind, extra_toolchains = symlinked)
         tests.append(":" + symlinked_test)

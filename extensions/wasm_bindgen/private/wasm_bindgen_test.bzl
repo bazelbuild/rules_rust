@@ -246,7 +246,7 @@ rust_wasm_bindgen_test_binary = rule(
             These strings are subject to Make variable expansion for predefined
             source/output path variables like `$location`, `$execpath`, and
             `$rootpath`. This expansion is useful if you wish to pass a generated
-            file of arguments to rustc: `@$(location //package:target)`.
+            file of arguments to rustc: `@$(execpath //package:target)`.
         """,
         ),
         "version": attr.string(

@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load(":generated_srcs_test.bzl", "generated_srcs_analysis_test_suite", "rust_generated_src")
 
@@ -13,6 +14,24 @@ rust_library(
         "lib.rs",
         ":generated_rs",
     ],
+    edition = "2021",
+)
+
+write_file(
+    name = "write_file_rs",
+    out = "write_file_lib.rs",
+    content = ["pub fn two() -> i32 { 2 }"],
+)
+
+rust_library(
+    name = "write_file_only",
+    srcs = [":write_file_rs"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "source_only",
+    srcs = ["source_only.rs"],
     edition = "2021",
 )
 

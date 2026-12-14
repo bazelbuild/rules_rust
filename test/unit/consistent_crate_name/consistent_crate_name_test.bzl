@@ -1,33 +1,26 @@
 """Unittest to verify that we can treat all dependencies as direct dependencies"""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load("//test/unit:common.bzl", "assert_action_mnemonic", "assert_env_value")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//test/unit/consistent_crate_name:with_modified_crate_name.bzl", "with_modified_crate_name")
 
-def _consistent_crate_name_env_test(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    action = tut.actions[0]
-    assert_action_mnemonic(env, action, "Rustc")
-    assert_env_value(
-        env,
-        action,
-        "CARGO_CRATE_NAME",
-        "lib_my_custom_crate_suffix",
-    )
-    return analysistest.end(env)
+def _consistent_crate_name_env_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    action.env().contains_at_least({
+        "CARGO_CRATE_NAME": target.label.name + "_my_custom_crate_suffix",
+    })
 
-consistent_crate_name_env_test = analysistest.make(_consistent_crate_name_env_test)
-
-def _consistent_crate_name_test():
-    with_modified_crate_name(
-        name = "lib",
+def _consistent_crate_name_env_test(name):
+    util.helper_target(
+        with_modified_crate_name,
+        name = name + "_lib",
         src = "lib.rs",
     )
 
-    consistent_crate_name_env_test(
-        name = "consistent_crate_name_env_test",
-        target_under_test = ":lib",
+    analysis_test(
+        name = name,
+        impl = _consistent_crate_name_env_test_impl,
+        target = name + "_lib",
     )
 
 def consistent_crate_name_test_suite(name):
@@ -36,11 +29,9 @@ def consistent_crate_name_test_suite(name):
     Args:
         name: Name of the macro.
     """
-    _consistent_crate_name_test()
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":consistent_crate_name_env_test",
+            _consistent_crate_name_env_test,
         ],
     )

@@ -114,7 +114,7 @@ rust_library(
     }),
     version = "2.9.7",
     deps = [
-        "@rmdbi__memchr-2.8.3//:memchr",
+        "@rmdbi__memchr-2.8.4//:memchr",
         "@rmdbi__pest_stack_guard-1.0.1//:pest_stack_guard",
         "@rmdbi__ucd-trie-0.1.8//:ucd_trie",
     ],
