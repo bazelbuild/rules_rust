@@ -443,6 +443,7 @@ load(
     "GENERATOR_ENV_VARS",
     "determine_repin",
     "execute_generator",
+    "resolve_platforms_template",
     generate_render_config = "render_config",
 )
 load("//crate_universe/private:generator.bzl", "cargo_bazel_binary_name", "cargo_bazel_repository_name")
@@ -527,6 +528,11 @@ def _collect_render_config(module, repository):
 
         if "repositories" in config_kwargs:
             config_kwargs.pop("repositories")
+
+        config_kwargs["platforms_template"] = resolve_platforms_template(
+            config_kwargs["platforms_template"],
+            config_kwargs.pop("platforms_label"),
+        )
 
         if "default_alias_rule_bzl" in config_kwargs:
             default_alias_rule_bzl = config_kwargs.pop("default_alias_rule_bzl")
@@ -1779,8 +1785,22 @@ can be found below where the supported keys for each template can be found in th
             ),
             default = False,
         ),
+        "platforms_label": attr.label(
+            doc = (
+                "Any label in the repository containing the platform config_settings, for example " +
+                "'@my_platforms//:MODULE.bazel'. Resolved in the requesting module's repository " +
+                "mapping. When set, platforms_template must be repository-relative, for example " +
+                "'//rust:cfg_{triple}'. Only the label's repository is used; its package and target " +
+                "name do not affect the template."
+            ),
+        ),
         "platforms_template": attr.string(
-            doc = "The base template to use for platform names. See [platforms documentation](https://docs.bazel.build/versions/main/platforms.html). The available format keys are [`{triple}`].",
+            doc = (
+                "The base template to use for platform names. See [platforms documentation](https://docs.bazel.build/versions/main/platforms.html). " +
+                "The available format keys are [`{triple}`]. When platforms_label is set, use a " +
+                "repository-relative template such as '//rust:cfg_{triple}'; its repository is " +
+                "supplied by that label."
+            ),
             default = "@rules_rust//rust/platform:{triple}",
         ),
         "regen_command": attr.string(

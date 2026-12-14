@@ -26,6 +26,22 @@ CRATES_REPOSITORY_ENVIRON = GENERATOR_ENV_VARS + REPIN_ENV_VARS + [
     CARGO_BAZEL_TIMEOUT,
 ]
 
+def resolve_platforms_template(platforms_template, platforms_label):
+    """Resolve a platform repository without assuming canonical repo naming.
+
+    Args:
+        platforms_template (str): String template, repository-relative when a label is set.
+        platforms_label (Label or None): Any label in the platform-settings repository.
+
+    Returns:
+        str: A template usable from generated repositories.
+    """
+    if platforms_label == None:
+        return platforms_template
+    if not platforms_template.startswith("//"):
+        fail("platforms_template must be repository-relative when platforms_label is set, for example '//rust:{triple}'.")
+    return "@@{}{}".format(platforms_label.repo_name, platforms_template)
+
 def get_generator(repository_ctx, host_triple):
     """Query network resources to locate a `cargo-bazel` binary
 
