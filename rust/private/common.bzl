@@ -79,6 +79,8 @@ def _create_crate_info(**kwargs):
         kwargs.update({"deps": depset([])})
     if not "edition" in kwargs:
         kwargs.update({"edition": "2015"})
+    if not "exports_macros" in kwargs:
+        kwargs.update({"exports_macros": True})
     if not "is_test" in kwargs:
         kwargs.update({"is_test": False})
     if not "output" in kwargs:
