@@ -144,11 +144,11 @@ rust_library(
         "@rmdbi__serde_urlencoded-0.7.1//:serde_urlencoded",
         "@rmdbi__sha1-0.10.7//:sha1",
         "@rmdbi__sync_wrapper-1.0.3//:sync_wrapper",
-        "@rmdbi__tokio-1.54.1//:tokio",
+        "@rmdbi__tokio-1.54.2//:tokio",
         "@rmdbi__tokio-tungstenite-0.29.0//:tokio_tungstenite",
         "@rmdbi__tower-0.5.3//:tower",
         "@rmdbi__tower-layer-0.3.3//:tower_layer",
         "@rmdbi__tower-service-0.3.3//:tower_service",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )

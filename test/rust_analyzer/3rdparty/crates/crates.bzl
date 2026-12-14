@@ -319,8 +319,8 @@ _CRATE_EDITIONS = {
 _NORMAL_DEPENDENCIES = {
     "": {
         _COMMON_CONDITION: {
-            "serde": Label("@rtra//serde-1.0.229"),
-            "serde_json": Label("@rtra//serde_json-1.0.154"),
+            "serde": Label("@rtra//serde-1.0.230"),
+            "serde_json": Label("@rtra//serde_json-1.0.157"),
         },
     },
 }
@@ -468,12 +468,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rtra__memchr-2.8.3",
-        sha256 = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98",
+        name = "rtra__memchr-2.8.4",
+        sha256 = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/memchr/2.8.3/download"],
-        strip_prefix = "memchr-2.8.3",
-        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.memchr-2.8.3.bazel"),
+        urls = ["https://static.crates.io/crates/memchr/2.8.4/download"],
+        strip_prefix = "memchr-2.8.4",
+        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.memchr-2.8.4.bazel"),
     )
 
     maybe(
@@ -498,42 +498,42 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rtra__serde-1.0.229",
-        sha256 = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+        name = "rtra__serde-1.0.230",
+        sha256 = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde/1.0.229/download"],
-        strip_prefix = "serde-1.0.229",
-        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde-1.0.229.bazel"),
+        urls = ["https://static.crates.io/crates/serde/1.0.230/download"],
+        strip_prefix = "serde-1.0.230",
+        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde-1.0.230.bazel"),
     )
 
     maybe(
         http_archive,
-        name = "rtra__serde_core-1.0.229",
-        sha256 = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+        name = "rtra__serde_core-1.0.230",
+        sha256 = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde_core/1.0.229/download"],
-        strip_prefix = "serde_core-1.0.229",
-        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde_core-1.0.229.bazel"),
+        urls = ["https://static.crates.io/crates/serde_core/1.0.230/download"],
+        strip_prefix = "serde_core-1.0.230",
+        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde_core-1.0.230.bazel"),
     )
 
     maybe(
         http_archive,
-        name = "rtra__serde_derive-1.0.229",
-        sha256 = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+        name = "rtra__serde_derive-1.0.230",
+        sha256 = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde_derive/1.0.229/download"],
-        strip_prefix = "serde_derive-1.0.229",
-        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde_derive-1.0.229.bazel"),
+        urls = ["https://static.crates.io/crates/serde_derive/1.0.230/download"],
+        strip_prefix = "serde_derive-1.0.230",
+        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde_derive-1.0.230.bazel"),
     )
 
     maybe(
         http_archive,
-        name = "rtra__serde_json-1.0.154",
-        sha256 = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
+        name = "rtra__serde_json-1.0.157",
+        sha256 = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde_json/1.0.154/download"],
-        strip_prefix = "serde_json-1.0.154",
-        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde_json-1.0.154.bazel"),
+        urls = ["https://static.crates.io/crates/serde_json/1.0.157/download"],
+        strip_prefix = "serde_json-1.0.157",
+        build_file = Label("//test/rust_analyzer/3rdparty/crates:BUILD.serde_json-1.0.157.bazel"),
     )
 
     maybe(
@@ -568,6 +568,6 @@ def crate_repositories():
 
     return [
         struct(repo = "rtra", is_dev_dep = False),
-        struct(repo = "rtra__serde-1.0.229", is_dev_dep = False),
-        struct(repo = "rtra__serde_json-1.0.154", is_dev_dep = False),
+        struct(repo = "rtra__serde-1.0.230", is_dev_dep = False),
+        struct(repo = "rtra__serde_json-1.0.157", is_dev_dep = False),
     ]

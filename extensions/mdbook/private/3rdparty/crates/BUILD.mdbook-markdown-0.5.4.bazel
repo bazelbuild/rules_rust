@@ -111,6 +111,6 @@ rust_library(
     deps = [
         "@rmdbi__pulldown-cmark-0.13.6//:pulldown_cmark",
         "@rmdbi__regex-1.13.2//:regex",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )
