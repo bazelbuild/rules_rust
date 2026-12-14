@@ -203,6 +203,7 @@ def rust_clippy_action(
         lint_files,
         sysroot_files = clippy_toolchain.all_files,
         depend_on_metadata = True,
+        include_transitive_srcs = False,
     )
 
     if clippy_diagnostics_file:

@@ -780,7 +780,8 @@ def collect_inputs(
         experimental_use_cc_common_link = False,
         include_linker_inputs = False,
         include_link_flags = True,
-        sysroot_files = None):
+        sysroot_files = None,
+        include_transitive_srcs = True):
     """Gather's the inputs and required input information for a rustc action
 
     Args:
@@ -808,6 +809,8 @@ def collect_inputs(
         sysroot_files (depset, optional): The sysroot the action runs from, in place of the `rust_toolchain`'s:
             the `all_files` of a `rustdoc_toolchain` or `clippy_toolchain`, which mirror the `rust_toolchain`'s
             tree. The toolchain's `support_files` are added either way, so the action depends on one sysroot.
+        include_transitive_srcs (bool, optional): Whether `transitive_srcs_in_inputs` adds the sources of
+            transitive dependencies. Pass False for actions that only write diagnostics.
 
     Returns:
         tuple: A tuple: A tuple of the following items:
@@ -905,7 +908,7 @@ def collect_inputs(
             transitive_crate_outputs,
             crate_info.compile_data,
             dep_info.transitive_proc_macro_data,
-        ] + ([dep_info.transitive_srcs] if toolchain._transitive_srcs_in_inputs else []) + toolchain_files + ([] if experimental_use_cc_common_link else [
+        ] + ([dep_info.transitive_srcs] if include_transitive_srcs and toolchain._transitive_srcs_in_inputs else []) + toolchain_files + ([] if experimental_use_cc_common_link else [
             runtime_libs,
             linker_depset,
         ]),
