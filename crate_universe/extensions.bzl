@@ -19,6 +19,9 @@ There are some examples of using crate_universe with bzlmod in the [example fold
 3. [Crate reference](#crate)
    * [from_cargo](#from_cargo)
    * [from_specs](#from_specs)
+4. [Lockfiles](#lockfiles)
+    * [Repinning](#repinning)
+    * [Lockfile modes](#lockfile-modes)
 
 
 ## Setup
@@ -125,59 +128,8 @@ rust_binary(
 )
 ```
 
-You have to repin before your first build to ensure all Bazel targets for the macros
-are generated.
-
-Dependency syncing and updating is done in the repository rule which means it's done during the
-analysis phase of builds. As mentioned in the environments variable table above, the `CARGO_BAZEL_REPIN`
-(or `REPIN`) environment variables can be used to force the rule to update dependencies and potentially
-render a new lockfile. Given an instance of this repository rule named `crates`, the easiest way to
-repin dependencies is to run:
-
-```shell
-CARGO_BAZEL_REPIN=1 bazel sync --only=crates
-```
-
-This will result in all dependencies being updated for a project. The `CARGO_BAZEL_REPIN`
-environment variable can also be used to customize how dependencies are updated.
-For more details about repin, [please refer to the documentation](https://bazelbuild.github.io/rules_rust/crate_universe_workspace.html#crates_vendor).
-
-### Lockfile modes
-
-`lockfile_mode` on `from_cargo` and `from_specs` says what happens when a `lockfile` no
-longer matches its inputs. A change is only noticed when it affects resolution: a
-dependency, a feature, a patch, an annotation or the `Cargo.lock`. Editing a description,
-a `[[bin]]`, lints or profiles needs no repin.
-
-| Mode | Behavior |
-| --- | --- |
-| `error` | The build fails with instructions to repin. |
-| `update` | The lockfile is regenerated in place with a notice, but only when its recorded `inputs` say what changed. One which is out of date for no recorded reason, or was edited by hand, is an error. |
-| `auto` (default) | `update` where module extensions have facts, as in Bazel 9. `error` elsewhere, as in Bazel 7 and for `crates_repository`. |
-
-Where module extensions have facts, the checksum of a root module's `lockfile` is recorded
-in `MODULE.bazel.lock`. Changing a manifest and building updates both files, as do
-`bazel mod deps` and `bazel mod tidy`, and they are committed together. CI needs nothing
-more than Bazel's own flag to catch a manifest which changed without them:
-
-```text
-common:ci --lockfile_mode=error
-```
-
-That build fails with `the extension ... has changed its facts` when the lockfile had to
-be regenerated, or when the new lockfile was committed without the new `MODULE.bazel.lock`.
-
-`CARGO_BAZEL_LOCKFILE_MODE` overrides the mode for every repository. It is needed in
-these cases:
-
-- `CARGO_BAZEL_LOCKFILE_MODE=error` on a CI which keeps no `MODULE.bazel.lock` or does not
-  run with `--lockfile_mode=error`, where nothing else would fail a regenerated lockfile.
-- `CARGO_BAZEL_LOCKFILE_MODE=error` to catch a new `MODULE.bazel.lock` committed with an old
-  `lockfile`. Bazel sees the facts it expects there, so the build passes and repins every time.
-- `CARGO_BAZEL_LOCKFILE_MODE=update` to regenerate automatically where `auto` is `error`.
-  Nothing detects an uncommitted update there, so leave it unset on CI.
-
-Lockfiles of other modules are never regenerated in any mode.
+The first build resolves the workspace and writes the lockfiles. See [Lockfiles](#lockfiles)
+for what each file holds and how dependencies are repinned.
 
 ### Direct Dependencies
 
@@ -451,6 +403,132 @@ Now, you can build the project as usual.
 
 There are some more examples of using crate_universe with bzlmod in the [example folder](https://github.com/bazelbuild/rules_rust/blob/main/examples/).
 
+
+## Lockfiles
+
+Three files can pin a `crate_universe` repository. Each has one job.
+
+| File | Attribute | Owner | What it holds |
+| --- | --- | --- | --- |
+| `Cargo.lock` | `cargo_lockfile` | Cargo | The exact version and checksum of every crate. This is the only file which decides which crates are used. |
+| `cargo-bazel-lock.json` | `lockfile` | `crate_universe` | What Cargo resolved from the manifests and the `Cargo.lock`: every crate's targets, features and dependencies per platform, and a checksum of the inputs it was made from. It decides nothing, it saves running Cargo again. |
+| `MODULE.bazel.lock` | none | Bazel | Bazel's own lockfile. `crate_universe` stores facts in it, where Bazel has them (Bazel 9): the resolution of a repository without a `lockfile`, or the checksum of the `lockfile` of one which has it. |
+
+### `Cargo.lock`
+
+Set `cargo_lockfile` on every repository. It can be the `Cargo.lock` Cargo itself uses for
+the workspace, so that `cargo` and Bazel build the same versions. It is read whenever
+dependencies are resolved and written back when resolving changed it, unless
+`skip_cargo_lockfile_overwrite` is set. Without one nothing holds versions from one
+resolution to the next, and each takes the newest versions the manifests allow.
+
+### `cargo-bazel-lock.json`
+
+A build whose `lockfile` matches its inputs renders the repository from it and never runs
+Cargo. On a hub of 186 crates the check takes about 20 ms where resolving takes about 3 s.
+Whether to have one depends on where the module is used:
+
+| Situation | `lockfile` |
+| --- | --- |
+| A module other modules depend on | Required. Consumers use it as it is and cannot regenerate it. |
+| Bazel without facts (Bazel 7), also when testing against several Bazel versions | Set it. Without one dependencies are resolved on every evaluation of the extension. |
+| `crates_repository` under `WORKSPACE` | Set it, for the same reason. |
+| A root module only built with a Bazel which has facts | Leave it out. The same content is kept in `MODULE.bazel.lock`, and there is one file fewer to commit. |
+
+The file is generated. Never edit it by hand, a lockfile whose content does not match its
+checksum is an error.
+
+### `MODULE.bazel.lock`
+
+Nothing is configured for this file, it is used when Bazel maintains it. Commit it together
+with the other two: it is what lets `--lockfile_mode=error` notice that a lockfile was not
+regenerated, see [Lockfile modes](#lockfile-modes). A repository without a `lockfile` keeps
+its whole resolution here, and with `--lockfile_mode=error` Bazel fails the build when that
+resolution would change. Bazel 7 records nothing here for `crate_universe`.
+
+### Repinning
+
+Repinning is resolving dependencies again and writing the lockfiles. There are three
+occasions for it.
+
+A manifest, an annotation or another input of the resolution changed. Only changes which
+affect resolution count: editing a description, a `[[bin]]`, lints or profiles needs
+nothing. Versions already in the `Cargo.lock` are kept.
+
+- With `lockfile_mode = "auto"` in a Bazel which has facts, and for repositories without a
+  `lockfile`, there is nothing to run. The next `bazel build`, `bazel mod deps` or
+  `bazel mod tidy` regenerates the lockfiles and says so. Commit the files which changed.
+- Elsewhere the build fails saying the lockfile is out of date. Run the command below and
+  commit the files which changed.
+
+```shell
+CARGO_BAZEL_REPIN=true bazel mod deps
+```
+
+Newer versions of crates are wanted and no manifest changed. Either run `cargo update`
+against the same `Cargo.lock`, which the next build treats like a changed manifest, or
+choose what to update with the value of `CARGO_BAZEL_REPIN`:
+
+| Value | Cargo command |
+| --- | --- |
+| Any of [`true`, `1`, `yes`, `on`, `workspace`] | `cargo update --workspace` |
+| Any of [`full`, `eager`, `all`] | `cargo update` |
+| `package_name` | `cargo update --package package_name` |
+| `package_name@1.2.3` | `cargo update --package package_name@1.2.3` |
+| `package_name@1.2.3=4.5.6` | `cargo update --package package_name@1.2.3 --precise=4.5.6` |
+
+The lockfiles do not exist yet. Create the `Cargo.lock` and, if one is used, the `lockfile`
+as empty files, since both attributes are labels of files which must exist. Then build
+where lockfiles are regenerated automatically, or run the command above elsewhere.
+
+Three things to know about `CARGO_BAZEL_REPIN`:
+
+- Bazel evaluates the extension again when the variable's value differs from the last
+  evaluation. The same command run twice in a row repins once.
+- It repins every repository of the root module. `CARGO_BAZEL_REPIN_ONLY` takes a
+  comma-delimited list of repository names to limit it.
+- It never touches the lockfiles of other modules. Those are updated in the module which
+  owns them.
+
+Do not set `CARGO_BAZEL_REPIN` on CI. CI checks that what was committed is current, with
+`--lockfile_mode=error` or `CARGO_BAZEL_LOCKFILE_MODE=error` as described next.
+
+### Lockfile modes
+
+`lockfile_mode` on `from_cargo` and `from_specs` says what happens when a `lockfile` no
+longer matches its inputs. A change is only noticed when it affects resolution: a
+dependency, a feature, a patch, an annotation or the `Cargo.lock`. Editing a description,
+a `[[bin]]`, lints or profiles needs no repin.
+
+| Mode | Behavior |
+| --- | --- |
+| `error` | The build fails with instructions to repin. |
+| `update` | The lockfile is regenerated in place with a notice, but only when its recorded `inputs` say what changed. One which is out of date for no recorded reason, or was edited by hand, is an error. |
+| `auto` (default) | `update` where module extensions have facts, as in Bazel 9. `error` elsewhere, as in Bazel 7 and for `crates_repository`. |
+
+Where module extensions have facts, the checksum of a root module's `lockfile` is recorded
+in `MODULE.bazel.lock`. Changing a manifest and building updates both files, as do
+`bazel mod deps` and `bazel mod tidy`, and they are committed together. CI needs nothing
+more than Bazel's own flag to catch a manifest which changed without them:
+
+```text
+common:ci --lockfile_mode=error
+```
+
+That build fails with `the extension ... has changed its facts` when the lockfile had to
+be regenerated, or when the new lockfile was committed without the new `MODULE.bazel.lock`.
+
+`CARGO_BAZEL_LOCKFILE_MODE` overrides the mode for every repository. It is needed in
+these cases:
+
+- `CARGO_BAZEL_LOCKFILE_MODE=error` on a CI which keeps no `MODULE.bazel.lock` or does not
+  run with `--lockfile_mode=error`, where nothing else would fail a regenerated lockfile.
+- `CARGO_BAZEL_LOCKFILE_MODE=error` to catch a new `MODULE.bazel.lock` committed with an old
+  `lockfile`. Bazel sees the facts it expects there, so the build passes and repins every time.
+- `CARGO_BAZEL_LOCKFILE_MODE=update` to regenerate automatically where `auto` is `error`.
+  Nothing detects an uncommitted update there, so leave it unset on CI.
+
+Lockfiles of other modules are never regenerated in any mode.
 """
 
 load("@bazel_features//:features.bzl", "bazel_features")

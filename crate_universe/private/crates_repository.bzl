@@ -270,6 +270,9 @@ in place instead, but only when its recorded `inputs` say what changed. Nothing 
 regenerated lockfile which was not committed here, so leave both unset on CI. The module
 extension can do more, see [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes).
 
+What `Cargo.lock`, `cargo-bazel-lock.json` and `MODULE.bazel.lock` are each for is described in
+[Lockfiles](crate_universe_bzlmod.html#lockfiles).
+
 """,
     implementation = _crates_repository_impl,
     attrs = {
