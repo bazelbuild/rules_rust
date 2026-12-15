@@ -1168,12 +1168,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__httpdate-1.0.3",
-        sha256 = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9",
+        name = "rmdbi__httpdate-1.0.4",
+        sha256 = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/httpdate/1.0.3/download"],
-        strip_prefix = "httpdate-1.0.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.httpdate-1.0.3.bazel"),
+        urls = ["https://static.crates.io/crates/httpdate/1.0.4/download"],
+        strip_prefix = "httpdate-1.0.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.httpdate-1.0.4.bazel"),
     )
 
     maybe(
@@ -1228,12 +1228,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__indexmap-2.14.2",
-        sha256 = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855",
+        name = "rmdbi__indexmap-2.15.0",
+        sha256 = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/indexmap/2.14.2/download"],
-        strip_prefix = "indexmap-2.14.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.indexmap-2.14.2.bazel"),
+        urls = ["https://static.crates.io/crates/indexmap/2.15.0/download"],
+        strip_prefix = "indexmap-2.15.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.indexmap-2.15.0.bazel"),
     )
 
     maybe(
@@ -2118,12 +2118,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__socket2-0.6.6",
-        sha256 = "72eb374a00caee87801f0a1743c2bd95da0118975f115310ed9a40e5c269f589",
+        name = "rmdbi__socket2-0.6.7",
+        sha256 = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/socket2/0.6.6/download"],
-        strip_prefix = "socket2-0.6.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.socket2-0.6.6.bazel"),
+        urls = ["https://static.crates.io/crates/socket2/0.6.7/download"],
+        strip_prefix = "socket2-0.6.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.socket2-0.6.7.bazel"),
     )
 
     maybe(
@@ -2258,12 +2258,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__tokio-1.54.1",
-        sha256 = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
+        name = "rmdbi__tokio-1.54.2",
+        sha256 = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tokio/1.54.1/download"],
-        strip_prefix = "tokio-1.54.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.tokio-1.54.1.bazel"),
+        urls = ["https://static.crates.io/crates/tokio/1.54.2/download"],
+        strip_prefix = "tokio-1.54.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.tokio-1.54.2.bazel"),
     )
 
     maybe(
@@ -2388,12 +2388,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__tracing-0.1.44",
-        sha256 = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
+        name = "rmdbi__tracing-0.1.45",
+        sha256 = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tracing/0.1.44/download"],
-        strip_prefix = "tracing-0.1.44",
-        build_file = Label("//private/3rdparty/crates:BUILD.tracing-0.1.44.bazel"),
+        urls = ["https://static.crates.io/crates/tracing/0.1.45/download"],
+        strip_prefix = "tracing-0.1.45",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-0.1.45.bazel"),
     )
 
     maybe(
@@ -2428,12 +2428,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__tracing-subscriber-0.3.23",
-        sha256 = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319",
+        name = "rmdbi__tracing-subscriber-0.3.24",
+        sha256 = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tracing-subscriber/0.3.23/download"],
-        strip_prefix = "tracing-subscriber-0.3.23",
-        build_file = Label("//private/3rdparty/crates:BUILD.tracing-subscriber-0.3.23.bazel"),
+        urls = ["https://static.crates.io/crates/tracing-subscriber/0.3.24/download"],
+        strip_prefix = "tracing-subscriber-0.3.24",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-subscriber-0.3.24.bazel"),
     )
 
     maybe(

@@ -2730,6 +2730,12 @@ def crate_repositories():
 
     return [
         struct(repo = "rrwbd", is_dev_dep = False),
+        struct(repo = "rrwbd__alloc-no-stdlib-2.0.4", is_dev_dep = False),
+        struct(repo = "rrwbd__alloc-stdlib-0.2.2", is_dev_dep = False),
+        struct(repo = "rrwbd__brotli-decompressor-5.0.0", is_dev_dep = False),
+        struct(repo = "rrwbd__clap-4.5.50", is_dev_dep = False),
+        struct(repo = "rrwbd__leb128-0.2.5", is_dev_dep = False),
+        struct(repo = "rrwbd__multipart-0.18.0", is_dev_dep = False),
         struct(repo = "rrwbd__serde_json-1.0.145", is_dev_dep = False),
         struct(repo = "rrwbd__wasm-bindgen-0.2.121", is_dev_dep = False),
         struct(repo = "rrwbd__wasm-bindgen-cli-0.2.121", is_dev_dep = False),

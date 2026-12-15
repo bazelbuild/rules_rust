@@ -121,7 +121,7 @@ rust_library(
         "@rmdbi__http-body-1.1.0//:http_body",
         "@rmdbi__hyper-1.13.1//:hyper",
         "@rmdbi__pin-project-lite-0.2.19//:pin_project_lite",
-        "@rmdbi__tokio-1.54.1//:tokio",
+        "@rmdbi__tokio-1.54.2//:tokio",
         "@rmdbi__tower-service-0.3.3//:tower_service",
     ],
 )

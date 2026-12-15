@@ -13,7 +13,7 @@ mod test {
         fake_rustc_args: &[&'static str],
         should_succeed: bool,
     ) -> String {
-        let r = Runfiles::create().unwrap();
+        let r = Runfiles::current().unwrap();
         let fake_rustc = runfiles::rlocation!(r, env!("FAKE_RUSTC_RLOCATIONPATH")).unwrap();
 
         let process_wrapper =

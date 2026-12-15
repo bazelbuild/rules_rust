@@ -114,6 +114,6 @@ rust_library(
         "@rmdbi__memchr-2.8.4//:memchr",
         "@rmdbi__pulldown-cmark-0.13.6//:pulldown_cmark",
         "@rmdbi__serde-1.0.230//:serde",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )

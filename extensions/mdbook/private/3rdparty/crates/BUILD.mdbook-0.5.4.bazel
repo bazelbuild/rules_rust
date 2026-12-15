@@ -128,10 +128,10 @@ rust_binary(
         "@rmdbi__notify-debouncer-mini-0.7.0//:notify_debouncer_mini",
         "@rmdbi__opener-0.8.5//:opener",
         "@rmdbi__pathdiff-0.2.3//:pathdiff",
-        "@rmdbi__tokio-1.54.1//:tokio",
+        "@rmdbi__tokio-1.54.2//:tokio",
         "@rmdbi__tower-http-0.7.1//:tower_http",
-        "@rmdbi__tracing-0.1.44//:tracing",
-        "@rmdbi__tracing-subscriber-0.3.23//:tracing_subscriber",
+        "@rmdbi__tracing-0.1.45//:tracing",
+        "@rmdbi__tracing-subscriber-0.3.24//:tracing_subscriber",
         "@rmdbi__walkdir-2.5.1//:walkdir",
     ],
 )

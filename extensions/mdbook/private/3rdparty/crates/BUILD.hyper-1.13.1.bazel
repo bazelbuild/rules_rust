@@ -120,10 +120,10 @@ rust_library(
         "@rmdbi__http-1.6.0//:http",
         "@rmdbi__http-body-1.1.0//:http_body",
         "@rmdbi__httparse-1.10.1//:httparse",
-        "@rmdbi__httpdate-1.0.3//:httpdate",
+        "@rmdbi__httpdate-1.0.4//:httpdate",
         "@rmdbi__itoa-1.0.19//:itoa",
         "@rmdbi__pin-project-lite-0.2.19//:pin_project_lite",
         "@rmdbi__smallvec-1.16.6//:smallvec",
-        "@rmdbi__tokio-1.54.1//:tokio",
+        "@rmdbi__tokio-1.54.2//:tokio",
     ],
 )

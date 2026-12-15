@@ -72,7 +72,7 @@ mod test {
 
     #[test]
     fn sparse_index() {
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         {
             let _e = EnvVarResetter::set(
                 "CARGO_HOME",

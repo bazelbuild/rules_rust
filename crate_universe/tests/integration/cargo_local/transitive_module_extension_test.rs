@@ -27,7 +27,7 @@ use runfiles::{rlocation, Runfiles};
 
 #[test]
 fn transitive_binary_prints_openssl_version() {
-    let r = Runfiles::create().expect("failed to initialize runfiles");
+    let r = Runfiles::current().expect("failed to initialize runfiles");
     let exe = rlocation!(r, env!("EXECUTABLE_RLOCATIONPATH"))
         .expect("failed to resolve transitive binary via runfiles");
 
