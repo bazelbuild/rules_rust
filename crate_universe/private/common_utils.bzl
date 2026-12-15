@@ -149,7 +149,6 @@ def new_cargo_bazel_fn(
         tool_env = {"CARGO": str(cargo_path)}
     if rustc_path != None:
         tool_args += ["--rustc", rustc_path]
-        tool_env["RUSTC"] = str(rustc_path)
     if rustc_version != None:
         tool_args += ["--rustc-version", rustc_version]
 

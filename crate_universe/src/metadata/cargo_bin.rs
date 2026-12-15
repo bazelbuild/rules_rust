@@ -26,10 +26,6 @@ pub(crate) enum Rustc {
         /// The Rust release whose tables are read, as `rustc --version`
         /// reports it. `None` reads the tables of the Cargo's own release.
         version: Option<String>,
-
-        /// What the stand-in answers from, described by `cargo -vV` the first
-        /// time Cargo is run.
-        shim: Arc<Mutex<Option<RustcShim>>>,
     },
 }
 
@@ -46,10 +42,7 @@ impl Rustc {
     /// The stand-in, reading the tables of `version` or else of the Cargo's
     /// own release.
     pub(crate) fn shim(version: Option<String>) -> Rustc {
-        Rustc::Shim {
-            version,
-            shim: Arc::new(Mutex::new(None)),
-        }
+        Rustc::Shim { version }
     }
 }
 
@@ -63,7 +56,7 @@ impl Rustc {
 pub(crate) struct Cargo {
     path: PathBuf,
     rustc: Rustc,
-    full_version: Arc<Mutex<Option<String>>>,
+    verbose_version: Arc<Mutex<Option<String>>>,
 }
 
 impl Cargo {
@@ -72,7 +65,7 @@ impl Cargo {
         Cargo {
             path,
             rustc,
-            full_version: Arc::new(Mutex::new(None)),
+            verbose_version: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -146,14 +139,23 @@ impl Cargo {
         Ok(command)
     }
 
-    /// Returns the output of running `cargo --version`, trimming any leading or trailing whitespace.
-    fn full_version(&self) -> Result<String> {
-        let mut full_version = self.full_version.lock().unwrap();
-        if full_version.is_none() {
-            let observed_version = bin_version(&self.path)?;
-            *full_version = Some(observed_version);
+    /// Returns the output of running `cargo -vV`, which is run once.
+    fn verbose_version(&self) -> Result<String> {
+        let mut verbose_version = self.verbose_version.lock().unwrap();
+        if verbose_version.is_none() {
+            *verbose_version = Some(bin_verbose_version(&self.path)?);
         }
-        Ok(full_version.clone().unwrap())
+        Ok(verbose_version.clone().unwrap())
+    }
+
+    /// Returns what `cargo --version` prints, the first line of `cargo -vV`.
+    fn full_version(&self) -> Result<String> {
+        let verbose_version = self.verbose_version()?;
+        Ok(verbose_version
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned())
     }
 
     pub(crate) fn is_nightly(&self) -> Result<bool> {
@@ -208,20 +210,14 @@ impl Cargo {
             Rustc::Path(rustc) => {
                 map.insert("RUSTC".into(), rustc.as_os_str().to_owned());
             }
-            Rustc::Shim { version, shim } => {
-                let mut shim = shim.lock().unwrap();
-                if shim.is_none() {
-                    let release = match self.cfg_release(version.as_deref())? {
-                        RustcCfgSource::Release(release) => release,
-                        RustcCfgSource::Rustc(_) => unreachable!("tables are not a rustc"),
-                    };
-                    *shim = Some(RustcShim::for_cargo(&self.path, release)?);
-                }
+            Rustc::Shim { version } => {
+                let release = match self.cfg_release(version.as_deref())? {
+                    RustcCfgSource::Release(release) => release,
+                    RustcCfgSource::Rustc(_) => unreachable!("tables are not a rustc"),
+                };
+                let shim = RustcShim::for_cargo(&self.verbose_version()?, release)?;
                 map.insert("RUSTC".into(), rustc_shim::executable()?.into_os_string());
-                map.insert(
-                    rustc_shim::ENV.into(),
-                    shim.as_ref().expect("set above").to_env().into(),
-                );
+                map.insert(rustc_shim::ENV.into(), shim.to_env().into());
                 // Cargo caches what rustc answered in `target/.rustc_info.json`,
                 // keyed by the rustc binary's path and mtime alone. The stand-in
                 // answers for whichever Cargo runs it, so a reused target directory
@@ -241,9 +237,9 @@ impl Cargo {
     }
 }
 
-/// The output of `<binary> --version`, run in an environment scrubbed of
+/// The output of `<binary> -vV`, run in an environment scrubbed of
 /// everything but what the binary needs to start.
-fn bin_version(binary: &Path) -> Result<String> {
+fn bin_verbose_version(binary: &Path) -> Result<String> {
     let safe_vars = [
         OsStr::new("HOME"),
         OsStr::new("HOMEDRIVE"),
@@ -254,7 +250,7 @@ fn bin_version(binary: &Path) -> Result<String> {
     let env = std::env::vars_os().filter(|(var, _)| safe_vars.contains(&var.as_os_str()));
 
     let output = Command::new(binary)
-        .arg("--version")
+        .arg("-vV")
         .env_clear()
         .envs(env)
         .output()

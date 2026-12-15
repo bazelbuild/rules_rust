@@ -15,7 +15,6 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -55,59 +54,26 @@ pub(crate) struct RustcShim {
     /// The release, e.g. `1.98.0` or `1.99.0-nightly`.
     pub(crate) release: String,
 
-    /// The commit hash of the toolchain, when `cargo -vV` reports one.
-    pub(crate) commit_hash: Option<String>,
-
-    /// The commit date of the toolchain, when `cargo -vV` reports one.
-    pub(crate) commit_date: Option<String>,
-
     /// The stable release whose `rustc-cfgs` tables answer `--print=cfg`.
     pub(crate) cfg_release: String,
 }
 
 impl RustcShim {
-    /// Describes the toolchain of `cargo` from the output of `cargo -vV`,
-    /// answering `--print=cfg` from the tables of `cfg_release`.
-    pub(crate) fn for_cargo(cargo: &Path, cfg_release: &str) -> Result<Self> {
-        let output = Command::new(cargo)
-            .arg("-vV")
-            .output()
-            .with_context(|| format!("Failed to run `{} -vV`", cargo.display()))?;
-        if !output.status.success() {
-            bail!(
-                "`{} -vV` failed: {}\n{}",
-                cargo.display(),
-                output.status,
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
-        let mut shim = Self::parse_verbose_version(&String::from_utf8(output.stdout)?)?;
-        shim.cfg_release = cfg_release.to_owned();
-        Ok(shim)
-    }
-
-    /// Parses the `key: value` lines of `cargo -vV`.
-    fn parse_verbose_version(text: &str) -> Result<Self> {
+    /// Describes the toolchain of a Cargo from `text`, the output of its
+    /// `cargo -vV`, answering `--print=cfg` from the tables of `cfg_release`.
+    pub(crate) fn for_cargo(text: &str, cfg_release: &str) -> Result<Self> {
         let field = |name: &str| {
             text.lines()
-                .find_map(|line| {
-                    line.strip_prefix(name)
-                        .and_then(|rest| rest.strip_prefix(": "))
-                })
+                .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned)
+                .ok_or_else(|| anyhow!("`cargo -vV` reported no `{name}`:\n{text}"))
         };
-        let host =
-            field("host").ok_or_else(|| anyhow!("`cargo -vV` reported no `host`:\n{text}"))?;
-        let release = field("release")
-            .ok_or_else(|| anyhow!("`cargo -vV` reported no `release`:\n{text}"))?;
         Ok(Self {
-            host,
-            release,
-            commit_hash: field("commit-hash").filter(|hash| hash != "unknown"),
-            commit_date: field("commit-date").filter(|date| date != "unknown"),
-            cfg_release: String::new(),
+            host: field("host")?,
+            release: field("release")?,
+            cfg_release: cfg_release.to_owned(),
         })
     }
 
@@ -116,22 +82,12 @@ impl RustcShim {
         serde_json::to_string(self).expect("a shim serializes")
     }
 
-    /// The output of `rustc -vV` for this toolchain.
+    /// The output of `rustc -vV` for this toolchain: the lines Cargo reads.
     fn verbose_version(&self) -> String {
-        let mut text = format!(
-            "rustc {} ({} {})\nbinary: rustc\ncommit-hash: {}\ncommit-date: {}\nhost: {}\nrelease: {}\n",
-            self.release,
-            self.commit_hash.as_deref().unwrap_or("unknown"),
-            self.commit_date.as_deref().unwrap_or("unknown"),
-            self.commit_hash.as_deref().unwrap_or("unknown"),
-            self.commit_date.as_deref().unwrap_or("unknown"),
-            self.host,
-            self.release,
-        );
-        if !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text
+        format!(
+            "rustc {}\nbinary: rustc\nhost: {}\nrelease: {}\n",
+            self.release, self.host, self.release,
+        )
     }
 
     /// Answers one `rustc` invocation with the given arguments, writing to
@@ -153,10 +109,12 @@ impl RustcShim {
         let triple = probe.target.as_deref().unwrap_or(&self.host);
         for request in &probe.prints {
             match request.as_str() {
+                // One line per crate type, which Cargo splits around the crate
+                // name into the prefix and suffix of the file rustc would
+                // write. Nothing is compiled when resolving, so both are empty.
                 "file-names" => {
-                    for crate_type in &probe.crate_types {
-                        let (prefix, suffix) = file_name_affixes(crate_type, triple);
-                        writeln!(out, "{prefix}{}{suffix}", probe.crate_name)?;
+                    for _ in 0..probe.crate_types {
+                        writeln!(out, "{}", probe.crate_name)?;
                     }
                 }
                 // Cargo derives `lib/rustlib/<triple>/lib` from this for the
@@ -180,8 +138,8 @@ impl RustcShim {
 struct Probe {
     /// The `--print` requests, in order.
     prints: Vec<String>,
-    /// The `--crate-type` arguments, in order.
-    crate_types: Vec<String>,
+    /// How many crate types `--crate-type` names.
+    crate_types: usize,
     /// `--crate-name`, or rustc's default for input from stdin.
     crate_name: String,
     /// `--target`, if any.
@@ -212,9 +170,7 @@ impl Probe {
             if let Some(print) = value_of("--print")? {
                 probe.prints.push(print);
             } else if let Some(crate_type) = value_of("--crate-type")? {
-                probe
-                    .crate_types
-                    .extend(crate_type.split(',').map(str::to_owned));
+                probe.crate_types += crate_type.split(',').count();
             } else if let Some(name) = value_of("--crate-name")? {
                 probe.crate_name = name;
             } else if let Some(target) = value_of("--target")? {
@@ -242,49 +198,6 @@ fn expand_argfiles(args: &[String]) -> Result<Vec<String>> {
         }
     }
     Ok(expanded)
-}
-
-/// The prefix and suffix rustc gives the output file of a crate type on a
-/// platform, e.g. `lib` and `.rlib`.
-fn file_name_affixes(crate_type: &str, triple: &str) -> (&'static str, &'static str) {
-    let windows = triple.contains("-windows-");
-    let msvc = triple.ends_with("-msvc");
-    let apple = triple.contains("-apple-");
-    let wasm = triple.starts_with("wasm");
-    match crate_type {
-        "bin" => (
-            "",
-            if windows {
-                ".exe"
-            } else if wasm {
-                ".wasm"
-            } else {
-                ""
-            },
-        ),
-        "lib" | "rlib" => ("lib", ".rlib"),
-        "dylib" | "cdylib" | "proc-macro" => {
-            if windows {
-                ("", ".dll")
-            } else if apple {
-                ("lib", ".dylib")
-            } else if wasm {
-                ("", ".wasm")
-            } else {
-                ("lib", ".so")
-            }
-        }
-        "staticlib" => {
-            if msvc {
-                ("", ".lib")
-            } else {
-                ("lib", ".a")
-            }
-        }
-        // rustc would reject an unknown crate type; Cargo only asks about the
-        // ones above.
-        _ => ("lib", ".rlib"),
-    }
 }
 
 /// A sysroot path for the probe. Cargo joins `lib/rustlib/<triple>/lib`
@@ -325,8 +238,6 @@ mod test {
         RustcShim {
             host: "x86_64-unknown-linux-gnu".to_owned(),
             release: "1.98.0".to_owned(),
-            commit_hash: Some("797e8a9bcd5dd8bb0d8a6a9d1d8b2c7bd4c43b4a".to_owned()),
-            commit_date: Some("2026-08-05".to_owned()),
             cfg_release: "1.98.0".to_owned(),
         }
     }
@@ -355,20 +266,23 @@ mod test {
 
     #[test]
     fn parses_cargo_verbose_version() {
-        let mut parsed = RustcShim::parse_verbose_version(
+        let parsed = RustcShim::for_cargo(
             "cargo 1.98.0 (797e8a9bc 2026-08-05)\nrelease: 1.98.0\ncommit-hash: 797e8a9bcd5dd8bb0d8a6a9d1d8b2c7bd4c43b4a\ncommit-date: 2026-08-05\nhost: x86_64-unknown-linux-gnu\nlibgit2: 1.9.1 (sys:0.20.2 vendored)\nos: Ubuntu 24.04 (noble) [64-bit]\n",
+            "1.98.0",
         )
         .unwrap();
-        assert_eq!(parsed.cfg_release, "");
-        parsed.cfg_release = "1.98.0".to_owned();
         assert_eq!(parsed, shim());
 
-        let unknown = RustcShim::parse_verbose_version(
+        let nightly = RustcShim::for_cargo(
             "cargo 1.99.0-nightly\nrelease: 1.99.0-nightly\ncommit-hash: unknown\ncommit-date: unknown\nhost: aarch64-apple-darwin\n",
+            "1.98.0",
         )
         .unwrap();
-        assert_eq!(unknown.commit_hash, None);
-        assert_eq!(unknown.release, "1.99.0-nightly");
+        assert_eq!(nightly.release, "1.99.0-nightly");
+        assert_eq!(nightly.host, "aarch64-apple-darwin");
+
+        let err = RustcShim::for_cargo("cargo 1.98.0\nrelease: 1.98.0\n", "1.98.0").unwrap_err();
+        assert!(err.to_string().contains("`host`"), "{err}");
     }
 
     #[test]
@@ -379,7 +293,7 @@ mod test {
             "{text}"
         );
         assert!(text.lines().any(|l| l == "release: 1.98.0"), "{text}");
-        assert!(text.starts_with("rustc 1.98.0 ("), "{text}");
+        assert!(text.starts_with("rustc 1.98.0\n"), "{text}");
     }
 
     #[test]
@@ -409,12 +323,10 @@ mod test {
             "-Wwarnings",
         ]);
         let mut lines = text.lines();
-        assert_eq!(lines.next(), Some("___"));
-        assert_eq!(lines.next(), Some("lib___.rlib"));
-        assert_eq!(lines.next(), Some("lib___.so"));
-        assert_eq!(lines.next(), Some("lib___.so"));
-        assert_eq!(lines.next(), Some("lib___.a"));
-        assert_eq!(lines.next(), Some("lib___.so"));
+        // One file name per crate type.
+        for _ in 0..6 {
+            assert_eq!(lines.next(), Some("___"));
+        }
         assert!(Path::new(lines.next().unwrap()).is_absolute());
         assert_eq!(lines.next(), Some("off"));
         assert_eq!(lines.next(), Some("___"));
@@ -441,7 +353,7 @@ mod test {
         ]);
         assert_eq!(
             text,
-            format!("___.exe\n___.lib\n{}", table("x86_64-pc-windows-msvc"))
+            format!("___\n___\n{}", table("x86_64-pc-windows-msvc"))
         );
         assert!(text.contains("\nwindows\n"), "{text}");
     }
