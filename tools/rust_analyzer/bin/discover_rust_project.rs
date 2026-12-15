@@ -13,7 +13,8 @@ use clap::Parser;
 use env_logger::{fmt::Formatter, Target, WriteStyle};
 use gen_rust_project_lib::{
     bazel_info, discovery_query, generate_rust_project, install_dir, query_targets, user_config,
-    DiscoverProject, RustAnalyzerArg, BUILD_FILE_NAMES, WORKSPACE_ROOT_FILE_NAMES,
+    DiscoverProject, RustAnalyzerArg, BUILD_FILE_NAMES, LAUNCHER_DIR_ENV_VAR,
+    WORKSPACE_ROOT_FILE_NAMES,
 };
 use log::{LevelFilter, Record};
 
@@ -132,13 +133,8 @@ where
 /// binary into it). Pre-set values win so users and tests can override.
 fn self_locate_config() -> anyhow::Result<()> {
     let launcher_dir = gen_rust_project_lib::install_dir()?;
-    for (name, path) in [
-        ("RULES_RUST_RA_LAUNCHER_DIR", launcher_dir.clone()),
-        ("RULES_RUST_RA_CACHE_DIR", launcher_dir.join("cache")),
-    ] {
-        if env::var_os(name).is_none() {
-            env::set_var(name, path.as_str());
-        }
+    if env::var_os(LAUNCHER_DIR_ENV_VAR).is_none() {
+        env::set_var(LAUNCHER_DIR_ENV_VAR, launcher_dir.as_str());
     }
     Ok(())
 }

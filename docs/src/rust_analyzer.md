@@ -77,7 +77,7 @@ Re-runnable at any time. Global flags work on any subcommand.
 | `--per-package-workspaces` / `--no-per-package-workspaces` | Opt this developer in/out of per-package workspace splitting (see below). |
 | `--clippy` / `--no-clippy` | Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc's. |
 | `--root-target-query <query>` | Set the `bazel query` expression whole-workspace discovery uses instead of `//...` (see below). Pass `''` to clear it. |
-| `--clean` | Delete `<launcher-dir>/cache/` before running the rest of setup. See Troubleshooting. |
+| `--clean` | Wipe the analyzer's Bazel server before running the rest of setup. See Troubleshooting. |
 
 The `--clippy`, `--per-package-workspaces` and `--root-target-query` settings are **per-user**: they mutate `<launcher-dir>/user_config.json` (gitignored) instead of the shared committed settings file. Two developers on the same workspace can hold different preferences without touching the checked-in configuration. Editing `user_config.json` by hand works too.
 
@@ -148,7 +148,7 @@ codelens runnables.
 ### Symbols / deps look wrong
 
 Restart rust-analyzer (or save a `BUILD` file). If that doesn't fix
-it, re-run setup with `--clean` to nuke the discovery cache:
+it, re-run setup with `--clean` to wipe the analyzer's Bazel server:
 
 ```
 bazel run @rules_rust//tools/rust_analyzer:setup -- --clean vscode
