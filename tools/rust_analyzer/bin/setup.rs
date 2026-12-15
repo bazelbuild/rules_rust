@@ -890,7 +890,12 @@ fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
     // resolves the label from it.
     out.push((
         CHECK_OVERRIDE_KEY.to_string(),
-        ManagedValue::Replace(json!([flycheck_path, "--saved-file", "$saved_file"])),
+        ManagedValue::Replace(json!([
+            flycheck_path,
+            "--saved-file",
+            "$saved_file",
+            "--color-diagnostics"
+        ])),
     ));
     // All three exclude maps get the same glob, dict-merged so any
     // user entries survive.
@@ -1427,6 +1432,21 @@ mod tests {
         assert_eq!(
             arr[0].as_str().unwrap(),
             "${workspaceFolder}/.vscode/.rules_rust_analyzer/rustfmt.exe"
+        );
+    }
+
+    #[test]
+    fn check_override_asks_flycheck_for_colored_diagnostics() {
+        let (ctx, _launcher_dir) = dummy_ctx();
+        let keys = vscode_managed_keys(&ctx);
+        assert_eq!(
+            *replace_value(&keys, CHECK_OVERRIDE_KEY),
+            json!([
+                "${workspaceFolder}/.vscode/.rules_rust_analyzer/flycheck.exe",
+                "--saved-file",
+                "$saved_file",
+                "--color-diagnostics"
+            ]),
         );
     }
 

@@ -97,7 +97,8 @@ The `vscode` subcommand adds:
 - **`▶ Run Tests` / `▶ Run Test`** codelens on every `#[cfg(test)] mod` and
   individual `#[test]`.
 - **On-save squiggles** from rustc diagnostics. Matches `cargo check` —
-  errors anywhere in the dep graph surface at their actual file paths.
+  errors anywhere in the dep graph surface at their actual file paths, and
+  the full compiler diagnostic view keeps rustc's colors.
 - **Format-on-save** via the Bazel-toolchain rustfmt.
 - **Workspace reload** on watched `BUILD` / `MODULE.bazel` changes.
 

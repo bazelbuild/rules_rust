@@ -63,6 +63,10 @@ struct Args {
     /// default derivation (see [`derive_output_base`]).
     #[clap(long)]
     output_base: Option<Utf8PathBuf>,
+
+    /// Emit ANSI-colored `rendered` text, for clients that render it.
+    #[clap(long)]
+    color_diagnostics: bool,
 }
 
 fn main() -> ExitCode {
@@ -144,6 +148,12 @@ fn run() -> Result<u8> {
             .arg("--@rules_rust//rust/settings:clippy_error_format=json")
             .arg("--@rules_rust//rust/settings:clippy_output_diagnostics=true")
             .arg(format!("--output_groups=+{}", bep::CLIPPY_OUTPUT_GROUP));
+    }
+    if args.color_diagnostics {
+        // The clippy aspect also reads `extra_rustc_flag`, and rustc rejects
+        // `--json` with the `--color` rules_rust adds for human output.
+        cmd.arg("--@rules_rust//rust/settings:extra_rustc_flag=--json=diagnostic-rendered-ansi")
+            .arg("--@rules_rust//rust/settings:clippy_error_format=json");
     }
     let status = cmd
         .status()
@@ -414,7 +424,9 @@ fn rewrite_rendered_paths(value: &mut Value, source_paths: &[(String, String)]) 
                             // Only change rustc's file-location lines. A
                             // relative path can also be a suffix of an
                             // absolute path elsewhere in the message.
-                            for marker in ["--> ", "::: "] {
+                            // Colored output resets the style between the
+                            // marker and the path.
+                            for marker in ["--> ", "::: ", "--> \x1b[0m", "::: \x1b[0m"] {
                                 *rendered = rendered.replace(
                                     &format!("{marker}{original}:"),
                                     &format!("{marker}{source}:"),
@@ -716,6 +728,53 @@ mod tests {
             diagnostic["rendered"],
             json!(format!("error: example\n --> {source_path}:1:1\n")),
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bazel_output_symlink_rewritten_in_colored_rendered_text() {
+        use std::os::unix::fs::symlink;
+
+        let workspace = make_workspace(
+            "flycheck_colored_source_path",
+            &[("src/workspace.rs", "struct Example;")],
+        );
+        let output_dir = workspace.join("bazel-out/k8-fastbuild/bin/src");
+        fs::create_dir_all(&output_dir).unwrap();
+        symlink(
+            workspace.join("src/workspace.rs"),
+            output_dir.join("workspace.rs"),
+        )
+        .unwrap();
+
+        let output_path = "bazel-out/k8-fastbuild/bin/src/workspace.rs";
+        let source_path = workspace.join("src/workspace.rs");
+        // As rustc renders it with `--json=diagnostic-rendered-ansi`.
+        let arrow = "\x1b[1m\x1b[94m--> \x1b[0m";
+        let mut diagnostic = json!({
+            "spans": [{"file_name": output_path, "is_primary": true}],
+            "rendered": format!("error: example\n {arrow}{output_path}:1:1\n"),
+        });
+        rewrite_diagnostic_paths(&mut diagnostic, &workspace, None);
+
+        assert_eq!(
+            diagnostic["rendered"],
+            json!(format!("error: example\n {arrow}{source_path}:1:1\n")),
+        );
+    }
+
+    #[test]
+    fn color_diagnostics_is_opt_in() {
+        let args = Args::try_parse_from(["flycheck", "--saved-file", "src/lib.rs"]).unwrap();
+        assert!(!args.color_diagnostics);
+        let args = Args::try_parse_from([
+            "flycheck",
+            "--saved-file",
+            "src/lib.rs",
+            "--color-diagnostics",
+        ])
+        .unwrap();
+        assert!(args.color_diagnostics);
     }
 
     #[test]
