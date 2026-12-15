@@ -40,6 +40,25 @@ load(
     "rlocationpath",
 )
 
+# Paths in the generated JSON file begin with one of these placeholders.
+# The `rust-analyzer` driver will replace them with absolute paths.
+_WORKSPACE_TEMPLATE = "__WORKSPACE__/"
+_EXEC_ROOT_TEMPLATE = "__EXEC_ROOT__/"
+_OUTPUT_BASE_TEMPLATE = "__OUTPUT_BASE__/"
+
+def _crate_target(toolchain):
+    """The target a `rust_toolchain` compiles for, as it appears in a crate id.
+
+    Args:
+        toolchain (ToolchainInfo): A `rust_toolchain`.
+
+    Returns:
+        str: The target triple, or the name of the target json file.
+    """
+    if toolchain.target_json:
+        return toolchain.target_json.basename
+    return toolchain.target_flag_value
+
 def write_rust_analyzer_spec_file(ctx, attrs, owner, base_info):
     """Write a rust-analyzer spec info file.
 
@@ -48,11 +67,20 @@ def write_rust_analyzer_spec_file(ctx, attrs, owner, base_info):
         attrs (dict): A mapping of attributes.
         owner (Label): The label of the owner of the spec info.
         base_info (RustAnalyzerInfo): The data the resulting RustAnalyzerInfo is based on.
+            Its `target` may be unset, in which case it is taken from the
+            `rust_toolchain` resolved for `ctx`.
 
     Returns:
         RustAnalyzerInfo: Info with the embedded spec file.
     """
     crate_spec = ctx.actions.declare_file("{}.rust_analyzer_crate_spec.json".format(owner.name))
+
+    target = getattr(base_info, "target", None)
+    if not target:
+        toolchain = find_toolchain(ctx)
+        if not toolchain:
+            fail("{}: a rust-analyzer crate spec needs the target it is compiled for, but the `RustAnalyzerInfo` sets no `target` and no `rust_toolchain` is resolved".format(owner))
+        target = _crate_target(toolchain)
 
     # Recreate the provider with the spec file embedded in it.
     rust_analyzer_info = RustAnalyzerInfo(
@@ -66,6 +94,7 @@ def write_rust_analyzer_spec_file(ctx, attrs, owner, base_info):
         build_info_out_dirs = depset(transitive = [base_info.build_info_out_dirs]),
         proc_macro_dylib = base_info.proc_macro_dylib,
         build_info = base_info.build_info,
+        target = target,
     )
 
     ctx.actions.write(
@@ -166,7 +195,13 @@ def _rust_analyzer_aspect_impl(target, ctx):
             for group in _OUTPUT_GROUPS
         })]
 
-    toolchain = find_toolchain(ctx)
+    # The aspect is applied to every target a `//...` discovery build reaches,
+    # including targets of platforms with no Rust toolchain. Those are not
+    # Rust crates and are skipped above, but a crate reached in a
+    # configuration without a toolchain cannot be described either.
+    toolchain = ctx.toolchains[rust_common.toolchain_type]
+    if not toolchain:
+        return []
 
     # Always add `test` & `debug_assertions`. See rust-analyzer source code:
     # https://github.com/rust-analyzer/rust-analyzer/blob/2021-11-15/crates/project_model/src/workspace.rs#L529-L531
@@ -189,7 +224,7 @@ def _rust_analyzer_aspect_impl(target, ctx):
     _accumulate_rust_analyzer_infos(dep_infos, labels_to_rais, getattr(ctx.rule.attr, "proc_macro_deps", []))
 
     # For `rust_test(crate = X)` we add X to dep_infos. Since X has the same
-    # crate_id as us (same root_module), the dep-list filter in
+    # crate_id as us (same root_module and target), the dep-list filter in
     # `_create_single_crate` later drops it as a self-reference, and
     # `consolidate_crate_specs` merges X's spec with ours. End result: one
     # rust-analyzer crate with the union of deps and the test target's
@@ -216,7 +251,8 @@ def _rust_analyzer_aspect_impl(target, ctx):
     aliases = {}
     for aliased_target, aliased_name in getattr(ctx.rule.attr, "aliases", {}).items():
         if aliased_target.label in labels_to_rais:
-            aliases[_crate_id(labels_to_rais[aliased_target.label].crate)] = aliased_name
+            aliased = labels_to_rais[aliased_target.label]
+            aliases[_crate_id(aliased.crate, aliased.target or _crate_target(toolchain))] = aliased_name
 
     proc_macro_dylib = find_proc_macro_dylib(toolchain, target)
     proc_macro_dylibs = [proc_macro_dylib] if proc_macro_dylib else None
@@ -233,6 +269,7 @@ def _rust_analyzer_aspect_impl(target, ctx):
         build_info_out_dirs = depset(direct = build_info_out_dirs, transitive = [dep.build_info_out_dirs for dep in dep_infos]),
         proc_macro_dylib = proc_macro_dylib,
         build_info = build_info,
+        target = _crate_target(toolchain),
     ))
 
     return [rust_analyzer_info, _output_groups(target, ctx, [rust_analyzer_info])]
@@ -268,32 +305,42 @@ def find_proc_macro_dylib(toolchain, target):
 rust_analyzer_aspect = aspect(
     attr_aspects = ["srcs", "deps", "proc_macro_deps", "crate", "actual", "proto"],
     implementation = _rust_analyzer_aspect_impl,
-    toolchains = [str(Label("//rust:toolchain_type"))],
+    # Optional so that the aspect propagates through, and is skipped on, the
+    # targets of a platform without a Rust toolchain rather than failing
+    # their analysis. `required_providers` would stop it at wrapper rules
+    # which forward `CrateInfo` without advertising it.
+    toolchains = [
+        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
+    ],
     doc = "Annotates rust rules with RustAnalyzerInfo later used to build a rust-project.json",
 )
 
-# Paths in the generated JSON file begin with one of these placeholders.
-# The `rust-analyzer` driver will replace them with absolute paths.
-_WORKSPACE_TEMPLATE = "__WORKSPACE__/"
-_EXEC_ROOT_TEMPLATE = "__EXEC_ROOT__/"
-_OUTPUT_BASE_TEMPLATE = "__OUTPUT_BASE__/"
-
-def _crate_id(crate_info):
+def _crate_id(crate_info, target):
     """Returns a unique stable identifier for a crate.
 
-    Keyed on the crate's root module path so that `rust_library(name = "lib")`
-    and `rust_test(name = "lib_test", crate = ":lib")` — which share a root
-    module — produce specs with the SAME crate_id. `consolidate_crate_specs`
-    then merges them into one rust-analyzer crate with the union of deps and
-    the test target's `build.label` (so TestOne runnables work). Without that
-    merge, rust-analyzer ends up with two crates pointing at the same source
-    file, which its IDE-side runnable detection doesn't handle well — test
-    codelens silently vanishes.
+    Keyed on the crate's root module path and the target it is compiled for.
+    `rust_library(name = "lib")` and `rust_test(name = "lib_test", crate = ":lib")`
+    share a root module and a target, so they produce specs with the SAME
+    crate_id and `consolidate_crate_specs` merges them into one rust-analyzer
+    crate with the union of deps and the test target's `build.label` (so
+    TestOne runnables work). Without that merge, rust-analyzer ends up with
+    two crates pointing at the same source file, which its IDE-side runnable
+    detection doesn't handle well — test codelens silently vanishes.
+
+    The same source built for two targets, as a crate behind
+    `rust_wasm_bindgen`'s transition and on the host, is two crates with
+    different `cfg`s and dependencies, so the target keeps them apart: each
+    becomes a rust-analyzer crate of its own with its own `target`, instead
+    of one crate with the union of their cfgs and whichever target came first.
+
+    Args:
+        crate_info (CrateInfo): The crate.
+        target (str): The target the crate is compiled for, see `_crate_target`.
 
     Returns:
         (string): This crate's unique stable id.
     """
-    return "ID-" + crate_info.root.path
+    return "ID-{}-{}".format(target, crate_info.root.path)
 
 def _create_single_crate(ctx, attrs, info):
     """Creates a crate in the rust-project.json format.
@@ -308,7 +355,7 @@ def _create_single_crate(ctx, attrs, info):
     """
     crate_name = info.crate.name
     crate = dict()
-    crate_id = _crate_id(info.crate)
+    crate_id = _crate_id(info.crate, info.target)
     crate["crate_id"] = crate_id
     crate["display_name"] = crate_name
     crate["edition"] = info.crate.edition
@@ -386,7 +433,12 @@ def _create_single_crate(ctx, attrs, info):
     # There's one exception - if the dependency is the same crate name as the
     # the crate being processed, we don't add it as a dependency to itself. This is
     # common and expected - `rust_test.crate` pointing to the `rust_library`.
-    crate["deps"] = [_crate_id(dep.crate) for dep in info.deps if _crate_id(dep.crate) != crate_id]
+    #
+    # A dependency is compiled for the target of this crate, except for the
+    # proc-macro dependencies, which are compiled in the exec configuration
+    # and carry that target in their info.
+    dep_ids = [_crate_id(dep.crate, dep.target or info.target) for dep in info.deps]
+    crate["deps"] = [dep_id for dep_id in dep_ids if dep_id != crate_id]
     crate["aliases"] = info.aliases
     crate["cfg"] = info.cfgs
     toolchain = find_toolchain(ctx)
