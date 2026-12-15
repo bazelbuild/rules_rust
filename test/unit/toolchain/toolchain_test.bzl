@@ -60,6 +60,15 @@ def _toolchain_location_expands_extra_rustc_flags_impl(env, target):
         "extra_rustc_flags:sysroot=" + toolchain_info.sysroot,
     )
 
+def _source_files(toolchain_info):
+    return [file.short_path for file in toolchain_info.all_files.to_list() if file.is_source]
+
+def _toolchain_stages_rust_std_once_impl(env, target):
+    env.expect.that_collection(_source_files(target[platform_common.ToolchainInfo])).not_contains("test/unit/toolchain/config.txt")
+
+def _toolchain_location_expansion_stages_rust_std_impl(env, target):
+    env.expect.that_collection(_source_files(target[platform_common.ToolchainInfo])).contains("test/unit/toolchain/config.txt")
+
 def _toolchain_uses_custom_lto_flag_test_impl(env, target):
     toolchain_info = target[platform_common.ToolchainInfo]
 
@@ -215,6 +224,35 @@ def _toolchain_location_expands_extra_rustc_flags_test(name):
         target = ":" + name + "_toolchain",
     )
 
+def _toolchain_stages_rust_std_once_test(name):
+    util.helper_target(
+        rust_toolchain,
+        name = name + "_toolchain",
+        binary_ext = "",
+        dylib_ext = ".so",
+        exec_triple = "x86_64-unknown-none",
+        rust_doc = ":mock_rustdoc",
+        rust_std = ":std_libs",
+        rustc = ":mock_rustc",
+        linker = ":mock_rust_lld",
+        staticlib_ext = ".a",
+        stdlib_linkflags = ["test:sysroot=$(RUST_SYSROOT)"],
+        target_triple = "toolchain-test-triple",
+    )
+    analysis_test(
+        name = name,
+        impl = _toolchain_stages_rust_std_once_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _toolchain_location_expansion_stages_rust_std_test(name):
+    _define_location_expand_toolchain(name)
+    analysis_test(
+        name = name,
+        impl = _toolchain_location_expansion_stages_rust_std_impl,
+        target = ":" + name + "_toolchain",
+    )
+
 def _toolchain_uses_custom_lto_flag_test(name):
     util.helper_target(
         rust_lto_flag,
@@ -270,6 +308,8 @@ def toolchain_test_suite(name):
             _toolchain_specifies_inline_target_json_test,
             _toolchain_location_expands_linkflags_test,
             _toolchain_location_expands_extra_rustc_flags_test,
+            _toolchain_stages_rust_std_once_test,
+            _toolchain_location_expansion_stages_rust_std_test,
             _toolchain_uses_custom_lto_flag_test,
             _std_libs_support_srcs_outside_package_test,
         ],
