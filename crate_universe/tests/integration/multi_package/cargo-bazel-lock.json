@@ -1,6 +1,6 @@
 {
   "binary_crates": ["httpmock 0.6.7", "webpki-roots 0.22.6"],
-  "checksum": "a8fcfc6d7db7ee9da541d54def10eb49ed03e12980dfdc90327833d0c323dde9",
+  "checksum": "1faec2cf1cdb03c6614c0a29481103110fc47859513e6831718ec784ec8d21be",
   "conditions": {
     "aarch64-pc-windows-gnullvm": [],
     "aarch64-pc-windows-msvc": [],
@@ -6028,9 +6028,10 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:b6018c69c58615ce0a2640115a21b809228151a6b35ca106347f1c77174996a9",
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "manifests": "sha256:2388b43913a20763ba3070d4cc76d48c41f708688e52987d616e01d5b17ee899",
+    "manifests": "sha256:21eb91bfe3d1269ad99424eace013e19d240f0d98d4be0ca03328c0ab87f66ae",
     "resolution": "sha256:e671ba975a134ed34ba086155a1470f0dc422efbd581ca5c481b3eab06d6cde8",
     "resolver_version": "2",
     "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",

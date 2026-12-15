@@ -1,5 +1,5 @@
 {
-  "checksum": "249c9605c5a9319e3dfbb38529555410f237842c2e448ef466c0953f70617617",
+  "checksum": "247b0c6fcc6ffa5a40e2c8eb329a88f7d3396c2ee647ec2cb6c855ffabbebd21",
   "conditions": {},
   "crates": {
     "anyhow 1.0.104": {
@@ -105,6 +105,7 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:3982b723ac2153af93c706d4fd975efa9b25f94620c517a420d923a0e86b8945",
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:a39a05defe1bd167be700898ce16d78953f0d07cf02c5cea905c6fbc2d454a22",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",

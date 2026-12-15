@@ -13,7 +13,7 @@ use sha2::{Digest as Sha2Digest, Sha256};
 
 use crate::context::Context;
 use crate::metadata::Cargo;
-use crate::splicing::{SplicingManifest, SplicingMetadata};
+use crate::splicing::{LockfileProjection, SplicingManifest, SplicingMetadata};
 use crate::utils::target_triple::TargetTriple;
 
 /// What produced a lockfile: the inputs to resolution which are neither in the
@@ -51,6 +51,19 @@ impl Provenance {
     }
 }
 
+/// The splicing inputs the digest covers. `cargo_lockfile` is the `Cargo.lock`
+/// about to be written back, when one is, in place of the one on disk.
+fn splicing_metadata(
+    splicing_manifest: &SplicingManifest,
+    cargo_lockfile: Option<&cargo_lock::Lockfile>,
+) -> Result<SplicingMetadata> {
+    let mut splicing_metadata = SplicingMetadata::try_from((*splicing_manifest).clone())?;
+    if let Some(cargo_lockfile) = cargo_lockfile {
+        splicing_metadata.cargo_lock = Some(LockfileProjection::from(cargo_lockfile));
+    }
+    Ok(splicing_metadata)
+}
+
 /// A fingerprint of every input to a lockfile's digest, by name.
 ///
 /// The digest says that something changed and a lockfile has to be repinned;
@@ -72,8 +85,9 @@ impl Inputs {
         context: &Context,
         provenance: &Provenance,
         splicing_manifest: &SplicingManifest,
+        cargo_lockfile: Option<&cargo_lock::Lockfile>,
     ) -> Result<Self> {
-        let splicing_metadata = SplicingMetadata::try_from((*splicing_manifest).clone())?;
+        let splicing_metadata = splicing_metadata(splicing_manifest, cargo_lockfile)?;
         Ok(Self::of(
             &Digest::hashed_context(context),
             provenance,
@@ -122,6 +136,15 @@ impl Inputs {
         }
     }
 
+    /// Whether a change of inputs accounts for a lockfile with these recorded
+    /// inputs being out of date for `current`: an input differs, and the
+    /// resolution is the one that was recorded. A stale digest with every
+    /// input as recorded is a defect, and a resolution which changed was
+    /// edited or merged by hand, so neither is explained.
+    pub(crate) fn explains(&self, current: &Inputs) -> bool {
+        self.0 != current.0 && self.0.get(Self::RESOLUTION) == current.0.get(Self::RESOLUTION)
+    }
+
     /// What differs between these inputs, the ones a lockfile records, and
     /// `current`, one description per input: its name, and both values when
     /// they are readable.
@@ -161,15 +184,16 @@ pub(crate) fn lock_context(
     splicing_manifest: &SplicingManifest,
     cargo_bin: &Cargo,
     rustc_bin: &Path,
+    cargo_lockfile: Option<&cargo_lock::Lockfile>,
 ) -> Result<Context> {
     // Ensure there is no existing checksum or inputs which could impact the lockfile results
     context.checksum = None;
     context.inputs = None;
 
     let provenance = Provenance::current(supported_platform_triples, cargo_bin, rustc_bin)?;
-    let checksum = Digest::new(&context, &provenance, splicing_manifest)
+    let checksum = Digest::new(&context, &provenance, splicing_manifest, cargo_lockfile)
         .context("Failed to generate context digest")?;
-    let inputs = Inputs::new(&context, &provenance, splicing_manifest)
+    let inputs = Inputs::new(&context, &provenance, splicing_manifest, cargo_lockfile)
         .context("Failed to fingerprint the inputs of the context")?;
 
     Ok(Context {
@@ -318,14 +342,17 @@ pub(crate) fn compact_lockfile_value(value: &mut serde_json::Value) {
 pub(crate) struct Digest(String);
 
 impl Digest {
-    /// The digest of a resolution: its context (without the checksum and inputs
-    /// it will be stored with), what produced it, and the splicing inputs.
+    /// The digest of a resolution: its context without checksum and inputs,
+    /// what produced it, and the splicing inputs. `cargo_lockfile` is the
+    /// `Cargo.lock` about to be written back, when one is, since the digest must
+    /// cover what the next check reads from disk.
     pub(crate) fn new(
         context: &Context,
         provenance: &Provenance,
         splicing_manifest: &SplicingManifest,
+        cargo_lockfile: Option<&cargo_lock::Lockfile>,
     ) -> Result<Self> {
-        let splicing_metadata = SplicingMetadata::try_from((*splicing_manifest).clone())?;
+        let splicing_metadata = splicing_metadata(splicing_manifest, cargo_lockfile)?;
         Ok(Self::compute(
             &Self::hashed_context(context),
             provenance,
@@ -538,6 +565,7 @@ mod test {
             )]),
             manifests: BTreeMap::new(),
             cargo_config: None,
+            cargo_lock: None,
             resolver_version: cargo_toml::Resolver::V2,
         };
 
@@ -546,6 +574,27 @@ mod test {
         assert_eq!(
             Digest("ea60764e1051f645e322033ff63f214f81fff7a8e51b8b513295e5015303e762".to_owned()),
             digest,
+        );
+
+        // The package set of the `Cargo.lock` is an input too.
+        let lockfile: cargo_lock::Lockfile = indoc::indoc! {r#"
+            version = 3
+
+            [[package]]
+            name = "rustonomicon"
+            version = "1.0.0"
+            source = "registry+https://github.com/rust-lang/crates.io-index"
+            checksum = "0000000000000000000000000000000000000000000000000000000000000000"
+        "#}
+        .parse()
+        .unwrap();
+        let with_lockfile = SplicingMetadata {
+            cargo_lock: Some(LockfileProjection::from(&lockfile)),
+            ..splicing_metadata
+        };
+        assert_ne!(
+            digest,
+            Digest::compute(&Context::default(), &provenance(), &with_lockfile)
         );
     }
 
@@ -596,8 +645,10 @@ mod test {
     #[test]
     fn digest_ignores_stored_checksum_and_inputs() {
         let context = Context::default();
-        let expected = Digest::new(&context, &provenance(), &SplicingManifest::default()).unwrap();
-        let inputs = Inputs::new(&context, &provenance(), &SplicingManifest::default()).unwrap();
+        let expected =
+            Digest::new(&context, &provenance(), &SplicingManifest::default(), None).unwrap();
+        let inputs =
+            Inputs::new(&context, &provenance(), &SplicingManifest::default(), None).unwrap();
 
         let stored = Context {
             checksum: Some(expected.clone()),
@@ -606,12 +657,12 @@ mod test {
         };
         assert_eq!(
             expected,
-            Digest::new(&stored, &provenance(), &SplicingManifest::default()).unwrap()
+            Digest::new(&stored, &provenance(), &SplicingManifest::default(), None).unwrap()
         );
         // And the fingerprints are those of what the digest covers.
         assert_eq!(
             inputs,
-            Inputs::new(&stored, &provenance(), &SplicingManifest::default()).unwrap()
+            Inputs::new(&stored, &provenance(), &SplicingManifest::default(), None).unwrap()
         );
     }
 
@@ -638,6 +689,8 @@ mod test {
         assert!(recorded.0.contains_key("resolution"), "{recorded:?}");
 
         assert!(recorded.changed_since(&recorded).is_empty());
+        // A digest which moved with every input in place is not explained.
+        assert!(!recorded.explains(&recorded));
 
         let now = fingerprints(
             &Provenance {
@@ -656,6 +709,20 @@ mod test {
                 "`supported_platform_triples`",
             ]
         );
+        assert!(recorded.explains(&now));
+
+        // A resolution which is not the recorded one was edited by hand, which
+        // no change of inputs accounts for, alone or with one.
+        let mut edited = recorded.clone();
+        edited
+            .0
+            .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
+        assert!(!recorded.explains(&edited));
+        let mut edited = now.clone();
+        edited
+            .0
+            .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
+        assert!(!recorded.explains(&edited));
 
         // A change to the manifests is an input like any other.
         let manifests = fingerprints(

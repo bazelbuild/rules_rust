@@ -1,6 +1,6 @@
 {
   "binary_crates": ["clap 4.6.0", "cxxbridge-cmd 1.0.194"],
-  "checksum": "2fde31077d215deb264a3c774156d434813a16b4faecf799d884f5262fe7f47c",
+  "checksum": "c3ed2827cae34595198d481e25c0b4128cbfe33adf51025f96e7210135191584",
   "conditions": {
     "cfg(any())": [],
     "cfg(windows)": ["x86_64-pc-windows-msvc"]
@@ -914,6 +914,7 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:b0413591b9839d429c7d9a5e6452c9612d368ea67996b6e73f77f57c6fc8eb7d",
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:52ae2df8be8e32ba965ea112784fb977322c289c18e5901e492f572d7373bcd4",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",

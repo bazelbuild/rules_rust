@@ -1,6 +1,6 @@
 {
   "binary_crates": ["cc 1.0.84"],
-  "checksum": "7745813ce90da87f60a99b1edf689a4fb1393ce7d93721f4531e799237c36882",
+  "checksum": "0ca91ad6efffa90db778930aba9c93e52e2cf17aff0416ccee2059d338599993",
   "conditions": {
     "aarch64-pc-windows-gnullvm": [],
     "cfg(all(target_arch = \"aarch64\", target_env = \"msvc\", not(windows_raw_dylib)))": [],
@@ -1373,6 +1373,7 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:e627a6209e9043d1fa657c483adadb5009e14503add1e92499361898c36a9157",
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:dcf81989a61f76b25e40ac817c00a066de8d08d55d8123bba5859150dcb48cb0",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",

@@ -1,6 +1,6 @@
 {
   "binary_crates": ["clap 4.3.21"],
-  "checksum": "3154e77e51bf1eeb87d44e9f5fd440e77b7c30f9e8affabe85ef180abf573a67",
+  "checksum": "2cd78ffca51804c26c022bc5e2730644325dcf11deb22bc48f1b0171ca72e4c7",
   "conditions": {
     "cfg(any())": [],
     "cfg(windows)": ["x86_64-pc-windows-msvc"],
@@ -667,9 +667,10 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:99a37df828b19d4f4ade9a42b0bbbb87b50fcf5c004cde43844a8ce260145fa4",
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "manifests": "sha256:529b97d56cb4d2acbc6240186ba6c86e9c5f0ef4da94e241ffed86fc1cbb2f80",
+    "manifests": "sha256:da18c8a9cdcfac1b74a68df29a25c304227c626ff63d7503a41e0309b51ec0ea",
     "resolution": "sha256:08036296d14b60d5cd362a3998e24b9bc356813a26dc385ec75b7172bff32893",
     "resolver_version": "2",
     "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
