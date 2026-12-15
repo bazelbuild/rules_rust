@@ -691,6 +691,7 @@ This follows `cc_toolchain_alias` from `rules_cc`.
 
 def _rust_analyzer_detect_sysroot_impl(ctx):
     toolchain = ctx.toolchains[rust_common.rust_analyzer_toolchain_type]
+    rust_toolchain = ctx.toolchains[rust_common.toolchain_type]
 
     if not toolchain.sysroot_src:
         fail((
@@ -703,6 +704,9 @@ def _rust_analyzer_detect_sysroot_impl(ctx):
         # `bin/rustc` and finds `libexec/rust-analyzer-proc-macro-srv` there.
         "sysroot": _EXEC_ROOT_TEMPLATE + toolchain.sysroot,
         "sysroot_src": toolchain.sysroot_src,
+        # The target of this, the host, configuration: the generator
+        # lists its crates ahead of those of other targets.
+        "target": _crate_target(rust_toolchain) if rust_toolchain else "",
         # The release of the `rust_toolchain`, for the generator to gate
         # the `rust-project.json` features rust-analyzer learned over time.
         # Empty when the toolchain does not state it; the generator then
@@ -731,6 +735,7 @@ rust_analyzer_detect_sysroot = rule(
     implementation = _rust_analyzer_detect_sysroot_impl,
     toolchains = [
         rust_common.rust_analyzer_toolchain_type,
+        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
     ],
     doc = dedent("""\
         Describe the sysroot of the resolved `rust_analyzer_toolchain` in a

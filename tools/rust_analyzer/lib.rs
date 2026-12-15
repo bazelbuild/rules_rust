@@ -677,6 +677,11 @@ fn dir_to_bazel_package(dir: &str) -> String {
 pub struct ToolchainInfo {
     pub sysroot: Utf8PathBuf,
     pub sysroot_src: Utf8PathBuf,
+    /// The target of the host configuration, as it appears in the crates'
+    /// `target`, so the host crates can be listed first. Empty when the
+    /// toolchain does not state it.
+    #[serde(default)]
+    pub target: String,
     /// Declared rust-analyzer version (e.g. `"1.96.0"`). Empty when the
     /// toolchain rule didn't set it (user-supplied
     /// `rust_analyzer_toolchain` that omits the attribute). Consumers
