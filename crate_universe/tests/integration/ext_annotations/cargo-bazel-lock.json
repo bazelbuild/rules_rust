@@ -1,5 +1,5 @@
 {
-  "checksum": "d09ad5e0b761a8fbb918ac85a7a2a79c76d588cbf348e927650cbb5889fc06be",
+  "checksum": "6621a6b8e84d66b9151423f24705b81299609aa51c1ee5ad8e69626f4ced6a52",
   "crates": {
     "anstyle 1.0.14": {
       "common_attrs": {"edition": "2021"},

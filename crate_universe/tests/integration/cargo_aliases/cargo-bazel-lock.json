@@ -1,5 +1,5 @@
 {
-  "checksum": "48ba697bc2f35ac26937e50ab137e7ca5760960a6f284a39e05d367b000037ca",
+  "checksum": "b4a1c53be07f5f0a4b501d596a0cb9db4b0780431972c7a3406c59865aa0c05e",
   "crates": {
     "aho-corasick 0.7.20": {
       "common_attrs": {

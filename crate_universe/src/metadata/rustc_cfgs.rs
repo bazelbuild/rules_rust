@@ -118,7 +118,8 @@ impl RustcCfgSource {
     }
 }
 
-/// The digest of cfg values, as [RustcCfgSource::texts] returns them.
+/// The digest of cfg values, as [RustcCfgSource::texts] returns them, written
+/// `sha256:<hex>`.
 pub(crate) fn digest(texts: &BTreeMap<String, String>) -> String {
     let mut hasher = Sha256::new();
     for (triple, text) in texts {
@@ -127,7 +128,7 @@ pub(crate) fn digest(texts: &BTreeMap<String, String>) -> String {
         hasher.update(text.as_bytes());
         hasher.update(b"\0");
     }
-    hasher.finalize().encode_hex()
+    format!("sha256:{}", hasher.finalize().encode_hex::<String>())
 }
 
 /// `rustc --print=cfg` of each triple as one text, the lines sorted.

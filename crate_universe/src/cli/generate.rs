@@ -56,14 +56,14 @@ pub struct GenerateOptions {
 
     /// A rustc to ask for the `rustc --print=cfg` values of the platforms, in
     /// place of the `rustc-cfgs` tables. Only a repin reads them.
-    #[clap(long, env = "RUSTC")]
+    #[clap(long)]
     pub rustc: Option<PathBuf>,
 
     /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
     /// are evaluated against, as `rustc --version` reports it; the lockfile
     /// records it and the digest of the values. Required to repin unless
     /// `--rustc` is given.
-    #[clap(long)]
+    #[clap(long, conflicts_with = "rustc")]
     pub rustc_version: Option<String>,
 
     /// The path to a Cargo metadata `json` file. This file must be next to a `Cargo.toml` and `Cargo.lock` file.

@@ -9,7 +9,7 @@ use itertools::Itertools;
 
 use crate::cli::Result;
 use crate::config::Config;
-use crate::metadata::{locked_metadata, resolve_tree_metadata, Cargo, CargoUpdateRequest};
+use crate::metadata::{locked_metadata, resolve_tree_metadata, Cargo, CargoUpdateRequest, Rustc};
 use crate::splicing::{
     generate_lockfile, install_lockfile, Splicer, SplicerKind, SplicingManifest, WorkspaceMetadata,
 };
@@ -59,13 +59,13 @@ pub struct SpliceOptions {
     /// stands in for rustc, which is all resolving needs, and `cfg(...)`
     /// dependencies are evaluated against the `rustc-cfgs` tables; with one,
     /// that rustc is asked for every platform.
-    #[clap(long, env = "RUSTC")]
+    #[clap(long)]
     pub rustc: Option<PathBuf>,
 
     /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
     /// are evaluated against, as `rustc --version` reports it. Defaults to the
     /// release of the Cargo in use.
-    #[clap(long)]
+    #[clap(long, conflicts_with = "rustc")]
     pub rustc_version: Option<String>,
 
     /// The name of the repository being generated.
@@ -107,8 +107,10 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
     let splicer = Splicer::new(splicing_dir.clone(), splicing_manifest)?;
     let prepared_splicer = splicer.prepare()?;
 
-    let cargo =
-        Cargo::new(opt.cargo, opt.rustc.clone()).with_rustc_version(opt.rustc_version.as_deref());
+    let cargo = Cargo::new(
+        opt.cargo,
+        Rustc::new(opt.rustc.clone(), opt.rustc_version.clone()),
+    );
 
     // Splice together the manifest
     let manifest_path = prepared_splicer

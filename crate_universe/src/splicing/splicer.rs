@@ -740,6 +740,7 @@ mod test {
 
     use cargo_metadata::PackageId;
 
+    use crate::metadata::Rustc;
     use crate::splicing::Cargo;
     use crate::utils::starlark::Label;
 
@@ -774,13 +775,13 @@ mod test {
     fn cargo() -> Cargo {
         let r = runfiles::Runfiles::current().unwrap();
         let cargo = runfiles::rlocation!(r, concat!("rules_rust/", env!("CARGO"))).unwrap();
-        Cargo::new(cargo, None)
+        Cargo::new(cargo, Rustc::shim(None))
     }
 
     /// Get the cargo binary the Cargo way, with the rustc beside it.
     #[cfg(feature = "cargo")]
     fn cargo() -> Cargo {
-        Cargo::new(PathBuf::from("cargo"), Some(PathBuf::from("rustc")))
+        Cargo::new(PathBuf::from("cargo"), Rustc::Path(PathBuf::from("rustc")))
     }
 
     fn generate_metadata<P: AsRef<Path>>(manifest_path: P) -> cargo_metadata::Metadata {

@@ -13,73 +13,85 @@ use semver::Version;
 use crate::metadata::rustc_cfgs::RustcCfgSource;
 use crate::metadata::rustc_shim::{self, RustcShim};
 
+/// What Cargo runs as `rustc`.
+#[derive(Debug, Clone)]
+pub(crate) enum Rustc {
+    /// A compiler, which is also asked for the cfg values of the platforms.
+    Path(PathBuf),
+
+    /// This very executable, which answers Cargo's questions about the
+    /// toolchain from Cargo's own version and the `rustc-cfgs` tables. See
+    /// [crate::metadata::rustc_shim].
+    Shim {
+        /// The Rust release whose tables are read, as `rustc --version`
+        /// reports it. `None` reads the tables of the Cargo's own release.
+        version: Option<String>,
+
+        /// What the stand-in answers from, described by `cargo -vV` the first
+        /// time Cargo is run.
+        shim: Arc<Mutex<Option<RustcShim>>>,
+    },
+}
+
+impl Rustc {
+    /// The compiler at `path` when one is given, else the stand-in reading
+    /// the tables of `version`.
+    pub(crate) fn new(path: Option<PathBuf>, version: Option<String>) -> Rustc {
+        match path {
+            Some(path) => Rustc::Path(path),
+            None => Rustc::shim(version),
+        }
+    }
+
+    /// The stand-in, reading the tables of `version` or else of the Cargo's
+    /// own release.
+    pub(crate) fn shim(version: Option<String>) -> Rustc {
+        Rustc::Shim {
+            version,
+            shim: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+
 /// Cargo encapsulates a path to a `cargo` binary.
 /// Any invocations of `cargo` (either as a `std::process::Command` or via `cargo_metadata`) should
 /// go via this wrapper to ensure that any environment variables needed are set appropriately.
 ///
-/// Cargo runs without a `rustc`: unless one is given, `RUSTC` points at this
-/// very executable, which answers Cargo's questions about the toolchain from
-/// Cargo's own version and the `rustc-cfgs` tables. See
-/// [rustc_shim](crate::metadata::rustc_shim).
+/// Cargo runs without a compiler unless it is paired with one, which is all
+/// resolving needs. See [Rustc].
 #[derive(Debug, Clone)]
 pub(crate) struct Cargo {
     path: PathBuf,
-    rustc_path: Option<PathBuf>,
-    rustc_version: Option<String>,
-    cfgs: Arc<Mutex<Option<RustcCfgSource>>>,
+    rustc: Rustc,
     full_version: Arc<Mutex<Option<String>>>,
-    shim: Arc<Mutex<Option<RustcShim>>>,
 }
 
 impl Cargo {
-    /// A cargo at `path`. `rustc` is the compiler to pair it with; `None`
-    /// stands in for one, which is all resolving needs.
-    pub(crate) fn new(path: PathBuf, rustc: Option<PathBuf>) -> Cargo {
+    /// A cargo at `path` which runs `rustc` as its compiler.
+    pub(crate) fn new(path: PathBuf, rustc: Rustc) -> Cargo {
         Cargo {
             path,
-            rustc_path: rustc,
-            rustc_version: None,
-            cfgs: Arc::new(Mutex::new(None)),
+            rustc,
             full_version: Arc::new(Mutex::new(None)),
-            shim: Arc::new(Mutex::new(None)),
         }
-    }
-
-    /// Reads the cfg values of the platforms from the `rustc-cfgs` tables of
-    /// the Rust release of `version`, rather than of this cargo's own version.
-    /// A paired `rustc` is asked instead either way.
-    pub(crate) fn with_rustc_version(mut self, version: Option<&str>) -> Cargo {
-        self.rustc_version = version.map(str::to_owned);
-        self
     }
 
     /// Where the `rustc --print=cfg` values of a platform come from: the
     /// paired `rustc`, else the tables of the release given, else the tables
     /// of this cargo's own release.
     pub(crate) fn cfg_source(&self) -> Result<RustcCfgSource> {
-        let mut cfgs = self.cfgs.lock().unwrap();
-        if cfgs.is_none() {
-            *cfgs = Some(
-                match RustcCfgSource::new(self.rustc_path.clone(), self.rustc_version.as_deref())? {
-                    Some(source) => source,
-                    None => RustcCfgSource::for_version(&self.full_version()?)?,
-                },
-            );
+        match &self.rustc {
+            Rustc::Path(rustc) => Ok(RustcCfgSource::Rustc(rustc.clone())),
+            Rustc::Shim { version, .. } => self.cfg_release(version.as_deref()),
         }
-        Ok(cfgs.clone().unwrap())
     }
 
-    /// What this cargo's stand-in for `rustc` answers from.
-    fn shim(&self) -> Result<RustcShim> {
-        let mut shim = self.shim.lock().unwrap();
-        if shim.is_none() {
-            let release = match self.cfg_source()? {
-                RustcCfgSource::Release(release) => release,
-                RustcCfgSource::Rustc(_) => unreachable!("a real rustc needs no stand-in"),
-            };
-            *shim = Some(RustcShim::for_cargo(&self.path, release)?);
+    /// The tables of `version`, else of this cargo's own release.
+    fn cfg_release(&self, version: Option<&str>) -> Result<RustcCfgSource> {
+        match version {
+            Some(version) => RustcCfgSource::for_version(version),
+            None => RustcCfgSource::for_version(&self.full_version()?),
         }
-        Ok(shim.clone().unwrap())
     }
 
     /// The `CARGO_HOME` this cargo works in: the environment's, else Cargo's
@@ -192,13 +204,24 @@ impl Cargo {
     fn env(&self) -> Result<BTreeMap<String, OsString>> {
         let mut map = BTreeMap::new();
 
-        match &self.rustc_path {
-            Some(rustc) => {
+        match &self.rustc {
+            Rustc::Path(rustc) => {
                 map.insert("RUSTC".into(), rustc.as_os_str().to_owned());
             }
-            None => {
+            Rustc::Shim { version, shim } => {
+                let mut shim = shim.lock().unwrap();
+                if shim.is_none() {
+                    let release = match self.cfg_release(version.as_deref())? {
+                        RustcCfgSource::Release(release) => release,
+                        RustcCfgSource::Rustc(_) => unreachable!("tables are not a rustc"),
+                    };
+                    *shim = Some(RustcShim::for_cargo(&self.path, release)?);
+                }
                 map.insert("RUSTC".into(), rustc_shim::executable()?.into_os_string());
-                map.insert(rustc_shim::ENV.into(), self.shim()?.to_env().into());
+                map.insert(
+                    rustc_shim::ENV.into(),
+                    shim.as_ref().expect("set above").to_env().into(),
+                );
                 // Cargo caches what rustc answered in `target/.rustc_info.json`,
                 // keyed by the rustc binary's path and mtime alone. The stand-in
                 // answers for whichever Cargo runs it, so a reused target directory

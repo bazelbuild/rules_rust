@@ -134,11 +134,9 @@ impl Inputs {
     /// and find words in a shortened one.
     fn fingerprint(value: &serde_json::Value) -> String {
         match value {
-            // A digest is recorded like a hash made here.
-            serde_json::Value::String(text)
-                if text.len() == 64 && text.chars().all(|c| c.is_ascii_hexdigit()) =>
-            {
-                format!("sha256:{text}")
+            // A digest is recorded as it is, like a hash made here.
+            serde_json::Value::String(text) if text.starts_with(Self::DIGEST_PREFIX) => {
+                text.clone()
             }
             serde_json::Value::String(text) if text.len() <= 64 && !text.contains('\n') => {
                 text.clone()
@@ -146,10 +144,13 @@ impl Inputs {
             other => {
                 let hash = Sha256::digest(serde_json::to_string(other).unwrap().as_bytes())
                     .encode_hex::<String>();
-                format!("sha256:{hash}")
+                format!("{}{hash}", Self::DIGEST_PREFIX)
             }
         }
     }
+
+    /// What a fingerprint which is a digest starts with.
+    const DIGEST_PREFIX: &'static str = "sha256:";
 
     /// The name the version of `cargo-bazel` goes by.
     const CARGO_BAZEL_VERSION: &'static str = "cargo_bazel_version";
@@ -195,7 +196,9 @@ impl Inputs {
                     format!("`{name}`")
                 };
                 let readable = |value: Option<&String>| {
-                    value.filter(|value| !value.starts_with("sha256:")).cloned()
+                    value
+                        .filter(|value| !value.starts_with(Self::DIGEST_PREFIX))
+                        .cloned()
                 };
                 Some(match (recorded, now) {
                     (None, _) => format!("{label} (not an input when the lockfile was written)"),
@@ -731,8 +734,9 @@ mod test {
             &Provenance {
                 rustc_release: "1.101.0".to_owned(),
                 // A digest is reported by name.
-                rustc_cfgs: "956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3"
-                    .to_owned(),
+                rustc_cfgs:
+                    "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3"
+                        .to_owned(),
                 supported_platform_triples: BTreeSet::from([TargetTriple::from_bazel(
                     "aarch64-apple-darwin".to_owned(),
                 )]),

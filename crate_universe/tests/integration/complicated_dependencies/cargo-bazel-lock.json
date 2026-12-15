@@ -1,5 +1,5 @@
 {
-  "checksum": "050cfe9dc22a77a26f0b76d7d071baba091595dd9e528b07a81df27facc5208e",
+  "checksum": "4fe7e2a31c3f361c3df1c2622add0983ca3337b9d2fe7fcf69757170b45a1338",
   "crates": {
     "bitflags 2.11.1": {
       "common_attrs": {"edition": "2021"},

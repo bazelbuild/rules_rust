@@ -17,7 +17,7 @@ use crate::context::Context;
 use crate::lockfile::{lock_context, write_lockfile};
 use crate::metadata::CargoUpdateRequest;
 use crate::metadata::{locked_metadata, resolve_tree_metadata};
-use crate::metadata::{Annotations, Cargo, VendorGenerator};
+use crate::metadata::{Annotations, Cargo, Rustc, VendorGenerator};
 use crate::rendering::{render_module_label, write_outputs, Renderer};
 use crate::splicing::{
     generate_lockfile, install_lockfile, Splicer, SplicingManifest, WorkspaceMetadata,
@@ -36,13 +36,13 @@ pub struct VendorOptions {
     /// stands in for rustc, which is all resolving needs, and `cfg(...)`
     /// dependencies are evaluated against the `rustc-cfgs` tables; with one,
     /// that rustc is asked for every platform.
-    #[clap(long, env = "RUSTC")]
+    #[clap(long)]
     pub rustc: Option<PathBuf>,
 
     /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
     /// are evaluated against, as `rustc --version` reports it. Defaults to the
     /// release of the Cargo in use.
-    #[clap(long)]
+    #[clap(long, conflicts_with = "rustc")]
     pub rustc_version: Option<String>,
 
     /// The path to a buildifier binary for formatting generated BUILD files
@@ -260,8 +260,10 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     let splicer = Splicer::new(temp_dir_path, splicing_manifest.clone())
         .context("Failed to create splicer")?;
 
-    let cargo =
-        Cargo::new(opt.cargo, opt.rustc.clone()).with_rustc_version(opt.rustc_version.as_deref());
+    let cargo = Cargo::new(
+        opt.cargo,
+        Rustc::new(opt.rustc.clone(), opt.rustc_version.clone()),
+    );
 
     // Splice together the manifest
     let manifest_path = splicer

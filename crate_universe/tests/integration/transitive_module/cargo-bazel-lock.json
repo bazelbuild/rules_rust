@@ -1,5 +1,5 @@
 {
-  "checksum": "cf6382a93ff54ad4db1a59c1e628fe730720adb103695c1ba06b4fbe8b1c47b0",
+  "checksum": "1ee5010d64003fb646cea02de0207cacbe1ba01a6932d18b2f9949b124043d4c",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
