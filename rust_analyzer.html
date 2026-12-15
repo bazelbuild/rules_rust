@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fa220b37.js";
+            window.path_to_searchindex_js = "searchindex-e1c59520.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -288,6 +288,18 @@ server and the compiler which built the proc-macro crates in step.</p>
 <p>The discovery build lays that sysroot out in the output base it runs in, so a
 <code>bazel clean</code> or a different <code>--output_base</code> costs a rebuild of a few symlinks
 and no setup step.</p>
+<h2 id="multiple-configurations"><a class="header" href="#multiple-configurations">Multiple configurations</a></h2>
+<p>A crate built in several configurations is several rust-analyzer crates, one
+per target. A library behind <code>rust_wasm_bindgen</code> which the host also uses, for
+instance, appears once for <code>wasm32-unknown-unknown</code> with the <code>cfg</code>s and
+dependencies of that build and once for the host. rust-analyzer analyzes a
+file against each crate it belongs to.</p>
+<p>A rule of your own which builds a crate in another configuration needs one
+thing for this: <code>aspects = [rust_analyzer_aspect]</code> on the attribute naming
+the crate. It does not have to forward any provider or output group.</p>
+<p>A <code>rust_test(crate = ":lib")</code> and its library share a target and remain one
+crate, with the union of their dependencies and the test’s label for the
+codelens runnables.</p>
 <h2 id="troubleshooting"><a class="header" href="#troubleshooting">Troubleshooting</a></h2>
 <h3 id="symbols--deps-look-wrong"><a class="header" href="#symbols--deps-look-wrong">Symbols / deps look wrong</a></h3>
 <p>Restart rust-analyzer (or save a <code>BUILD</code> file). If that doesn’t fix
