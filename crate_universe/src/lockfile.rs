@@ -136,13 +136,26 @@ impl Inputs {
         }
     }
 
+    /// The name the version of `cargo-bazel` goes by.
+    const CARGO_BAZEL_VERSION: &'static str = "cargo_bazel_version";
+
+    /// Whether the recorded resolution can be compared with `current`'s. Its
+    /// fingerprint is taken over the written form of a lockfile, which another
+    /// version of `cargo-bazel` may write differently.
+    fn resolution_is_comparable(&self, current: &Inputs) -> bool {
+        self.0.get(Self::CARGO_BAZEL_VERSION) == current.0.get(Self::CARGO_BAZEL_VERSION)
+    }
+
     /// Whether a change of inputs accounts for a lockfile with these recorded
     /// inputs being out of date for `current`: an input differs, and the
     /// resolution is the one that was recorded. A stale digest with every
     /// input as recorded is a defect, and a resolution which changed was
-    /// edited or merged by hand, so neither is explained.
+    /// edited or merged by hand, so neither is explained. A lockfile written
+    /// by another version of `cargo-bazel` is explained by that alone.
     pub(crate) fn explains(&self, current: &Inputs) -> bool {
-        self.0 != current.0 && self.0.get(Self::RESOLUTION) == current.0.get(Self::RESOLUTION)
+        self.0 != current.0
+            && (!self.resolution_is_comparable(current)
+                || self.0.get(Self::RESOLUTION) == current.0.get(Self::RESOLUTION))
     }
 
     /// What differs between these inputs, the ones a lockfile records, and
@@ -150,11 +163,15 @@ impl Inputs {
     /// they are readable.
     pub(crate) fn changed_since(&self, current: &Inputs) -> Vec<String> {
         let names: BTreeSet<&String> = self.0.keys().chain(current.0.keys()).collect();
+        let comparable = self.resolution_is_comparable(current);
         names
             .into_iter()
             .filter_map(|name| {
                 let (recorded, now) = (self.0.get(name), current.0.get(name));
                 if recorded == now {
+                    return None;
+                }
+                if name == Self::RESOLUTION && !comparable {
                     return None;
                 }
                 let label = if name == Self::RESOLUTION {
@@ -774,6 +791,25 @@ mod test {
             .0
             .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
         assert!(!recorded.explains(&edited));
+
+        // Another version of `cargo-bazel` may write a lockfile differently, so
+        // the resolution it recorded is not compared and the version explains
+        // the lockfile being out of date.
+        let mut upgraded = fingerprints(
+            &Provenance {
+                cargo_bazel_version: "0.2.0".to_owned(),
+                ..provenance()
+            },
+            &SplicingMetadata::default(),
+        );
+        upgraded
+            .0
+            .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
+        assert!(recorded.explains(&upgraded));
+        assert_eq!(
+            recorded.changed_since(&upgraded),
+            ["`cargo_bazel_version` (`0.1.0` -> `0.2.0`)"]
+        );
 
         // A change to the manifests is an input like any other.
         let manifests = fingerprints(
