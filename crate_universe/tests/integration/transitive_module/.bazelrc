@@ -42,7 +42,7 @@ common --lockfile_mode=update
 
 # `dep_specs_only` comes from a registry in this workspace whose source archive cannot be
 # fetched, so the build proves its crate_universe repository needs nothing from the archive.
-common --registry=file://%workspace%/registry
+common --registry=file:///%workspace%/registry
 common --registry=https://bcr.bazel.build
 
 ###############################################################################
