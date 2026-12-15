@@ -1,6 +1,6 @@
 #[test]
 fn test_backtrace() {
-    let runfiles = runfiles::Runfiles::create().unwrap();
+    let runfiles = runfiles::Runfiles::current().unwrap();
 
     let binary_env = std::env::var("BINARY").unwrap();
 

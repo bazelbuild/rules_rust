@@ -13,7 +13,7 @@ const PATH_SEPARATOR: &str = ":";
 const PATH_SEPARATOR: &str = ";";
 
 fn main() {
-    let runfiles = runfiles::Runfiles::create();
+    let runfiles = runfiles::Runfiles::current();
     let wrapped_tool_path: PathBuf = runfiles
         .as_ref()
         .map_err(|_| ())

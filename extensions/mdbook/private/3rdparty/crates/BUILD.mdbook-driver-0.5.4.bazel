@@ -110,7 +110,7 @@ rust_library(
     version = "0.5.4",
     deps = [
         "@rmdbi__anyhow-1.0.105//:anyhow",
-        "@rmdbi__indexmap-2.14.2//:indexmap",
+        "@rmdbi__indexmap-2.15.0//:indexmap",
         "@rmdbi__mdbook-core-0.5.4//:mdbook_core",
         "@rmdbi__mdbook-html-0.5.4//:mdbook_html",
         "@rmdbi__mdbook-markdown-0.5.4//:mdbook_markdown",
@@ -124,6 +124,6 @@ rust_library(
         "@rmdbi__tempfile-3.27.0//:tempfile",
         "@rmdbi__toml-1.2.3-spec-1.1.0//:toml",
         "@rmdbi__topological-sort-0.2.2//:topological_sort",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )

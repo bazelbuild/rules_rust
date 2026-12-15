@@ -315,21 +315,21 @@ fn main() -> Result<()> {
         clean_cache(&launcher_dir, &workspace)?;
     }
 
-    let runfiles = Runfiles::create().context("creating Runfiles for setup")?;
+    let runfiles = Runfiles::current().context("creating Runfiles for setup")?;
     let toolchain = ToolchainBinaries {
-        rust_analyzer: lookup_canonical(&runfiles, env!("RUST_ANALYZER_RLOCATIONPATH"))?,
+        rust_analyzer: lookup_canonical(runfiles, env!("RUST_ANALYZER_RLOCATIONPATH"))?,
         proc_macro_srv: lookup_canonical(
-            &runfiles,
+            runfiles,
             env!("RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH"),
         )?,
-        rustfmt: lookup_canonical(&runfiles, env!("RUSTFMT_RLOCATIONPATH"))?,
+        rustfmt: lookup_canonical(runfiles, env!("RUSTFMT_RLOCATIONPATH"))?,
     };
 
-    install_source_binaries(&launcher_dir, &runfiles)?;
+    install_source_binaries(&launcher_dir, runfiles)?;
     // Only VSCode goes through launcher shims; other IDEs bake
     // absolute toolchain paths into their snippets.
     if matches!(ide, IdeCmd::Vscode(_)) {
-        install_toolchain_launchers(&launcher_dir, &runfiles, &toolchain)?;
+        install_toolchain_launchers(&launcher_dir, runfiles, &toolchain)?;
     }
 
     // Apply user_config edits before per-IDE dispatch so the runners

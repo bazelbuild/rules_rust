@@ -110,7 +110,7 @@ rust_proc_macro(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "1.0.229",
+    version = "1.0.230",
     deps = [
         "@rtra__proc-macro2-1.0.107//:proc_macro2",
         "@rtra__quote-1.0.47//:quote",

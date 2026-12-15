@@ -41,14 +41,6 @@ stardoc(
 )
 
 stardoc(
-    name = "cargo_env",
-    out = "src/cargo_env.md",
-    input = "@rules_rust//cargo:cargo_env.bzl",
-    symbol_names = ["cargo_env"],
-    deps = [":all_docs"],
-)
-
-stardoc(
     name = "extract_cargo_lints",
     out = "src/extract_cargo_lints.md",
     input = "@rules_rust//cargo:extract_cargo_lints.bzl",
@@ -388,7 +380,6 @@ mdbook(
     name = "book",
     srcs = glob(["src/**/*.md"]) + [
         ":cargo_build_script",
-        ":cargo_env",
         ":cargo_settings",
         ":cargo_toolchain",
         ":clippy_toolchain",

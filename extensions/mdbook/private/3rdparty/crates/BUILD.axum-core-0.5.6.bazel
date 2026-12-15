@@ -122,6 +122,6 @@ rust_library(
         "@rmdbi__sync_wrapper-1.0.3//:sync_wrapper",
         "@rmdbi__tower-layer-0.3.3//:tower_layer",
         "@rmdbi__tower-service-0.3.3//:tower_service",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )

@@ -124,9 +124,9 @@ rust_library(
         "@rmdbi__futures-util-0.3.34//:futures_util",
         "@rmdbi__pin-project-lite-0.2.19//:pin_project_lite",
         "@rmdbi__sync_wrapper-1.0.3//:sync_wrapper",
-        "@rmdbi__tokio-1.54.1//:tokio",
+        "@rmdbi__tokio-1.54.2//:tokio",
         "@rmdbi__tower-layer-0.3.3//:tower_layer",
         "@rmdbi__tower-service-0.3.3//:tower_service",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )

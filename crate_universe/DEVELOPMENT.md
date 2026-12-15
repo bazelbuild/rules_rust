@@ -26,11 +26,9 @@ releases page (e.g. using an archive from a commit or branch) then `cargo-bazel`
 binaries will have to manually be specified for repository rules that consume it.
 It's highly recommended to build `cargo-bazel` binaries yourself and host them
 somewhere the project can safely access them. Without this, repository rules will
-attempt to build the binary using [cargo_bootstrap_repository][cbr] as a fallback.
+attempt to build the binary using `cargo_bootstrap_repository` as a fallback.
 This is very time consuming and in no way the recommended workflow for anything
 other than developing `rules_rust` directly.
-
-[cbr]: https://bazelbuild.github.io/rules_rust/cargo.html#cargo_bootstrap_repository
 
 ## Updating vendored crates
 

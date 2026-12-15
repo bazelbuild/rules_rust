@@ -21,7 +21,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "serde_json",
+    name = "serde_core",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -39,7 +39,7 @@ rust_library(
         ],
     ),
     crate_features = [
-        "default",
+        "result",
         "std",
     ],
     crate_root = "src/lib.rs",
@@ -52,7 +52,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=serde_json",
+        "crate-name=serde_core",
         "manual",
         "noclippy",
         "norustfmt",
@@ -115,13 +115,9 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "1.0.154",
+    version = "1.0.230",
     deps = [
         ":build_script_build",
-        "@rtra__itoa-1.0.19//:itoa",
-        "@rtra__memchr-2.8.3//:memchr",
-        "@rtra__serde_core-1.0.229//:serde_core",
-        "@rtra__zmij-1.0.23//:zmij",
     ],
 )
 
@@ -148,7 +144,7 @@ cargo_build_script(
         ],
     ),
     crate_features = [
-        "default",
+        "result",
         "std",
     ],
     crate_name = "build_script_build",
@@ -167,7 +163,7 @@ cargo_build_script(
     ),
     edition = "2021",
     emit_warnings = False,
-    pkg_name = "serde_json",
+    pkg_name = "serde_core",
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -176,12 +172,12 @@ cargo_build_script(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=serde_json",
+        "crate-name=serde_core",
         "manual",
         "noclippy",
         "norustfmt",
     ],
-    version = "1.0.154",
+    version = "1.0.230",
     visibility = ["//visibility:private"],
 )
 
