@@ -114,6 +114,6 @@ rust_library(
         "@rmdbi__serde-1.0.230//:serde",
         "@rmdbi__serde_json-1.0.157//:serde_json",
         "@rmdbi__toml-1.2.3-spec-1.1.0//:toml",
-        "@rmdbi__tracing-0.1.44//:tracing",
+        "@rmdbi__tracing-0.1.45//:tracing",
     ],
 )

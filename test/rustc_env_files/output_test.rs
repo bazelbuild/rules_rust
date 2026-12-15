@@ -2,7 +2,7 @@ use std::process;
 
 #[test]
 fn output_test() {
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     let binary = runfiles::rlocation!(r, env!("HELLO_ENV")).unwrap();
 
     let output = process::Command::new(binary)

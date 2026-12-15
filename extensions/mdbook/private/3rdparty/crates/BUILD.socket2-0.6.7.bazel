@@ -110,7 +110,7 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.6.6",
+    version = "0.6.7",
     deps = select({
         "@rules_rust//rust/platform:aarch64-apple-darwin": [
             "@rmdbi__libc-0.2.191//:libc",  # cfg(any(unix, target_os = "wasi"))

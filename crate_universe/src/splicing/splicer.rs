@@ -771,7 +771,7 @@ mod test {
     /// Get cargo and rustc binaries the Bazel way
     #[cfg(not(feature = "cargo"))]
     fn get_cargo_and_rustc_paths() -> (std::path::PathBuf, std::path::PathBuf) {
-        let r = runfiles::Runfiles::create().unwrap();
+        let r = runfiles::Runfiles::current().unwrap();
         let cargo_path = runfiles::rlocation!(r, concat!("rules_rust/", env!("CARGO"))).unwrap();
         let rustc_path = runfiles::rlocation!(r, concat!("rules_rust/", env!("RUSTC"))).unwrap();
 

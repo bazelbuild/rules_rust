@@ -368,7 +368,7 @@ def cargo_env(env):
 
     ```python
     load("@rules_rust//rust:defs.bzl", "rust_common")
-    load("@rules_rust//cargo:defs.bzl", "cargo_bootstrap_repository", "cargo_env")
+    load("@rules_rust//cargo/private:cargo_bootstrap.bzl", "cargo_bootstrap_repository", "cargo_env")
 
     cargo_bootstrap_repository(
         name = "bootstrapped_bin",

@@ -13,9 +13,6 @@ generated env vars, `[lints]` tables) without switching build systems.
 - [cargo_build_script](./cargo_build_script.md) — Compile and run a crate's
   `build.rs` at build time, then feed the emitted `cargo:*` directives (env vars,
   link args, rerun-if-changed inputs) into consumers of the crate.
-- [cargo_env](./cargo_env.md) — Helper that returns Cargo's standard
-  `CARGO_*` env-var dict, used by rules that need to reproduce Cargo's
-  compilation environment.
 - [extract_cargo_lints](./extract_cargo_lints.md) — Read the `[lints]` table
   from a `Cargo.toml` and produce a [`rust_lint_config`](./rust_lint_config.md)
   target from it, so Cargo-defined lints apply to Bazel-built crates.
