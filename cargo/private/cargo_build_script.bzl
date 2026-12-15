@@ -219,7 +219,27 @@ def _pwd_flags_fsanitize_ignorelist(args):
 
 def _pwd_flags_isystem(args):
     """Prefix execroot-relative paths in -isystem-like arguments with ${pwd}."""
-    return _prefix_pwd_to_flag(args, ["-isystem", "-isystem-after", "-internal-isystem", "-internal-externc-isystem", "-cxx-isystem", "-stdlib++-isystem", "/imsvc"])
+    return _prefix_pwd_to_flag(args, ["-isystem", "-isystem-after", "-idirafter", "-internal-isystem", "-internal-externc-isystem", "-cxx-isystem", "-stdlib++-isystem", "/imsvc"])
+
+def _pwd_flags_include_dirs(args):
+    """Prefix execroot-relative paths in -I-like arguments with ${pwd}."""
+
+    # `-iframeworkwithsysroot` takes a sysroot-relative path that starts with
+    # `/` and is never prefixed. It is listed so `-iframework` does not match
+    # it as a concatenated path.
+    return _prefix_pwd_to_flag(args, ["-I", "-iquote", "-iframework", "-iframeworkwithsysroot"])
+
+def _pwd_flags_module_map_file(args):
+    """Prefix execroot-relative paths in -fmodule-map-file= arguments with ${pwd}."""
+    return _prefix_pwd_to_flag(args, ["-fmodule-map-file="])
+
+def _pwd_flags_gcc_toolchain(args):
+    """Prefix execroot-relative paths in GCC installation arguments with ${pwd}."""
+    return _prefix_pwd_to_flag(args, ["--gcc-toolchain=", "--gcc-install-dir="])
+
+def _pwd_flags_profile_use(args):
+    """Prefix execroot-relative paths in profile data arguments with ${pwd}."""
+    return _prefix_pwd_to_flag(args, ["-fprofile-use=", "-fprofile-instr-use=", "-fprofile-sample-use="])
 
 def _pwd_flags_L(args):
     """Prefix execroot-relative paths in -L arguments with ${pwd}."""
@@ -287,6 +307,10 @@ _PWD_FLAG_PASSES = [
     _pwd_flags_L,
     _pwd_flags_compiler_response_file,
     _pwd_flags_isystem,
+    _pwd_flags_include_dirs,
+    _pwd_flags_module_map_file,
+    _pwd_flags_gcc_toolchain,
+    _pwd_flags_profile_use,
     _pwd_flags_fsanitize_ignorelist,
     _pwd_flags_imacros,
     _pwd_flags_vfsoverlay,

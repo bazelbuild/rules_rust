@@ -11,9 +11,16 @@ load(
     "forwarded_header_paths_test",
     "fsanitize_ignorelist_absolute_test",
     "fsanitize_ignorelist_relative_test",
+    "gcc_toolchain_absolute_test",
+    "gcc_toolchain_relative_test",
+    "idirafter_absolute_test",
+    "idirafter_relative_test",
+    "iframeworkwithsysroot_test",
     "imacros_absolute_test",
     "imacros_relative_test",
     "include_absolute_test",
+    "include_dirs_absolute_test",
+    "include_dirs_relative_test",
     "include_mixed_test",
     "include_relative_test",
     "isystem_absolute_test",
@@ -23,6 +30,10 @@ load(
     "libpath_absolute_test",
     "libpath_relative_test",
     "libpath_separated_relative_test",
+    "module_map_file_absolute_test",
+    "module_map_file_relative_test",
+    "profile_use_absolute_test",
+    "profile_use_relative_test",
     "resource_dir_absolute_test",
     "resource_dir_relative_test",
     "sysroot_absolute_test",
@@ -46,6 +57,28 @@ isystem_relative_test(name = "isystem_relative_test")
 isystem_absolute_test(name = "isystem_absolute_test")
 
 isystem_after_relative_test(name = "isystem_after_relative_test")
+
+idirafter_relative_test(name = "idirafter_relative_test")
+
+idirafter_absolute_test(name = "idirafter_absolute_test")
+
+include_dirs_relative_test(name = "include_dirs_relative_test")
+
+include_dirs_absolute_test(name = "include_dirs_absolute_test")
+
+iframeworkwithsysroot_test(name = "iframeworkwithsysroot_test")
+
+module_map_file_relative_test(name = "module_map_file_relative_test")
+
+module_map_file_absolute_test(name = "module_map_file_absolute_test")
+
+gcc_toolchain_relative_test(name = "gcc_toolchain_relative_test")
+
+gcc_toolchain_absolute_test(name = "gcc_toolchain_absolute_test")
+
+profile_use_relative_test(name = "profile_use_relative_test")
+
+profile_use_absolute_test(name = "profile_use_absolute_test")
 
 xclang_isystem_relative_test(name = "xclang_isystem_relative_test")
 
