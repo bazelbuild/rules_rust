@@ -194,6 +194,7 @@ RustAnalyzerInfo = provider(
         "env": "Dict[String: String]: Environment variables, used for the `env!` macro",
         "proc_macro_dylib": "File: if this is a proc-macro target, the shared library output",
         "proc_macro_dylibs": "Depset[File]: transitive closure of proc-macro shared library files",
+        "target": "String: The target the crate is compiled for, a triple or the name of a target json file. Part of the crate's id, so a crate built for several targets is several rust-analyzer crates",
     },
 )
 
