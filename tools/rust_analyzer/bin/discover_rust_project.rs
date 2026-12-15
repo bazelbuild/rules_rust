@@ -12,9 +12,9 @@ use camino::{Utf8Path, Utf8PathBuf};
 use clap::Parser;
 use env_logger::{fmt::Formatter, Target, WriteStyle};
 use gen_rust_project_lib::{
-    bazel_info, discovery_query, generate_rust_project, install_dir, query_targets, user_config,
-    DiscoverProject, RustAnalyzerArg, BUILD_FILE_NAMES, LAUNCHER_DIR_ENV_VAR,
-    WORKSPACE_ROOT_FILE_NAMES,
+    analyzer_build_settings, analyzer_server, discovery_query, find_workspace,
+    generate_rust_project, install_dir, query_targets, user_config, DiscoverProject,
+    RustAnalyzerArg, BUILD_FILE_NAMES, LAUNCHER_DIR_ENV_VAR, WORKSPACE_ROOT_FILE_NAMES,
 };
 use log::{LevelFilter, Record};
 
@@ -33,25 +33,45 @@ fn find_workspace_root_file(workspace: &Utf8Path) -> anyhow::Result<Utf8PathBuf>
 }
 
 fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
-    let Config {
+    let ConfigParser {
         workspace,
-        execution_root,
-        output_base,
         bazel,
         bazel_startup_options,
-        bazel_args,
+        mut bazel_args,
+        output_base,
+        color_diagnostics,
         rust_analyzer_argument,
-    } = Config::parse()?;
+    } = ConfigParser::parse();
+
+    let workspace = find_workspace(workspace.as_deref())?;
 
     // Per-user toggles live in `<launcher_dir>/user_config.json` so
     // the rendered `discoverConfig.command` stays identical for every
     // developer.
-    let user = user_config::load(&install_dir()?);
+    let launcher_dir = install_dir()?;
+    let user = user_config::load(&launcher_dir);
     log::info!(
-        "user config: per_package_workspaces={} root_target_query={:?}",
+        "user config: per_package_workspaces={} clippy={} root_target_query={:?}",
         user.per_package_workspaces,
+        user.clippy,
         user.root_target_query
     );
+
+    // Discovery runs against the analyzer's own Bazel server, with the
+    // build settings flycheck uses, so the user's server is neither
+    // locked nor its analysis cache discarded, and the two IDE commands
+    // share one analysis cache.
+    let server = analyzer_server(
+        &bazel,
+        &workspace,
+        &launcher_dir,
+        &user,
+        output_base,
+        &bazel_startup_options,
+        &bazel_args,
+    )?;
+    bazel_args.extend(analyzer_build_settings(&user, color_diagnostics));
+    log::info!("analyzer server: {}", server.output_base);
 
     log::info!("got rust-analyzer argument: {rust_analyzer_argument:?}");
 
@@ -98,7 +118,7 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
     let labels = query_targets(
         &bazel,
         &workspace,
-        &output_base,
+        &server.output_base,
         &bazel_startup_options,
         &query,
     )?;
@@ -106,9 +126,9 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
     // Use the generated files to print the rust-project.json.
     let project = generate_rust_project(
         &bazel,
-        &output_base,
+        &server.output_base,
         &workspace,
-        &execution_root,
+        &server.execution_root,
         &bazel_startup_options,
         &bazel_args,
         rules_rust_name,
@@ -171,80 +191,10 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[derive(Debug)]
-pub struct Config {
-    /// The path to the Bazel workspace directory. If not specified, uses the result of `bazel info workspace`.
-    workspace: Utf8PathBuf,
-
-    /// The path to the Bazel execution root. If not specified, uses the result of `bazel info execution_root`.
-    execution_root: Utf8PathBuf,
-
-    /// The path to the Bazel output user root. If not specified, uses the result of `bazel info output_base`.
-    output_base: Utf8PathBuf,
-
-    /// The path to a Bazel binary.
-    bazel: Utf8PathBuf,
-
-    /// Startup options to pass to `bazel` invocations.
-    /// See the [Command-Line Reference](<https://bazel.build/reference/command-line-reference>)
-    /// for more details.
-    bazel_startup_options: Vec<String>,
-
-    /// Arguments to pass to `bazel` invocations.
-    /// See the [Command-Line Reference](<https://bazel.build/reference/command-line-reference>)
-    /// for more details.
-    bazel_args: Vec<String>,
-
-    /// The argument that `rust-analyzer` can pass to the binary.
-    rust_analyzer_argument: Option<RustAnalyzerArg>,
-}
-
-impl Config {
-    // Parse the configuration flags and supplement with bazel info as needed.
-    pub fn parse() -> anyhow::Result<Self> {
-        let ConfigParser {
-            workspace,
-            bazel,
-            bazel_startup_options,
-            bazel_args,
-            rust_analyzer_argument,
-        } = ConfigParser::parse();
-
-        // We need some info from `bazel info`. Fetch it now.
-        let mut info_map = bazel_info(
-            &bazel,
-            workspace.as_deref(),
-            None,
-            &bazel_startup_options,
-            &bazel_args,
-        )?;
-
-        let config = Config {
-            workspace: info_map
-                .remove("workspace")
-                .expect("'workspace' must exist in bazel info")
-                .into(),
-            execution_root: info_map
-                .remove("execution_root")
-                .expect("'execution_root' must exist in bazel info")
-                .into(),
-            output_base: info_map
-                .remove("output_base")
-                .expect("'output_base' must exist in bazel info")
-                .into(),
-            bazel,
-            bazel_startup_options,
-            bazel_args,
-            rust_analyzer_argument,
-        };
-
-        Ok(config)
-    }
-}
-
 #[derive(Debug, Parser)]
 struct ConfigParser {
-    /// The path to the Bazel workspace directory. If not specified, uses the result of `bazel info workspace`.
+    /// The path to the Bazel workspace directory. If not specified, the
+    /// nearest workspace root above the current directory is used.
     #[clap(long, env = "BUILD_WORKSPACE_DIRECTORY")]
     workspace: Option<Utf8PathBuf>,
 
@@ -263,6 +213,18 @@ struct ConfigParser {
     /// for more details.
     #[clap(long = "bazel_arg")]
     bazel_args: Vec<String>,
+
+    /// The `--output_base` of the analyzer server to run against. Defaults
+    /// to the one in `user_config.json`, else the `rules_rust_analyzer`
+    /// directory inside the user's own `output_base`.
+    #[clap(long)]
+    output_base: Option<Utf8PathBuf>,
+
+    /// Flycheck is run with `--color-diagnostics`. That changes the build
+    /// settings, and the two commands share the analyzer server's analysis
+    /// cache only while they pass the same ones.
+    #[clap(long)]
+    color_diagnostics: bool,
 
     /// The argument that `rust-analyzer` can pass to the binary.
     rust_analyzer_argument: Option<RustAnalyzerArg>,

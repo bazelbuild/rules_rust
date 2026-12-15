@@ -15,6 +15,7 @@ pub use rust_project::{
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 pub use aquery::{consolidate_crate_specs, CrateSpec};
+use user_config::UserConfig;
 
 /// Env var carrying the editor-specific install dir. Published by
 /// `discover_rust_project::self_locate_config` from `current_exe()`'s
@@ -25,19 +26,71 @@ pub const LAUNCHER_DIR_ENV_VAR: &str = "RULES_RUST_RA_LAUNCHER_DIR";
 /// Written by discover, read by `bin/flycheck.rs`.
 pub const TOOLCHAIN_INFO_SIDECAR: &str = "toolchain_info.json";
 
-/// Suffix appended to the outer server's `output_base` to derive the
-/// flycheck server's own `--output_base` sibling. Kept as a shared
-/// constant so `flycheck.rs`'s derivation and `setup.rs`'s
-/// `--clean --expunge` target can never drift out of sync.
-pub const RRA_OUTPUT_BASE_SUFFIX: &str = "_rra";
+/// The directory of the analyzer server's `--output_base` inside the
+/// user's own `output_base`. Kept as a shared constant so the derivation
+/// and `setup.rs`'s `--clean` target can never drift out of sync.
+pub const ANALYZER_OUTPUT_BASE_DIR: &str = "rules_rust_analyzer";
 
-/// The `--output_base` flycheck should use given the outer server's
-/// `output_base`. Both bases live under the same `output_user_root`
-/// and share its `install/` extraction.
+/// Suffix of the analyzer server's former `--output_base`, a sibling of
+/// the user's. `setup --clean` still removes one left behind.
+pub const LEGACY_OUTPUT_BASE_SUFFIX: &str = "_rra";
+
+/// The `--output_base` of the analyzer server given the user's own
+/// `output_base`: a directory inside it, so that the user's
+/// `bazel clean --expunge` takes the analyzer's state with it and nothing
+/// of the IDE's lives anywhere a user would not expect Bazel state. Both
+/// servers share the `install/` extraction of the `output_user_root`.
+///
+/// Discovery and flycheck both run against this server, with the same
+/// build settings (see [`analyzer_build_settings`]), so the user's server
+/// is never locked or its analysis cache discarded by the IDE, and the
+/// two share one analysis cache between them.
 pub fn flycheck_output_base(outer: &Utf8Path) -> Utf8PathBuf {
+    outer.join(ANALYZER_OUTPUT_BASE_DIR)
+}
+
+/// The analyzer server's former `--output_base` beside the user's.
+pub fn legacy_output_base(outer: &Utf8Path) -> Utf8PathBuf {
     let mut sibling = outer.as_str().to_owned();
-    sibling.push_str(RRA_OUTPUT_BASE_SUFFIX);
+    sibling.push_str(LEGACY_OUTPUT_BASE_SUFFIX);
     Utf8PathBuf::from(sibling)
+}
+
+/// The build settings every command run against the analyzer server
+/// carries. Discovery and flycheck pass the same set, so the server keeps
+/// one analysis cache instead of discarding it whenever the two alternate.
+///
+/// `error_format=json` makes rustc emit machine-readable diagnostics and
+/// `rustc_output_diagnostics` has the rules write them to a file flycheck
+/// reads. The clippy settings join when the user enabled clippy on save.
+///
+/// `color_diagnostics` is each command's `--color-diagnostics` flag: the
+/// editor renders ANSI, so rustc colors the `rendered` text. `setup`
+/// gives the flag to both commands or to neither.
+pub fn analyzer_build_settings(user: &UserConfig, color_diagnostics: bool) -> Vec<String> {
+    // The apparent `@rules_rust` name, not the compile-time
+    // `ASPECT_REPOSITORY`: that resolves to empty when built inside
+    // rules_rust, which produces bare `--//rust/settings:...` and only
+    // works when the outer bazel invocation is IN rules_rust.
+    let mut settings = vec![
+        "--@rules_rust//rust/settings:error_format=json".to_owned(),
+        "--@rules_rust//rust/settings:rustc_output_diagnostics=true".to_owned(),
+    ];
+    if color_diagnostics {
+        settings.push(
+            "--@rules_rust//rust/settings:extra_rustc_flag=--json=diagnostic-rendered-ansi"
+                .to_owned(),
+        );
+    }
+    // The clippy aspect also reads `extra_rustc_flag`, and rustc rejects
+    // `--json` with the `--color` rules_rust adds for human output.
+    if user.clippy || color_diagnostics {
+        settings.push("--@rules_rust//rust/settings:clippy_error_format=json".to_owned());
+    }
+    if user.clippy {
+        settings.push("--@rules_rust//rust/settings:clippy_output_diagnostics=true".to_owned());
+    }
+    settings
 }
 
 /// Every field is `Option` / `default` so a newer flycheck reading
@@ -47,29 +100,36 @@ pub struct ToolchainInfoSidecar {
     pub sysroot_src: Utf8PathBuf,
     #[serde(default)]
     pub workspace: Option<Utf8PathBuf>,
-    /// The outer Bazel server's `output_base` at the time discover
-    /// last ran. Flycheck uses `<output_base>_rra` as its own
-    /// `--output_base`, so the flycheck server sits next to the user's
-    /// primary server and shares its `install/` extraction while still
-    /// holding a distinct server lock.
+    /// The user's own Bazel `output_base`, as sidecars written before the
+    /// analyzer server was shared recorded it. [`analyzer_server`] derives
+    /// the analyzer's from it when `analyzer_output_base` is unset.
     #[serde(default)]
     pub output_base: Option<Utf8PathBuf>,
+    /// The analyzer server's `output_base` discovery last ran against.
+    #[serde(default)]
+    pub analyzer_output_base: Option<Utf8PathBuf>,
     /// Saved-file → label map for flycheck's `--saved-file` mode.
     /// Missing entries fall back to `bazel query`.
     #[serde(default)]
     pub file_labels: BTreeMap<Utf8PathBuf, String>,
 }
 
-/// Cached `bazel info` snapshot against flycheck's dedicated server.
-/// Setup pre-populates on install (one `bazel info` per setup run);
-/// flycheck reads and refreshes only when the cache key (`output_base`)
-/// no longer matches the currently-derived flycheck output_base — so
-/// on the steady-state clippy path, saves cost zero bazel invocations.
+/// Passed to every `bazel build` against the analyzer server. A build
+/// points the `bazel-*` symlinks of the workspace at the output base it ran
+/// in; those belong to the user's own server, whose outputs they are
+/// expected to show.
+pub const KEEP_CONVENIENCE_SYMLINKS: &str = "--experimental_convenience_symlinks=ignore";
+
+/// Cached `bazel info` snapshot of the analyzer server. Setup
+/// pre-populates on install (one `bazel info` per setup run); discovery
+/// and flycheck read it and refresh only when the cache key
+/// (`output_base`) no longer matches the server they resolved — so on
+/// the steady-state path, saves cost zero bazel invocations.
 ///
 /// Shape mirrors `tools/vscode/src/lib.rs::BazelInfo` (intentionally
 /// duplicated so the two tools stay decoupled), plus `execution_root`
-/// which flycheck needs to resolve BEP-relative clippy output paths
-/// (rules_rust#4130).
+/// which resolves the exec-root-relative paths of crate entries and of
+/// BEP clippy outputs (rules_rust#4130).
 pub const BAZEL_INFO_FILENAME: &str = "bazel_info.json";
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -81,7 +141,7 @@ pub struct BazelInfo {
 
 impl BazelInfo {
     /// Populate by invoking `bazel info` once against the server at
-    /// `output_base` (typically flycheck's `_rra` base). Fails if
+    /// `output_base` (typically the analyzer server's). Fails if
     /// `bazel info` doesn't return all three expected fields — that
     /// would leave `execution_root` unresolvable and the clippy path
     /// silently broken.
@@ -89,9 +149,17 @@ impl BazelInfo {
         bazel: &Utf8Path,
         workspace: &Utf8Path,
         output_base: &Utf8Path,
+        bazel_startup_options: &[String],
+        bazel_args: &[String],
     ) -> anyhow::Result<Self> {
-        let mut info = bazel_info(bazel, Some(workspace), Some(output_base), &[], &[])
-            .context("bazel info for flycheck server cache")?;
+        let mut info = bazel_info(
+            bazel,
+            Some(workspace),
+            Some(output_base),
+            bazel_startup_options,
+            bazel_args,
+        )
+        .context("bazel info for the analyzer server cache")?;
         Ok(Self {
             output_base: info
                 .remove("output_base")
@@ -108,11 +176,14 @@ impl BazelInfo {
         })
     }
 
-    /// Read the cache; missing / malformed → `None`.
+    /// Read the cache; missing / malformed → `None`, and so is one whose
+    /// `output_base` is gone (deleted by hand, or left by an earlier
+    /// release), since its `execution_root` went with it.
     pub fn load(launcher_dir: &Utf8Path) -> Option<Self> {
         let path = launcher_dir.join(BAZEL_INFO_FILENAME);
         let bytes = fs::read(&path).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let info: Self = serde_json::from_slice(&bytes).ok()?;
+        info.output_base.is_dir().then_some(info)
     }
 
     /// Best-effort persist; a write failure just means the next
@@ -123,6 +194,112 @@ impl BazelInfo {
             let _ = fs::write(&path, &bytes);
         }
     }
+}
+
+/// Read the sidecar discover wrote; missing / malformed → `None`.
+pub fn load_sidecar(launcher_dir: &Utf8Path) -> Option<ToolchainInfoSidecar> {
+    let bytes = fs::read(launcher_dir.join(TOOLCHAIN_INFO_SIDECAR)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// Resolve the analyzer server discovery and flycheck run against, and
+/// cache its `bazel info` in `launcher_dir`.
+///
+/// The `output_base` comes from the first of: `override` (a command line
+/// flag), `user_config.json`, the cached `bazel_info.json`, the sidecar's
+/// `analyzer_output_base`, the directory inside the sidecar's recorded user
+/// `output_base`, and finally the one inside `bazel info output_base` of
+/// the user's own server. Each step before the last avoids
+/// touching the user's server; setup pre-populates the cache so the last
+/// step runs on a fresh checkout at most once.
+///
+/// The server's `execution_root` is read from the cache when it was
+/// recorded for the same `output_base`, else from one `bazel info` against
+/// the analyzer server, which starts it. `bazel_startup_options` and
+/// `bazel_args` are the caller's, passed along to every `bazel info` since
+/// flags such as `--override_module` or a `--config` take part in module
+/// resolution.
+#[allow(clippy::too_many_arguments)]
+pub fn analyzer_server(
+    bazel: &Utf8Path,
+    workspace: &Utf8Path,
+    launcher_dir: &Utf8Path,
+    user: &UserConfig,
+    r#override: Option<Utf8PathBuf>,
+    bazel_startup_options: &[String],
+    bazel_args: &[String],
+) -> anyhow::Result<BazelInfo> {
+    let cached = BazelInfo::load(launcher_dir);
+    let sidecar = load_sidecar(launcher_dir);
+    let output_base = match r#override.or_else(|| user.output_base.clone()) {
+        Some(output_base) => output_base,
+        None => {
+            if let Some(cached) = cached.as_ref() {
+                cached.output_base.clone()
+            } else if let Some(analyzer) = sidecar
+                .as_ref()
+                .and_then(|s| s.analyzer_output_base.clone())
+            {
+                analyzer
+            } else if let Some(outer) = sidecar.as_ref().and_then(|s| s.output_base.as_deref()) {
+                flycheck_output_base(outer)
+            } else {
+                let outer = bazel_info(
+                    bazel,
+                    Some(workspace),
+                    None,
+                    bazel_startup_options,
+                    bazel_args,
+                )
+                .context("`bazel info` against the user's server, to derive the analyzer server's output base")?
+                    .remove("output_base")
+                    .context("`bazel info` returned no `output_base` line")?;
+                flycheck_output_base(Utf8Path::new(&outer))
+            }
+        }
+    };
+    if let Some(cached) = cached {
+        if cached.output_base == output_base {
+            return Ok(cached);
+        }
+    }
+    fs::create_dir_all(&output_base)
+        .with_context(|| format!("creating the analyzer output_base {output_base}"))?;
+    let info = BazelInfo::try_new(
+        bazel,
+        workspace,
+        &output_base,
+        bazel_startup_options,
+        bazel_args,
+    )?;
+    info.save(launcher_dir);
+    Ok(info)
+}
+
+/// The workspace root: the nearest ancestor of `start` holding a workspace
+/// root file when one is given, else `$BUILD_WORKSPACE_DIRECTORY` under
+/// `bazel run`, else the same search from the current directory, which is
+/// the workspace folder when rust-analyzer spawns the tools.
+pub fn find_workspace(start: Option<&Utf8Path>) -> anyhow::Result<Utf8PathBuf> {
+    let start = match start {
+        Some(start) => start.to_path_buf(),
+        None => {
+            if let Ok(dir) = std::env::var("BUILD_WORKSPACE_DIRECTORY") {
+                return Ok(Utf8PathBuf::from(dir));
+            }
+            Utf8PathBuf::try_from(std::env::current_dir().context("current_dir")?)
+                .context("current_dir was not valid UTF-8")?
+        }
+    };
+    start
+        .ancestors()
+        .find(|dir| {
+            WORKSPACE_ROOT_FILE_NAMES
+                .iter()
+                .any(|name| dir.join(name).exists())
+        })
+        .map(Utf8Path::to_path_buf)
+        .with_context(|| format!("no Bazel workspace root above {start}"))
 }
 
 pub const WORKSPACE_ROOT_FILE_NAMES: &[&str] =
@@ -240,10 +417,10 @@ pub fn generate_rust_project(
     // map to `<launcher_dir>/toolchain_info.json`. Flycheck reads this
     // to un-remap rustc's `/rustc/<sha>/library/...` diagnostic paths,
     // pick the right workspace root when rust-analyzer spawns it with
-    // cwd inside a package, derive its `<output_base>_rra` server
-    // location, and skip a `bazel query` when it already knows which
-    // target owns the saved file. Best-effort — a write failure just
-    // means flycheck falls back to the slow paths.
+    // cwd inside a package, find the analyzer server, and skip a
+    // `bazel query` when it already knows which target owns the saved
+    // file. Best-effort — a write failure just means flycheck falls
+    // back to the slow paths.
     if !launcher_dir.is_empty() {
         write_toolchain_info_sidecar(
             Utf8Path::new(&launcher_dir),
@@ -259,28 +436,31 @@ pub fn generate_rust_project(
 
     // Log warnings AND persist to disk — progress events scroll off
     // the status bar before anyone reads them.
-    report_diagnostics(workspace, &crate_specs);
+    report_diagnostics(output_base, &crate_specs);
 
     Ok(project)
 }
 
-const WARNINGS_LOG_REL: &str = ".vscode/.rules_rust_analyzer/last_warnings.log";
+/// The last discovery's warnings, kept in the analyzer output base so
+/// that `bazel clean --expunge` is the only cleanup there is.
+pub const WARNINGS_LOG: &str = "rules_rust_analyzer_warnings.log";
 
-/// Publish sysroot_src, workspace, output_base, and the saved-file→
-/// label map to `<launcher_dir>/toolchain_info.json` for flycheck.
-/// Best-effort: a write failure just means flycheck falls back to
+/// Publish sysroot_src, workspace, the analyzer output_base, and the
+/// saved-file→label map to `<launcher_dir>/toolchain_info.json` for
+/// flycheck. Best-effort: a write failure just means flycheck falls back to
 /// slow per-save paths (bazel query, cwd guess, `bazel info output_base`).
 fn write_toolchain_info_sidecar(
     launcher_dir: &Utf8Path,
     sysroot_src: &Utf8Path,
     workspace: &Utf8Path,
-    output_base: &Utf8Path,
+    analyzer_output_base: &Utf8Path,
     file_labels: BTreeMap<Utf8PathBuf, String>,
 ) {
     let sidecar = ToolchainInfoSidecar {
         sysroot_src: sysroot_src.to_path_buf(),
         workspace: Some(workspace.to_path_buf()),
-        output_base: Some(output_base.to_path_buf()),
+        output_base: None,
+        analyzer_output_base: Some(analyzer_output_base.to_path_buf()),
         file_labels,
     };
     let path = launcher_dir.join(TOOLCHAIN_INFO_SIDECAR);
@@ -309,9 +489,9 @@ fn build_file_label_map(
     out
 }
 
-fn report_diagnostics(workspace: &Utf8Path, crate_specs: &std::collections::BTreeSet<CrateSpec>) {
+fn report_diagnostics(output_base: &Utf8Path, crate_specs: &std::collections::BTreeSet<CrateSpec>) {
     let diag = rust_project::diagnose(crate_specs);
-    let log_path = workspace.join(WARNINGS_LOG_REL);
+    let log_path = output_base.join(WARNINGS_LOG);
     if diag.is_empty() {
         // Absence-of-file signals "clean this round".
         let _ = fs::remove_file(&log_path);
@@ -320,9 +500,6 @@ fn report_diagnostics(workspace: &Utf8Path, crate_specs: &std::collections::BTre
     let report = rust_project::format_diagnostics(&diag);
     for line in report.lines() {
         log::warn!("{line}");
-    }
-    if let Some(parent) = log_path.parent() {
-        let _ = fs::create_dir_all(parent);
     }
     if let Err(e) = fs::write(&log_path, &report) {
         log::warn!("could not write {log_path}: {e}");
@@ -529,6 +706,7 @@ fn generate_crate_info(
         .args(bazel_startup_options)
         .arg("build")
         .args(bazel_args)
+        .arg(KEEP_CONVENIENCE_SYMLINKS)
         // Don't let one broken target abort discovery for the whole
         // workspace; the caller decides if the partial result is usable.
         .arg("--keep_going")
@@ -691,6 +869,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bazel_info_cache_of_a_deleted_output_base_is_ignored() {
+        let dir = Utf8PathBuf::from(std::env::var("TEST_TMPDIR").unwrap()).join("bazel_info_cache");
+        let output_base = dir.join("output_base");
+        fs::create_dir_all(&output_base).unwrap();
+        let info = BazelInfo {
+            execution_root: output_base.join("execroot/_main"),
+            output_base: output_base.clone(),
+            workspace: dir.join("workspace"),
+        };
+        info.save(&dir);
+        assert_eq!(BazelInfo::load(&dir), Some(info));
+
+        fs::remove_dir_all(&output_base).unwrap();
+        assert_eq!(BazelInfo::load(&dir), None);
+    }
+
+    #[test]
     fn dir_to_bazel_package_normalizes_backslashes() {
         // Windows-shaped input (post-strip_prefix.parent()): backslashes.
         assert_eq!(dir_to_bazel_package(r"foo\bar\baz"), "foo/bar/baz");
@@ -703,15 +898,34 @@ mod tests {
     }
 
     #[test]
-    fn flycheck_output_base_appends_suffix_at_leaf() {
-        // Sibling must land under the same output_user_root parent so
-        // the two servers share `install/`. Appending to the leaf is
-        // the whole point — a trailing slash would push us into a
-        // subdirectory instead.
+    fn analyzer_output_base_is_inside_the_users() {
+        // Inside the user's output base, so their `bazel clean --expunge`
+        // removes it, and under the same output_user_root so the two
+        // servers share `install/`.
         assert_eq!(
             flycheck_output_base(Utf8Path::new("/home/u/.cache/bazel/_bazel_u/abc123")),
+            Utf8PathBuf::from("/home/u/.cache/bazel/_bazel_u/abc123/rules_rust_analyzer"),
+        );
+        assert_eq!(
+            legacy_output_base(Utf8Path::new("/home/u/.cache/bazel/_bazel_u/abc123")),
             Utf8PathBuf::from("/home/u/.cache/bazel/_bazel_u/abc123_rra"),
         );
+    }
+
+    #[test]
+    fn find_workspace_prefers_an_explicit_start() {
+        // A `--workspace` flag wins over `bazel run`'s environment, so a
+        // launcher started from a `bazel run` script still describes the
+        // workspace it was pointed at.
+        let dir = make_workspace(
+            "find_workspace",
+            &[("MODULE.bazel", ""), ("pkg/BUILD.bazel", "")],
+        );
+        std::env::set_var("BUILD_WORKSPACE_DIRECTORY", "/elsewhere");
+        let found = find_workspace(Some(&dir.join("pkg"))).unwrap();
+        std::env::remove_var("BUILD_WORKSPACE_DIRECTORY");
+        assert_eq!(found, dir);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -742,6 +956,35 @@ mod tests {
             buildfile_to_targets(workspace, Utf8Path::new("/ws/foo/BUILD.bazel")).unwrap(),
             "//foo:all"
         );
+    }
+
+    #[test]
+    fn analyzer_build_settings_match_between_discovery_and_flycheck() {
+        // One configuration for the analyzer server: the clippy settings
+        // only join when clippy on save is on, for both commands alike.
+        let plain = analyzer_build_settings(&UserConfig::default(), false);
+        assert!(plain
+            .iter()
+            .any(|s| s == "--@rules_rust//rust/settings:error_format=json"));
+        assert!(!plain.iter().any(|s| s.contains("clippy")));
+        let clippy = analyzer_build_settings(
+            &UserConfig {
+                clippy: true,
+                ..UserConfig::default()
+            },
+            false,
+        );
+        assert!(clippy
+            .iter()
+            .any(|s| s == "--@rules_rust//rust/settings:clippy_output_diagnostics=true"));
+        // Colored diagnostics change rustc's flags, so they are part of the
+        // shared set and not something flycheck adds on its own.
+        let colored = analyzer_build_settings(&UserConfig::default(), true);
+        assert!(colored.iter().any(|s| s
+            == "--@rules_rust//rust/settings:extra_rustc_flag=--json=diagnostic-rendered-ansi"));
+        assert!(colored
+            .iter()
+            .any(|s| s == "--@rules_rust//rust/settings:clippy_error_format=json"));
     }
 
     #[test]
