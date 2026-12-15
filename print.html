@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ca49aeda.js";
+            window.path_to_searchindex_js = "searchindex-fa220b37.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -3293,6 +3293,12 @@ rust_host_tools.host_tools(<a href="#rust_host_tools.host_tools-name">name</a>, 
 <li><a href="#from_specs">from_specs</a></li>
 </ul>
 </li>
+<li><a href="#lockfiles">Lockfiles</a>
+<ul>
+<li><a href="#repinning">Repinning</a></li>
+<li><a href="#lockfile-modes">Lockfile modes</a></li>
+</ul>
+</li>
 </ol>
 <h2 id="setup-3"><a class="header" href="#setup-3">Setup</a></h2>
 <p>To use rules_rust in a project using bzlmod, add the following to your MODULE.bazel file:</p>
@@ -3376,18 +3382,8 @@ in your build file:</p>
     deps = all_crate_deps(normal = True),
 )
 </code></pre>
-<p>You have to repin before your first build to ensure all Bazel targets for the macros
-are generated.</p>
-<p>Dependency syncing and updating is done in the repository rule which means it’s done during the
-analysis phase of builds. As mentioned in the environments variable table above, the <code>CARGO_BAZEL_REPIN</code>
-(or <code>REPIN</code>) environment variables can be used to force the rule to update dependencies and potentially
-render a new lockfile. Given an instance of this repository rule named <code>crates</code>, the easiest way to
-repin dependencies is to run:</p>
-<pre><code class="language-shell">CARGO_BAZEL_REPIN=1 bazel sync --only=crates
-</code></pre>
-<p>This will result in all dependencies being updated for a project. The <code>CARGO_BAZEL_REPIN</code>
-environment variable can also be used to customize how dependencies are updated.
-For more details about repin, <a href="https://bazelbuild.github.io/rules_rust/crate_universe_workspace.html#crates_vendor">please refer to the documentation</a>.</p>
+<p>The first build resolves the workspace and writes the lockfiles. See <a href="#lockfiles">Lockfiles</a>
+for what each file holds and how dependencies are repinned.</p>
 <h3 id="direct-dependencies"><a class="header" href="#direct-dependencies">Direct Dependencies</a></h3>
 <p>In cases where Rust targets have heavy interactions with other Bazel targets (<a href="https://docs.bazel.build/versions/main/be/c-cpp.html">Cc</a>, <a href="https://rules-proto-grpc.com/en/4.5.0/lang/rust.html">Proto</a>,
 etc.), maintaining Cargo.toml files may have diminishing returns as things like rust-analyzer
@@ -3605,6 +3601,133 @@ sys_deps()
 </code></pre>
 <p>Now, you can build the project as usual.</p>
 <p>There are some more examples of using crate_universe with bzlmod in the <a href="https://github.com/bazelbuild/rules_rust/blob/main/examples/">example folder</a>.</p>
+<h2 id="lockfiles"><a class="header" href="#lockfiles">Lockfiles</a></h2>
+<p>Three files can pin a <code>crate_universe</code> repository. Each has one job.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>File</th><th>Attribute</th><th>Owner</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Cargo.lock</code></td><td><code>cargo_lockfile</code></td><td>Cargo</td><td>The exact version and checksum of every crate. This is the only file which decides which crates are used.</td></tr>
+<tr><td><code>cargo-bazel-lock.json</code></td><td><code>lockfile</code></td><td><code>crate_universe</code></td><td>What Cargo resolved from the manifests and the <code>Cargo.lock</code>: every crate’s targets, features and dependencies per platform, and a checksum of the inputs it was made from. It decides nothing, it saves running Cargo again.</td></tr>
+<tr><td><code>MODULE.bazel.lock</code></td><td>none</td><td>Bazel</td><td>Bazel’s own lockfile. <code>crate_universe</code> stores facts in it, where Bazel has them (Bazel 9): the resolution of a repository without a <code>lockfile</code>, or the checksum of the <code>lockfile</code> of one which has it.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="cargolock"><a class="header" href="#cargolock"><code>Cargo.lock</code></a></h3>
+<p>Set <code>cargo_lockfile</code> on every repository. It can be the <code>Cargo.lock</code> Cargo itself uses for
+the workspace, so that <code>cargo</code> and Bazel build the same versions. It is read whenever
+dependencies are resolved and written back when resolving changed it, unless
+<code>skip_cargo_lockfile_overwrite</code> is set. Without one nothing holds versions from one
+resolution to the next, and each takes the newest versions the manifests allow.</p>
+<h3 id="cargo-bazel-lockjson"><a class="header" href="#cargo-bazel-lockjson"><code>cargo-bazel-lock.json</code></a></h3>
+<p>A build whose <code>lockfile</code> matches its inputs renders the repository from it and never runs
+Cargo. On a hub of 186 crates the check takes about 20 ms where resolving takes about 3 s.
+Whether to have one depends on where the module is used:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Situation</th><th><code>lockfile</code></th></tr>
+</thead>
+<tbody>
+<tr><td>A module other modules depend on</td><td>Required. Consumers use it as it is and cannot regenerate it.</td></tr>
+<tr><td>Bazel without facts (Bazel 7), also when testing against several Bazel versions</td><td>Set it. Without one dependencies are resolved on every evaluation of the extension.</td></tr>
+<tr><td><code>crates_repository</code> under <code>WORKSPACE</code></td><td>Set it, for the same reason.</td></tr>
+<tr><td>A root module only built with a Bazel which has facts</td><td>Leave it out. The same content is kept in <code>MODULE.bazel.lock</code>, and there is one file fewer to commit.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The file is generated. Never edit it by hand, a lockfile whose content does not match its
+checksum is an error.</p>
+<h3 id="modulebazellock"><a class="header" href="#modulebazellock"><code>MODULE.bazel.lock</code></a></h3>
+<p>Nothing is configured for this file, it is used when Bazel maintains it. Commit it together
+with the other two: it is what lets <code>--lockfile_mode=error</code> notice that a lockfile was not
+regenerated, see <a href="#lockfile-modes">Lockfile modes</a>. A repository without a <code>lockfile</code> keeps
+its whole resolution here, and with <code>--lockfile_mode=error</code> Bazel fails the build when that
+resolution would change. Bazel 7 records nothing here for <code>crate_universe</code>.</p>
+<h3 id="repinning"><a class="header" href="#repinning">Repinning</a></h3>
+<p>Repinning is resolving dependencies again and writing the lockfiles. There are three
+occasions for it.</p>
+<p>A manifest, an annotation or another input of the resolution changed. Only changes which
+affect resolution count: editing a description, a <code>[[bin]]</code>, lints or profiles needs
+nothing. Versions already in the <code>Cargo.lock</code> are kept.</p>
+<ul>
+<li>With <code>lockfile_mode = "auto"</code> in a Bazel which has facts, and for repositories without a
+<code>lockfile</code>, there is nothing to run. The next <code>bazel build</code>, <code>bazel mod deps</code> or
+<code>bazel mod tidy</code> regenerates the lockfiles and says so. Commit the files which changed.</li>
+<li>Elsewhere the build fails saying the lockfile is out of date. Run the command below and
+commit the files which changed.</li>
+</ul>
+<pre><code class="language-shell">CARGO_BAZEL_REPIN=true bazel mod deps
+</code></pre>
+<p>Newer versions of crates are wanted and no manifest changed. Either run <code>cargo update</code>
+against the same <code>Cargo.lock</code>, which the next build treats like a changed manifest, or
+choose what to update with the value of <code>CARGO_BAZEL_REPIN</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Cargo command</th></tr>
+</thead>
+<tbody>
+<tr><td>Any of [<code>true</code>, <code>1</code>, <code>yes</code>, <code>on</code>, <code>workspace</code>]</td><td><code>cargo update --workspace</code></td></tr>
+<tr><td>Any of [<code>full</code>, <code>eager</code>, <code>all</code>]</td><td><code>cargo update</code></td></tr>
+<tr><td><code>package_name</code></td><td><code>cargo update --package package_name</code></td></tr>
+<tr><td><code>package_name@1.2.3</code></td><td><code>cargo update --package package_name@1.2.3</code></td></tr>
+<tr><td><code>package_name@1.2.3=4.5.6</code></td><td><code>cargo update --package package_name@1.2.3 --precise=4.5.6</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The lockfiles do not exist yet. Create the <code>Cargo.lock</code> and, if one is used, the <code>lockfile</code>
+as empty files, since both attributes are labels of files which must exist. Then build
+where lockfiles are regenerated automatically, or run the command above elsewhere.</p>
+<p>Three things to know about <code>CARGO_BAZEL_REPIN</code>:</p>
+<ul>
+<li>Bazel evaluates the extension again when the variable’s value differs from the last
+evaluation. The same command run twice in a row repins once.</li>
+<li>It repins every repository of the root module. <code>CARGO_BAZEL_REPIN_ONLY</code> takes a
+comma-delimited list of repository names to limit it.</li>
+<li>It never touches the lockfiles of other modules. Those are updated in the module which
+owns them.</li>
+</ul>
+<p>Do not set <code>CARGO_BAZEL_REPIN</code> on CI. CI checks that what was committed is current, with
+<code>--lockfile_mode=error</code> or <code>CARGO_BAZEL_LOCKFILE_MODE=error</code> as described next.</p>
+<h3 id="lockfile-modes"><a class="header" href="#lockfile-modes">Lockfile modes</a></h3>
+<p><code>lockfile_mode</code> on <code>from_cargo</code> and <code>from_specs</code> says what happens when a <code>lockfile</code> no
+longer matches its inputs. A change is only noticed when it affects resolution: a
+dependency, a feature, a patch, an annotation or the <code>Cargo.lock</code>. Editing a description,
+a <code>[[bin]]</code>, lints or profiles needs no repin.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mode</th><th>Behavior</th></tr>
+</thead>
+<tbody>
+<tr><td><code>error</code></td><td>The build fails with instructions to repin.</td></tr>
+<tr><td><code>update</code></td><td>The lockfile is regenerated in place with a notice, but only when its recorded <code>inputs</code> say what changed. One which is out of date for no recorded reason, or was edited by hand, is an error.</td></tr>
+<tr><td><code>auto</code> (default)</td><td><code>update</code> where module extensions have facts, as in Bazel 9. <code>error</code> elsewhere, as in Bazel 7 and for <code>crates_repository</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Where module extensions have facts, the checksum of a root module’s <code>lockfile</code> is recorded
+in <code>MODULE.bazel.lock</code>. Changing a manifest and building updates both files, as do
+<code>bazel mod deps</code> and <code>bazel mod tidy</code>, and they are committed together. CI needs nothing
+more than Bazel’s own flag to catch a manifest which changed without them:</p>
+<pre><code class="language-text">common:ci --lockfile_mode=error
+</code></pre>
+<p>That build fails with <code>the extension ... has changed its facts</code> when the lockfile had to
+be regenerated, or when the new lockfile was committed without the new <code>MODULE.bazel.lock</code>.</p>
+<p><code>CARGO_BAZEL_LOCKFILE_MODE</code> overrides the mode for every repository. It is needed in
+these cases:</p>
+<ul>
+<li><code>CARGO_BAZEL_LOCKFILE_MODE=error</code> on a CI which keeps no <code>MODULE.bazel.lock</code> or does not
+run with <code>--lockfile_mode=error</code>, where nothing else would fail a regenerated lockfile.</li>
+<li><code>CARGO_BAZEL_LOCKFILE_MODE=error</code> to catch a new <code>MODULE.bazel.lock</code> committed with an old
+<code>lockfile</code>. Bazel sees the facts it expects there, so the build passes and repins every time.</li>
+<li><code>CARGO_BAZEL_LOCKFILE_MODE=update</code> to regenerate automatically where <code>auto</code> is <code>error</code>.
+Nothing detects an uncommitted update there, so leave it unset on CI.</li>
+</ul>
+<p>Lockfiles of other modules are never regenerated in any mode.</p>
 <p><a id="crate"></a></p>
 <h2 id="crate-1"><a class="header" href="#crate-1">crate</a></h2>
 <pre>
@@ -3629,11 +3752,13 @@ crate.annotation_select(<a href="#crate.annotation_select-deps">deps</a>, <a hre
                         <a href="#crate.annotation_select-crate_features">crate_features</a>, <a href="#crate.annotation_select-link_deps">link_deps</a>, <a href="#crate.annotation_select-proc_macro_deps">proc_macro_deps</a>, <a href="#crate.annotation_select-repositories">repositories</a>, <a href="#crate.annotation_select-rustc_env">rustc_env</a>,
                         <a href="#crate.annotation_select-rustc_env_files">rustc_env_files</a>, <a href="#crate.annotation_select-rustc_flags">rustc_flags</a>, <a href="#crate.annotation_select-triples">triples</a>, <a href="#crate.annotation_select-version">version</a>)
 crate.from_cargo(<a href="#crate.from_cargo-name">name</a>, <a href="#crate.from_cargo-cargo_config">cargo_config</a>, <a href="#crate.from_cargo-cargo_lockfile">cargo_lockfile</a>, <a href="#crate.from_cargo-generate_binaries">generate_binaries</a>, <a href="#crate.from_cargo-generate_build_scripts">generate_build_scripts</a>,
-                 <a href="#crate.from_cargo-host_tools">host_tools</a>, <a href="#crate.from_cargo-isolated">isolated</a>, <a href="#crate.from_cargo-lockfile">lockfile</a>, <a href="#crate.from_cargo-manifests">manifests</a>, <a href="#crate.from_cargo-resolver">resolver</a>, <a href="#crate.from_cargo-skip_cargo_lockfile_overwrite">skip_cargo_lockfile_overwrite</a>,
-                 <a href="#crate.from_cargo-strip_internal_dependencies_from_cargo_lockfile">strip_internal_dependencies_from_cargo_lockfile</a>, <a href="#crate.from_cargo-supported_platform_triples">supported_platform_triples</a>)
+                 <a href="#crate.from_cargo-host_tools">host_tools</a>, <a href="#crate.from_cargo-isolated">isolated</a>, <a href="#crate.from_cargo-lockfile">lockfile</a>, <a href="#crate.from_cargo-lockfile_mode">lockfile_mode</a>, <a href="#crate.from_cargo-manifests">manifests</a>, <a href="#crate.from_cargo-resolver">resolver</a>,
+                 <a href="#crate.from_cargo-skip_cargo_lockfile_overwrite">skip_cargo_lockfile_overwrite</a>, <a href="#crate.from_cargo-strip_internal_dependencies_from_cargo_lockfile">strip_internal_dependencies_from_cargo_lockfile</a>,
+                 <a href="#crate.from_cargo-supported_platform_triples">supported_platform_triples</a>)
 crate.from_specs(<a href="#crate.from_specs-name">name</a>, <a href="#crate.from_specs-cargo_config">cargo_config</a>, <a href="#crate.from_specs-cargo_lockfile">cargo_lockfile</a>, <a href="#crate.from_specs-generate_binaries">generate_binaries</a>, <a href="#crate.from_specs-generate_build_scripts">generate_build_scripts</a>,
-                 <a href="#crate.from_specs-host_tools">host_tools</a>, <a href="#crate.from_specs-isolated">isolated</a>, <a href="#crate.from_specs-lockfile">lockfile</a>, <a href="#crate.from_specs-resolver">resolver</a>, <a href="#crate.from_specs-skip_cargo_lockfile_overwrite">skip_cargo_lockfile_overwrite</a>,
-                 <a href="#crate.from_specs-strip_internal_dependencies_from_cargo_lockfile">strip_internal_dependencies_from_cargo_lockfile</a>, <a href="#crate.from_specs-supported_platform_triples">supported_platform_triples</a>)
+                 <a href="#crate.from_specs-host_tools">host_tools</a>, <a href="#crate.from_specs-isolated">isolated</a>, <a href="#crate.from_specs-lockfile">lockfile</a>, <a href="#crate.from_specs-lockfile_mode">lockfile_mode</a>, <a href="#crate.from_specs-resolver">resolver</a>,
+                 <a href="#crate.from_specs-skip_cargo_lockfile_overwrite">skip_cargo_lockfile_overwrite</a>, <a href="#crate.from_specs-strip_internal_dependencies_from_cargo_lockfile">strip_internal_dependencies_from_cargo_lockfile</a>,
+                 <a href="#crate.from_specs-supported_platform_triples">supported_platform_triples</a>)
 crate.render_config(<a href="#crate.render_config-build_file_template">build_file_template</a>, <a href="#crate.render_config-crate_alias_template">crate_alias_template</a>, <a href="#crate.render_config-crate_label_template">crate_label_template</a>,
                     <a href="#crate.render_config-crate_repository_template">crate_repository_template</a>, <a href="#crate.render_config-crates_module_template">crates_module_template</a>, <a href="#crate.render_config-default_alias_rule_bzl">default_alias_rule_bzl</a>,
                     <a href="#crate.render_config-default_alias_rule_name">default_alias_rule_name</a>, <a href="#crate.render_config-default_package_name">default_package_name</a>, <a href="#crate.render_config-generate_cargo_toml_env_vars">generate_cargo_toml_env_vars</a>,
@@ -3658,6 +3783,7 @@ crate.splicing_config(<a href="#crate.splicing_config-repositories">repositories
 <tr><td><code>CARGO_BAZEL_ISOLATED</code></td><td>An authoritative flag as to whether or not the <code>CARGO_HOME</code> environment variable should be isolated from the host configuration</td></tr>
 <tr><td><code>CARGO_BAZEL_REPIN</code></td><td>An indicator that the dependencies represented by the rule should be regenerated. <code>REPIN</code> may also be used. See <a href="crate_universe_workspace.html#repinning--updating-dependencies">Repinning / Updating Dependencies</a> for more details.</td></tr>
 <tr><td><code>CARGO_BAZEL_REPIN_ONLY</code></td><td>A comma-delimited allowlist for rules to execute repinning. Can be useful if multiple instances of the repository rule are used in a Bazel workspace, but repinning should be limited to one of them.</td></tr>
+<tr><td><code>CARGO_BAZEL_LOCKFILE_MODE</code></td><td>Overrides <code>lockfile_mode</code> for every repository: <code>error</code> or <code>update</code>. Only read once a <code>lockfile</code> is found out of date. See <a href="#lockfile-modes">Lockfile modes</a>.</td></tr>
 <tr><td><code>CARGO_BAZEL_TIMEOUT</code></td><td>An integer value to override the default timeout setting when running the cargo-bazel binary. This value must be in seconds.</td></tr>
 </tbody>
 </table>
@@ -3777,7 +3903,8 @@ crate.splicing_config(<a href="#crate.splicing_config-repositories">repositories
 <tr><td style="text-align: left"><a id="crate.from_cargo-generate_build_scripts"></a>generate_build_scripts</td><td style="text-align: left">Whether or not to generate <a href="https://doc.rust-lang.org/cargo/reference/build-scripts.html">cargo build scripts</a> by default.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>True</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_cargo-host_tools"></a>host_tools</td><td style="text-align: left">The <code>rust_host_tools</code> repository to use.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">Label</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>"@@rules_rust++rust_host_tools+rust_host_tools//:rust_host_tools"</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_cargo-isolated"></a>isolated</td><td style="text-align: left">If true, <code>CARGO_HOME</code> will be overwritten to a directory within the generated repository in order to prevent other uses of Cargo from impacting having any effect on the generated targets produced by this rule. For users who either have multiple <code>crate_repository</code> definitions in a WORKSPACE or rapidly re-pin dependencies, setting this to false may improve build times. This variable is also controlled by <code>CARGO_BAZEL_ISOLATED</code> environment variable.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>True</code></td></tr>
-<tr><td style="text-align: left"><a id="crate.from_cargo-lockfile"></a>lockfile</td><td style="text-align: left">The path to a file to use for reproducible renderings. If set, this file must exist within the workspace (but can be empty) before this rule will work.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">Label</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="crate.from_cargo-lockfile"></a>lockfile</td><td style="text-align: left">The path to a file to use for reproducible renderings. If set, this file must exist within the workspace (but can be empty) before this rule will work. Without one the resolution is kept in the extension’s facts in <code>MODULE.bazel.lock</code> instead, and redone only when its inputs change. Repositories of other modules must have one.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">Label</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="crate.from_cargo-lockfile_mode"></a>lockfile_mode</td><td style="text-align: left">What to do when <code>lockfile</code> no longer matches its inputs. <code>error</code> fails with instructions to repin. <code>update</code> regenerates it in place, but only when the lockfile’s recorded <code>inputs</code> say what changed: a manifest, the <code>Cargo.lock</code>, an annotation. A lockfile which is out of date for no recorded reason, was edited by hand, or predates recorded inputs is an error in either mode. <code>auto</code> (the default) is <code>update</code> where Bazel records the lockfile’s checksum among the extension’s facts in <code>MODULE.bazel.lock</code>, so that <code>--lockfile_mode=error</code> fails a build which had to regenerate it, and <code>error</code> elsewhere: under <code>WORKSPACE</code> and in a Bazel without facts. <code>CARGO_BAZEL_LOCKFILE_MODE</code> overrides this for every repository, for a CI which keeps no <code>MODULE.bazel.lock</code>. Repositories of other modules are never regenerated.</td><td style="text-align: left">String</td><td style="text-align: left">optional</td><td style="text-align: left"><code>"auto"</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_cargo-manifests"></a>manifests</td><td style="text-align: left">A list of Cargo manifests (<code>Cargo.toml</code> files).</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">List of labels</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>[]</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_cargo-resolver"></a>resolver</td><td style="text-align: left">The resolver computing each crate’s features and dependencies per platform. <code>cargo</code> runs Cargo’s own feature resolver in-process. <code>cargo_tree</code> parses <code>cargo tree</code> output through a rustc wrapper, as releases before the in-process resolver did; it is an opt-out kept for one release in case the new resolver has a defect, and changing it repins.</td><td style="text-align: left">String</td><td style="text-align: left">optional</td><td style="text-align: left"><code>"cargo"</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_cargo-skip_cargo_lockfile_overwrite"></a>skip_cargo_lockfile_overwrite</td><td style="text-align: left">Whether to skip writing the cargo lockfile back after resolving. You may want to set this if your dependency versions are maintained externally through a non-trivial set-up. But you probably don’t want to set this.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>False</code></td></tr>
@@ -3803,7 +3930,8 @@ crate.splicing_config(<a href="#crate.splicing_config-repositories">repositories
 <tr><td style="text-align: left"><a id="crate.from_specs-generate_build_scripts"></a>generate_build_scripts</td><td style="text-align: left">Whether or not to generate <a href="https://doc.rust-lang.org/cargo/reference/build-scripts.html">cargo build scripts</a> by default.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>True</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_specs-host_tools"></a>host_tools</td><td style="text-align: left">The <code>rust_host_tools</code> repository to use.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">Label</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>"@@rules_rust++rust_host_tools+rust_host_tools//:rust_host_tools"</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_specs-isolated"></a>isolated</td><td style="text-align: left">If true, <code>CARGO_HOME</code> will be overwritten to a directory within the generated repository in order to prevent other uses of Cargo from impacting having any effect on the generated targets produced by this rule. For users who either have multiple <code>crate_repository</code> definitions in a WORKSPACE or rapidly re-pin dependencies, setting this to false may improve build times. This variable is also controlled by <code>CARGO_BAZEL_ISOLATED</code> environment variable.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>True</code></td></tr>
-<tr><td style="text-align: left"><a id="crate.from_specs-lockfile"></a>lockfile</td><td style="text-align: left">The path to a file to use for reproducible renderings. If set, this file must exist within the workspace (but can be empty) before this rule will work.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">Label</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="crate.from_specs-lockfile"></a>lockfile</td><td style="text-align: left">The path to a file to use for reproducible renderings. If set, this file must exist within the workspace (but can be empty) before this rule will work. Without one the resolution is kept in the extension’s facts in <code>MODULE.bazel.lock</code> instead, and redone only when its inputs change. Repositories of other modules must have one.</td><td style="text-align: left"><a href="https://bazel.build/concepts/labels">Label</a></td><td style="text-align: left">optional</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="crate.from_specs-lockfile_mode"></a>lockfile_mode</td><td style="text-align: left">What to do when <code>lockfile</code> no longer matches its inputs. <code>error</code> fails with instructions to repin. <code>update</code> regenerates it in place, but only when the lockfile’s recorded <code>inputs</code> say what changed: a manifest, the <code>Cargo.lock</code>, an annotation. A lockfile which is out of date for no recorded reason, was edited by hand, or predates recorded inputs is an error in either mode. <code>auto</code> (the default) is <code>update</code> where Bazel records the lockfile’s checksum among the extension’s facts in <code>MODULE.bazel.lock</code>, so that <code>--lockfile_mode=error</code> fails a build which had to regenerate it, and <code>error</code> elsewhere: under <code>WORKSPACE</code> and in a Bazel without facts. <code>CARGO_BAZEL_LOCKFILE_MODE</code> overrides this for every repository, for a CI which keeps no <code>MODULE.bazel.lock</code>. Repositories of other modules are never regenerated.</td><td style="text-align: left">String</td><td style="text-align: left">optional</td><td style="text-align: left"><code>"auto"</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_specs-resolver"></a>resolver</td><td style="text-align: left">The resolver computing each crate’s features and dependencies per platform. <code>cargo</code> runs Cargo’s own feature resolver in-process. <code>cargo_tree</code> parses <code>cargo tree</code> output through a rustc wrapper, as releases before the in-process resolver did; it is an opt-out kept for one release in case the new resolver has a defect, and changing it repins.</td><td style="text-align: left">String</td><td style="text-align: left">optional</td><td style="text-align: left"><code>"cargo"</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_specs-skip_cargo_lockfile_overwrite"></a>skip_cargo_lockfile_overwrite</td><td style="text-align: left">Whether to skip writing the cargo lockfile back after resolving. You may want to set this if your dependency versions are maintained externally through a non-trivial set-up. But you probably don’t want to set this.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>False</code></td></tr>
 <tr><td style="text-align: left"><a id="crate.from_specs-strip_internal_dependencies_from_cargo_lockfile"></a>strip_internal_dependencies_from_cargo_lockfile</td><td style="text-align: left">Whether to strip internal dependencies from the cargo lockfile. You may want to use this if you want to maintain a cargo lockfile for bazel only. Bazel only requires external dependencies to be present in the lockfile. By removing internal dependencies, the lockfile changes less frequently which reduces merge conflicts in other lockfiles where the cargo lockfile’s sha is stored.</td><td style="text-align: left">Boolean</td><td style="text-align: left">optional</td><td style="text-align: left"><code>False</code></td></tr>
