@@ -1,6 +1,5 @@
 {
-  "checksum": "c47d3ff01a8287183de34254c3bf931c68d3c3ef0aa475d826ada739e91b771e",
-  "conditions": {},
+  "checksum": "2075a7b0e629a16a1a196cee47243d94af7b90a01a70f8a37aac11f1caaf2e37",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
@@ -9,15 +8,12 @@
         ],
         "edition": "2018"
       },
-      "library_target_name": "direct_cargo_bazel_deps",
-      "name": "direct-cargo-bazel-deps",
       "repository": null,
       "targets": [
         {
           "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
         }
-      ],
-      "version": "0.0.1"
+      ]
     },
     "test_data_passing_crate 0.1.0": {
       "build_script_attrs": {},
@@ -25,10 +21,7 @@
         "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "test_data_passing_crate",
       "license": "Apache-2.0",
-      "license_ids": ["Apache-2.0"],
-      "name": "test_data_passing_crate",
       "package_url": "https://github.com/bazelbuild/rules_rust",
       "repository": {
         "Http": {
@@ -43,8 +36,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "0.1.0"
+      ]
     }
   },
   "direct_deps": ["test_data_passing_crate 0.1.0"],
@@ -56,7 +48,7 @@
     "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:f5e963424435ca30855e7241188f4cb0e449fa2b1098c0108fb3e1e841361075",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:4f26051e90d040fbcf14f1649b64f11b155a390eb11390e1505c97848cc5b374",
+    "resolution": "sha256:4fbdba46abb5417d80d079272da77b45a86b80de9d9b5e25dec125bdce0b4629",
     "resolver_version": "2",
     "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
     "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
