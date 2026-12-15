@@ -13,7 +13,7 @@ load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerGroupInfo", "RustAn
 load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS")
 
 # buildifier: disable=bzl-visibility
-load("@rules_rust//rust/private:rust_analyzer.bzl", "write_rust_analyzer_spec_file")
+load("@rules_rust//rust/private:rust_analyzer_info.bzl", "write_rust_analyzer_spec_file")
 
 # buildifier: disable=bzl-visibility
 load("@rules_rust//rust/private:rustc.bzl", "rustc_compile_action")
