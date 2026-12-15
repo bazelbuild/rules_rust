@@ -94,6 +94,11 @@ def _resolve_repository_template(
 
     return template
 
+# rules_rust can not see the repositories of the `rust` extension, so the
+# default can not name one of them. `rust_host_tools` is one repository holding
+# both tools, which rules_rust's `MODULE.bazel` makes visible.
+_DEFAULT_TOOL_TEMPLATE = "@rust_host_tools//:bin/{tool}"
+
 def get_rust_tools(
         *,
         cargo_template,
@@ -106,7 +111,9 @@ def get_rust_tools(
 
     Args:
         cargo_template (str): A template used to identify the label of the host `cargo` binary.
+            When empty, `@rust_host_tools//:bin/{tool}` is used.
         rustc_template (str): A template used to identify the label of the host `rustc` binary.
+            When empty, `@rust_host_tools//:bin/{tool}` is used.
         host_triple (struct): The host's triple. See `@rules_rust//rust/platform:triple.bzl`.
         channel (str): The Rust toolchain channel.
         version (str): The version (or iso date in case of beta or nightly channels) of Cargo+Rustc to use.
@@ -118,6 +125,12 @@ def get_rust_tools(
     """
     extension = system_to_binary_ext(host_triple.system)
 
+    # `rust_host_tools` keeps its literal name, so a default is never compressed.
+    cargo_compress = compress_windows_names and bool(cargo_template)
+    cargo_template = cargo_template or _DEFAULT_TOOL_TEMPLATE
+    rustc_compress = compress_windows_names and bool(rustc_template)
+    rustc_template = rustc_template or _DEFAULT_TOOL_TEMPLATE
+
     cargo_label = Label(_resolve_repository_template(
         template = cargo_template,
         version = version,
@@ -128,7 +141,7 @@ def get_rust_tools(
         system = host_triple.system,
         abi = host_triple.abi,
         tool = "cargo" + extension,
-        compress_windows_names = compress_windows_names,
+        compress_windows_names = cargo_compress,
     ))
 
     rustc_label = Label(_resolve_repository_template(
@@ -141,7 +154,7 @@ def get_rust_tools(
         system = host_triple.system,
         abi = host_triple.abi,
         tool = "rustc" + extension,
-        compress_windows_names = compress_windows_names,
+        compress_windows_names = rustc_compress,
     ))
 
     return struct(

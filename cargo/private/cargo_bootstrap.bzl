@@ -195,6 +195,12 @@ def _detect_changes(repository_ctx):
     if repository_ctx.attr.cargo_config:
         repository_ctx.watch(repository_ctx.attr.cargo_config)
 
+_DEFAULT_TEMPLATE_DOC = (
+    "Defaults to `@rust_host_tools//:bin/{tool}`, which holds rules_rust's default Rust version and ignores " +
+    "`version`. Templates are resolved from rules_rust, so an explicit one must name a repository " +
+    "rules_rust can see, or use a canonical repository name."
+)
+
 def _cargo_bootstrap_repository_impl(repository_ctx):
     # Pretend to Bazel that this rule's input files have been used, so that it will re-run the rule if they change.
     _detect_changes(repository_ctx)
@@ -335,18 +341,18 @@ cargo_bootstrap_repository = repository_rule(
                 "The template to use for finding the host `cargo` binary. `{version}` (eg. '1.53.0'), " +
                 "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
                 "`{system}` (eg. 'darwin'), `{channel}` (eg. 'stable'), and `{tool}` (eg. 'rustc.exe') will be " +
-                "replaced in the string if present."
+                "replaced in the string if present. " + _DEFAULT_TEMPLATE_DOC
             ),
-            default = "@rust_{system}_{arch}__{channel}__cargo//:bin/{tool}",
+            default = "",
         ),
         "rust_toolchain_rustc_template": attr.string(
             doc = (
                 "The template to use for finding the host `rustc` binary. `{version}` (eg. '1.53.0'), " +
                 "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
                 "`{system}` (eg. 'darwin'), `{channel}` (eg. 'stable'), and `{tool}` (eg. 'rustc.exe') will be " +
-                "replaced in the string if present."
+                "replaced in the string if present. " + _DEFAULT_TEMPLATE_DOC
             ),
-            default = "@rust_{system}_{arch}__{channel}__rustc//:bin/{tool}",
+            default = "",
         ),
         "srcs": attr.label_list(
             doc = "Source files of the crate to build. Passing source files here can be used to trigger rebuilds when changes are made",
