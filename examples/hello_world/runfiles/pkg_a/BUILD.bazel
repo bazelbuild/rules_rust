@@ -1,4 +1,4 @@
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 rust_binary(
     name = "say_hello",
@@ -17,7 +17,7 @@ rust_library(
     },
     visibility = ["//visibility:public"],
     deps = [
-        "//rust/runfiles",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

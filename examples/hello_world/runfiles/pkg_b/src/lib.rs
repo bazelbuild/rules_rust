@@ -8,7 +8,7 @@ use runfiles::{rlocation, Runfiles};
 
 /// The rlocation path of the `pkg_a_binary` binary, with the host's executable suffix.
 pub fn pkg_a_binary_rlocationpath() -> String {
-    format!("_main/test/runfiles/pkg_a/pkg_a_binary{EXE_SUFFIX}")
+    format!("_main/runfiles/pkg_a/pkg_a_binary{EXE_SUFFIX}")
 }
 
 pub fn invoke_say_hello_binary_with_path() {
@@ -49,7 +49,7 @@ pub fn invoke_pkg_a_binary_with_late_join() {
         return;
     }
     let r = Runfiles::create().unwrap();
-    let bin_folder = rlocation!(r, "_main/test/runfiles/pkg_a").unwrap();
+    let bin_folder = rlocation!(r, "_main/runfiles/pkg_a").unwrap();
 
     let bin = bin_folder.join(format!("pkg_a_binary{EXE_SUFFIX}"));
     println!("Invoking pkg_a binary with late join: {}", bin.display());

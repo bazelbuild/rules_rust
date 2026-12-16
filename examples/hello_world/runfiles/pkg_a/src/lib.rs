@@ -12,7 +12,7 @@ use runfiles::{rlocation, Runfiles};
 
 /// The rlocation path of the `say_hello` binary, with the host's executable suffix.
 pub fn say_hello_rlocationpath() -> String {
-    format!("_main/test/runfiles/pkg_a/say_hello{EXE_SUFFIX}")
+    format!("_main/runfiles/pkg_a/say_hello{EXE_SUFFIX}")
 }
 
 /// Whether the runfiles library will resolve paths through a manifest, in
@@ -71,7 +71,7 @@ pub fn invoke_say_hello_with_late_join() {
         return;
     }
     let r = Runfiles::create().unwrap();
-    let bin_folder = rlocation!(r, "_main/test/runfiles/pkg_a").unwrap();
+    let bin_folder = rlocation!(r, "_main/runfiles/pkg_a").unwrap();
 
     let bin = bin_folder.join(format!("say_hello{EXE_SUFFIX}"));
     println!(

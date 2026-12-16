@@ -115,10 +115,6 @@ tasks:
     post_shell_commands: *coverage_validation_post_shell_commands
     run_targets:
       - //test:query_test_binary
-      # Runfiles lookups from `bazel run`, where a `MANIFEST` sits next to the
-      # runfiles tree, differ from those under `bazel test`.
-      - //test/runfiles/pkg_a:pkg_a_binary
-      - //test/runfiles/pkg_b:pkg_b_binary
   rbe_ubuntu2204:
     shell_commands:
       - sed -i 's/^# load("@bazel_ci_rules/load("@bazel_ci_rules/' WORKSPACE.bazel
@@ -1032,6 +1028,10 @@ tasks:
     run_targets:
       - "//third-party-in-workspace:vendor"
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
+      # Runfiles lookups from `bazel run`, where a `MANIFEST` sits next to the
+      # runfiles tree, differ from those under `bazel test`.
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     test_targets:
       - "//..."
   example_hello_world_linux_minimum_bazel:
