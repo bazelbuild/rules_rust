@@ -43,6 +43,7 @@ load(
     "third_party_dir",
     "toolchain_generated_sysroot",
     "toolchain_linker_preference",
+    "toolchain_linker_wrapper",
     "unpretty",
     "zself_profile_events",
 )
@@ -61,6 +62,7 @@ bzl_library(
     visibility = ["//rust:__pkg__"],
     deps = [
         "//rust/private:bzl_lib",
+        "@bazel_features//:features",
         "@bazel_skylib//rules:common_settings",
     ],
 )
@@ -146,6 +148,8 @@ third_party_dir()
 toolchain_generated_sysroot()
 
 toolchain_linker_preference()
+
+toolchain_linker_wrapper()
 
 unpretty()
 
