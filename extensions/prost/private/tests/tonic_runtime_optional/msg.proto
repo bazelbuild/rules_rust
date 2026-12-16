@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package tonic_runtime_optional;
+
+message Msg {
+    string name = 1;
+}

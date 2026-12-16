@@ -453,9 +453,10 @@ def _rlocationpath(file, workspace_name):
     return "{}/{}".format(workspace_name, file.short_path)
 
 def _rust_prost_toolchain_impl(ctx):
-    tonic_attrs = [ctx.attr.tonic_plugin_flag, ctx.attr.tonic_plugin, ctx.attr.tonic_runtime]
-    if any(tonic_attrs) and not all(tonic_attrs):
-        fail("When one tonic attribute is added, all must be added")
+    if ctx.attr.tonic_runtime and not ctx.attr.tonic_plugin:
+        fail("tonic_runtime requires tonic_plugin")
+    if ctx.attr.tonic_plugin and not ctx.attr.tonic_plugin_flag:
+        fail("tonic_plugin requires tonic_plugin_flag")
 
     proto_toolchain = proto_toolchains.find_toolchain(
         ctx,
@@ -565,7 +566,7 @@ Make variables to targets which list `@rules_rust_prost//:toolchain_type` in
             default = "--plugin=protoc-gen-tonic=%s",
         ),
         "tonic_runtime": attr.label(
-            doc = "The Tonic runtime crates to use.",
+            doc = "The Tonic runtime crates to add to every generated crate. When unset, only crates whose `proto_library` lists a `rust_prost_transform` with the Tonic runtime in its `deps` get it.",
             providers = [[rust_common.crate_info], [rust_common.crate_group_info]],
             aspects = [rust_analyzer_aspect],
         ),
