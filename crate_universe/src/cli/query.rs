@@ -28,6 +28,11 @@ pub struct QueryOptions {
     #[clap(long)]
     pub splicing_manifest: PathBuf,
 
+    /// Only check that this version of `cargo-bazel` can read the lockfile;
+    /// its digest is not compared.
+    #[clap(long)]
+    pub load_only: bool,
+
     /// A rustc to ask for the `rustc --print=cfg` values of the platforms, in
     /// place of the `rustc-cfgs` tables. Checking a digest reads them.
     #[clap(long)]
@@ -96,8 +101,16 @@ fn check(opt: QueryOptions) -> Result<std::result::Result<(), Stale>> {
     // Deserialize it so we can easily compare it with
     let lockfile: Context = match parse_lockfile(&content) {
         Ok(ctx) => ctx,
-        Err(_) => bail!("Could not load lockfile"),
+        Err(e) => bail!(
+            "Could not load lockfile `{}`: {}",
+            opt.lockfile.display(),
+            e
+        ),
     };
+
+    if opt.load_only {
+        return Ok(Ok(()));
+    }
 
     // Check to see if a digest has been set
     let digest = match &lockfile.checksum {
