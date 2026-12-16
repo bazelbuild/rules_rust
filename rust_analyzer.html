@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-78dd7269.js";
+            window.path_to_searchindex_js = "searchindex-b5ade0f7.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -237,7 +237,7 @@ same keys via plugin-specific config files.</p>
 <tr><td><code>--per-package-workspaces</code> / <code>--no-per-package-workspaces</code></td><td>Opt this developer in/out of per-package workspace splitting (see below).</td></tr>
 <tr><td><code>--clippy</code> / <code>--no-clippy</code></td><td>Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc’s.</td></tr>
 <tr><td><code>--root-target-query &lt;query&gt;</code></td><td>Set the <code>bazel query</code> expression whole-workspace discovery uses instead of <code>//...</code> (see below). Pass <code>''</code> to clear it.</td></tr>
-<tr><td><code>--clean</code></td><td>Delete <code>&lt;launcher-dir&gt;/cache/</code> before running the rest of setup. See Troubleshooting.</td></tr>
+<tr><td><code>--clean</code></td><td>Wipe the analyzer’s Bazel server before running the rest of setup. See Troubleshooting.</td></tr>
 </tbody>
 </table>
 </div>
@@ -303,7 +303,7 @@ codelens runnables.</p>
 <h2 id="troubleshooting"><a class="header" href="#troubleshooting">Troubleshooting</a></h2>
 <h3 id="symbols--deps-look-wrong"><a class="header" href="#symbols--deps-look-wrong">Symbols / deps look wrong</a></h3>
 <p>Restart rust-analyzer (or save a <code>BUILD</code> file). If that doesn’t fix
-it, re-run setup with <code>--clean</code> to nuke the discovery cache:</p>
+it, re-run setup with <code>--clean</code> to wipe the analyzer’s Bazel server:</p>
 <pre><code>bazel run @rules_rust//tools/rust_analyzer:setup -- --clean vscode
 </code></pre>
 <p>Works with any subcommand (<code>vscode</code> / <code>neovim</code> / <code>helix</code> / <code>print</code>).</p>
