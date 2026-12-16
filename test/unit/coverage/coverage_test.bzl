@@ -1,7 +1,7 @@
 """The collector runs with the test, which can have its own execution platform."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 
 _CollectorInfo = provider(
     "The configured collector and expected execution platform output root.",
@@ -34,30 +34,42 @@ collector_probe = rule(
     },
 )
 
-def _collector_platform_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    collector = analysistest.target_under_test(env)[_CollectorInfo]
-    asserts.true(env, collector.path.startswith(collector.expected_root + "/"), "Coverage collector must use the test execution platform: " + collector.path + " (expected " + collector.expected_root + ")")
-    return analysistest.end(env)
+def _collector_platform_test_impl(env, target):
+    collector = target[_CollectorInfo]
+    env.expect.where(
+        detail = "Coverage collector must use the test execution platform: {} (expected {})".format(
+            collector.path,
+            collector.expected_root,
+        ),
+    ).that_bool(collector.path.startswith(collector.expected_root + "/")).equals(True)
 
-collector_platform_test = analysistest.make(
-    _collector_platform_test_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:extra_execution_platforms": [
-            str(Label(":compiler_platform")),
-            str(Label(":test_platform")),
-        ],
-        "//command_line_option:platforms": str(Label(":test_platform")),
-        # Inspect the collector without requesting the synthetic fixture's
-        # executable and tools as coverage report metadata.
-        str(Label("//rust/settings:experimental_use_coverage_metadata_files")): False,
-    } | ({
-        str(Label("@bazel_tools//tools/test:incompatible_use_default_test_toolchain")): True,
-    } if bazel_features.toolchains.has_default_test_toolchain_type else {
-        # The default test toolchain picks the test execution platform. Bazel 10
-        # removed this flag, which only applies to the legacy test exec group.
-        # https://github.com/bazelbuild/bazel/commit/32f9cf1893
-        "//command_line_option:use_target_platform_for_tests": False,
-    }),
-)
+def collector_platform_test(name, target):
+    """Verify the coverage collector uses the test execution platform.
+
+    Args:
+        name: Name of the test target.
+        target: The collector_probe target under test.
+    """
+    analysis_test(
+        name = name,
+        impl = _collector_platform_test_impl,
+        target = target,
+        config_settings = {
+            "//command_line_option:collect_code_coverage": True,
+            "//command_line_option:extra_execution_platforms": [
+                str(Label(":compiler_platform")),
+                str(Label(":test_platform")),
+            ],
+            "//command_line_option:platforms": str(Label(":test_platform")),
+            # Inspect the collector without requesting the synthetic fixture's
+            # executable and tools as coverage report metadata.
+            str(Label("//rust/settings:experimental_use_coverage_metadata_files")): False,
+        } | ({
+            str(Label("@bazel_tools//tools/test:incompatible_use_default_test_toolchain")): True,
+        } if bazel_features.toolchains.has_default_test_toolchain_type else {
+            # The default test toolchain picks the test execution platform. Bazel 10
+            # removed this flag, which only applies to the legacy test exec group.
+            # https://github.com/bazelbuild/bazel/commit/32f9cf1893
+            "//command_line_option:use_target_platform_for_tests": False,
+        }),
+    )

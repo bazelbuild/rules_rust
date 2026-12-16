@@ -1,50 +1,49 @@
 """Starlark unit tests for the bootstrap process wrapper"""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load("//test/unit:common.bzl", "assert_action_mnemonic")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 
-def _enable_sh_toolchain_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+def _enable_sh_toolchain_test_impl(env, target):
+    expected_mnemonic = "ExecutableSymlink" if env.ctx.attr.expected_ext == ".bat" else "TemplateExpand"
+    env.expect.that_action(target.actions[0]).mnemonic().equals(expected_mnemonic)
 
-    if ctx.attr.expected_ext == ".bat":
-        assert_action_mnemonic(env, target.actions[0], "ExecutableSymlink")
-    else:
-        assert_action_mnemonic(env, target.actions[0], "TemplateExpand")
+def _disable_sh_toolchain_test_impl(env, target):
+    env.expect.that_action(target.actions[0]).mnemonic().equals("ExecutableSymlink")
 
-    return analysistest.end(env)
+def _enable_sh_toolchain_test(name):
+    analysis_test(
+        name = name,
+        impl = _enable_sh_toolchain_test_impl,
+        target = Label("//util/process_wrapper:bootstrap_process_wrapper"),
+        config_settings = {
+            str(Label("//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper")): True,
+        },
+        attrs = {
+            "expected_ext": attr.string(
+                doc = "The expected extension for the bootstrap script.",
+                mandatory = True,
+                values = [
+                    ".bat",
+                    ".sh",
+                ],
+            ),
+        },
+        attr_values = {
+            "expected_ext": select({
+                "@platforms//os:windows": ".bat",
+                "//conditions:default": ".sh",
+            }),
+        },
+    )
 
-_enable_sh_toolchain_test = analysistest.make(
-    _enable_sh_toolchain_test_impl,
-    config_settings = {
-        str(Label("//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper")): True,
-    },
-    attrs = {
-        "expected_ext": attr.string(
-            doc = "The expected extension for the bootstrap script.",
-            mandatory = True,
-            values = [
-                ".bat",
-                ".sh",
-            ],
-        ),
-    },
-)
-
-def _disable_sh_toolchain_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-
-    assert_action_mnemonic(env, target.actions[0], "ExecutableSymlink")
-
-    return analysistest.end(env)
-
-_disable_sh_toolchain_test = analysistest.make(
-    _disable_sh_toolchain_test_impl,
-    config_settings = {
-        str(Label("//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper")): False,
-    },
-)
+def _disable_sh_toolchain_test(name):
+    analysis_test(
+        name = name,
+        impl = _disable_sh_toolchain_test_impl,
+        target = Label("//util/process_wrapper:bootstrap_process_wrapper"),
+        config_settings = {
+            str(Label("//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper")): False,
+        },
+    )
 
 def process_wrapper_bootstrap_test_suite(name, **kwargs):
     """Entry-point macro called from the BUILD file.
@@ -53,20 +52,8 @@ def process_wrapper_bootstrap_test_suite(name, **kwargs):
         name (str): Name of the macro.
         **kwargs (dict): Additional keyword arguments.
     """
-
-    _enable_sh_toolchain_test(
-        name = "enable_sh_toolchain_test",
-        target_under_test = Label("//util/process_wrapper:bootstrap_process_wrapper"),
-        expected_ext = select({
-            "@platforms//os:windows": ".bat",
-            "//conditions:default": ".sh",
-        }),
-    )
-
-    _disable_sh_toolchain_test(
-        name = "disable_sh_toolchain_test",
-        target_under_test = Label("//util/process_wrapper:bootstrap_process_wrapper"),
-    )
+    _enable_sh_toolchain_test(name = "enable_sh_toolchain_test")
+    _disable_sh_toolchain_test(name = "disable_sh_toolchain_test")
 
     native.test_suite(
         name = name,
