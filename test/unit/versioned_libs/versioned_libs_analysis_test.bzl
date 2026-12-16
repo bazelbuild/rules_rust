@@ -1,226 +1,222 @@
 """Analysis tests for getting the link name of a versioned library."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_import")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_shared_library")
 
 LIBNAMES = ["sterling", "cheryl", "lana", "pam", "malory", "cyril"]
 
-def _is_in_argv(argv, version = None):
-    return any(["-ldylib={}{}".format(name, version or "") in argv for name in LIBNAMES])
+def _dylib_flag_matcher(version = ""):
+    return matching.is_in(["-ldylib={}{}".format(name, version) for name in LIBNAMES])
 
-def _no_version_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    argv = tut.actions[0].argv
-
-    asserts.true(env, _is_in_argv(argv))
-
-    return analysistest.end(env)
-
-def _prefix_version_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    argv = tut.actions[0].argv
-
-    asserts.true(env, _is_in_argv(argv, "3.8"))
-
-    return analysistest.end(env)
-
-def _suffix_version_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    argv = tut.actions[0].argv
-
-    asserts.true(env, _is_in_argv(argv))
-
-    return analysistest.end(env)
-
-no_version_test = analysistest.make(_no_version_test_impl)
-prefix_version_test = analysistest.make(_prefix_version_test_impl)
-suffix_version_test = analysistest.make(_suffix_version_test_impl)
-
-def _test_linux():
-    rust_shared_library(
-        name = "linux_no_version",
-        srcs = ["a.rs"],
-        edition = "2018",
-        deps = [":import_libsterling.so"],
-        target_compatible_with = ["@platforms//os:linux"],
+def _no_version_test_impl(env, target):
+    env.expect.that_target(target).action_named("Rustc").argv().contains_predicate(
+        _dylib_flag_matcher(),
     )
-    cc_import(
-        name = "import_libsterling.so",
-        shared_library = "libsterling.so",
+
+def _prefix_version_test_impl(env, target):
+    env.expect.that_target(target).action_named("Rustc").argv().contains_predicate(
+        _dylib_flag_matcher("3.8"),
     )
-    cc_binary(
+
+def _linux_no_version_test(name):
+    util.helper_target(
+        cc_binary,
         name = "libsterling.so",
         srcs = ["b.c"],
         linkshared = True,
     )
-    no_version_test(
-        name = "linux_no_version_test",
-        target_under_test = ":linux_no_version",
-        target_compatible_with = ["@platforms//os:linux"],
+    util.helper_target(
+        cc_import,
+        name = name + "_import_libsterling.so",
+        shared_library = ":libsterling.so",
     )
-
-    rust_shared_library(
-        name = "linux_suffix_version",
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_lib",
         srcs = ["a.rs"],
         edition = "2018",
-        deps = [":import_libcheryl.so.3.8", ":import_libcheryl.so"],
+        deps = [":" + name + "_import_libsterling.so"],
         target_compatible_with = ["@platforms//os:linux"],
     )
-    cc_import(
-        name = "import_libcheryl.so.3.8",
-        shared_library = "libcheryl.so.3.8",
+    analysis_test(
+        name = name,
+        impl = _no_version_test_impl,
+        target = ":" + name + "_lib",
     )
-    cc_binary(
+
+def _linux_suffix_version_test(name):
+    util.helper_target(
+        cc_binary,
         name = "libcheryl.so.3.8",
         srcs = ["b.c"],
         linkshared = True,
     )
-    cc_import(
-        name = "import_libcheryl.so",
-        shared_library = "libcheryl.so",
-    )
-    copy_file(
-        name = "copy_unversioned",
+    util.helper_target(
+        copy_file,
+        name = name + "_copy_unversioned",
         src = ":libcheryl.so.3.8",
         out = "libcheryl.so",
     )
-    suffix_version_test(
-        name = "linux_suffix_version_test",
-        target_under_test = ":linux_suffix_version",
-        target_compatible_with = ["@platforms//os:linux"],
+    util.helper_target(
+        cc_import,
+        name = name + "_import_libcheryl.so.3.8",
+        shared_library = ":libcheryl.so.3.8",
     )
-
-    return [
-        ":linux_no_version_test",
-        ":linux_suffix_version_test",
-    ]
-
-def _test_macos():
-    rust_shared_library(
-        name = "no_version",
+    util.helper_target(
+        cc_import,
+        name = name + "_import_libcheryl.so",
+        shared_library = ":libcheryl.so",
+    )
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_lib",
         srcs = ["a.rs"],
         edition = "2018",
-        deps = [":import_liblana.dylib"],
-        target_compatible_with = ["@platforms//os:macos"],
+        deps = [
+            ":" + name + "_import_libcheryl.so.3.8",
+            ":" + name + "_import_libcheryl.so",
+        ],
+        target_compatible_with = ["@platforms//os:linux"],
     )
-    cc_import(
-        name = "import_liblana.dylib",
-        shared_library = "liblana.dylib",
+    analysis_test(
+        name = name,
+        impl = _no_version_test_impl,
+        target = ":" + name + "_lib",
     )
-    cc_binary(
+
+def _macos_no_version_test(name):
+    util.helper_target(
+        cc_binary,
         name = "liblana.dylib",
         srcs = ["b.c"],
         linkshared = True,
     )
-    no_version_test(
-        name = "macos_no_version_test",
-        target_under_test = ":no_version",
-        target_compatible_with = ["@platforms//os:macos"],
+    util.helper_target(
+        cc_import,
+        name = name + "_import_liblana.dylib",
+        shared_library = ":liblana.dylib",
     )
-
-    rust_shared_library(
-        name = "prefix_version",
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_lib",
         srcs = ["a.rs"],
         edition = "2018",
-        deps = [":import_libpam3.8.dylib"],
+        deps = [":" + name + "_import_liblana.dylib"],
         target_compatible_with = ["@platforms//os:macos"],
     )
-    cc_import(
-        name = "import_libpam3.8.dylib",
-        shared_library = "libpam3.8.dylib",
+    analysis_test(
+        name = name,
+        impl = _no_version_test_impl,
+        target = ":" + name + "_lib",
     )
-    cc_binary(
+
+def _macos_prefix_version_test(name):
+    util.helper_target(
+        cc_binary,
         name = "libpam3.8.dylib",
         srcs = ["b.c"],
         linkshared = True,
     )
-    prefix_version_test(
-        name = "macos_prefix_version_test",
-        target_under_test = ":prefix_version",
-        target_compatible_with = ["@platforms//os:macos"],
+    util.helper_target(
+        cc_import,
+        name = name + "_import_libpam3.8.dylib",
+        shared_library = ":libpam3.8.dylib",
     )
-
-    return [
-        ":macos_no_version_test",
-        ":macos_prefix_version_test",
-    ]
-
-def _test_windows():
-    rust_shared_library(
-        name = "windows_no_version",
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_lib",
         srcs = ["a.rs"],
         edition = "2018",
-        deps = [":import_malory.dll"],
-        target_compatible_with = ["@platforms//os:windows"],
+        deps = [":" + name + "_import_libpam3.8.dylib"],
+        target_compatible_with = ["@platforms//os:macos"],
     )
-    cc_import(
-        name = "import_malory.dll",
-        interface_library = ":malory.lib",
-        shared_library = "malory.dll",
+    analysis_test(
+        name = name,
+        impl = _prefix_version_test_impl,
+        target = ":" + name + "_lib",
     )
-    cc_binary(
+
+def _windows_no_version_test(name):
+    util.helper_target(
+        cc_binary,
         name = "malory.dll",
         srcs = ["b.c"],
         linkshared = True,
     )
-    native.filegroup(
-        name = "malory_interface_lib",
+    util.helper_target(
+        native.filegroup,
+        name = name + "_malory_interface_lib",
         srcs = [":malory.dll"],
         output_group = "interface_library",
     )
-    copy_file(
-        name = "copy_malory_interface_lib",
-        src = ":malory_interface_lib",
+    util.helper_target(
+        copy_file,
+        name = name + "_copy_malory_interface_lib",
+        src = ":" + name + "_malory_interface_lib",
         out = "malory.lib",
     )
-    no_version_test(
-        name = "windows_no_version_test",
-        target_under_test = ":windows_no_version",
-        target_compatible_with = ["@platforms//os:windows"],
+    util.helper_target(
+        cc_import,
+        name = name + "_import_malory.dll",
+        interface_library = ":malory.lib",
+        shared_library = ":malory.dll",
     )
-
-    rust_shared_library(
-        name = "windows_prefix_version",
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_lib",
         srcs = ["a.rs"],
         edition = "2018",
-        deps = [":import_cyril3.8.dll"],
+        deps = [":" + name + "_import_malory.dll"],
         target_compatible_with = ["@platforms//os:windows"],
     )
-    cc_import(
-        name = "import_cyril3.8.dll",
-        interface_library = ":cyril3.8.lib",
-        shared_library = "cyril3.8.dll",
+    analysis_test(
+        name = name,
+        impl = _no_version_test_impl,
+        target = ":" + name + "_lib",
     )
-    cc_binary(
+
+def _windows_prefix_version_test(name):
+    util.helper_target(
+        cc_binary,
         name = "cyril3.8.dll",
         srcs = ["b.c"],
         linkshared = True,
     )
-    native.filegroup(
-        name = "cyril_interface_lib",
+    util.helper_target(
+        native.filegroup,
+        name = name + "_cyril_interface_lib",
         srcs = [":cyril3.8.dll"],
         output_group = "interface_library",
     )
-    copy_file(
-        name = "copy_cyril_interface_lib",
-        src = ":cyril_interface_lib",
+    util.helper_target(
+        copy_file,
+        name = name + "_copy_cyril_interface_lib",
+        src = ":" + name + "_cyril_interface_lib",
         out = "cyril3.8.lib",
     )
-    prefix_version_test(
-        name = "windows_prefix_version_test",
-        target_under_test = ":windows_prefix_version",
+    util.helper_target(
+        cc_import,
+        name = name + "_import_cyril3.8.dll",
+        interface_library = ":cyril3.8.lib",
+        shared_library = ":cyril3.8.dll",
+    )
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_lib",
+        srcs = ["a.rs"],
+        edition = "2018",
+        deps = [":" + name + "_import_cyril3.8.dll"],
         target_compatible_with = ["@platforms//os:windows"],
     )
-
-    return [
-        ":windows_no_version_test",
-        ":windows_prefix_version_test",
-    ]
+    analysis_test(
+        name = name,
+        impl = _prefix_version_test_impl,
+        target = ":" + name + "_lib",
+    )
 
 def versioned_libs_analysis_test_suite(name):
     """Analysis tests for getting the link name of a versioned library.
@@ -228,12 +224,14 @@ def versioned_libs_analysis_test_suite(name):
     Args:
         name: the test suite name
     """
-    tests = []
-    tests += _test_linux()
-    tests += _test_macos()
-    tests += _test_windows()
-
-    native.test_suite(
+    test_suite(
         name = name,
-        tests = tests,
+        tests = [
+            _linux_no_version_test,
+            _linux_suffix_version_test,
+            _macos_no_version_test,
+            _macos_prefix_version_test,
+            _windows_no_version_test,
+            _windows_prefix_version_test,
+        ],
     )

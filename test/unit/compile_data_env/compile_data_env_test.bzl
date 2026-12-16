@@ -1,4 +1,4 @@
-"""Test that $(location) in rustc_env expands compile_data targets in rust_test."""
+"""Test that location expansion in `rustc_env` resolves `compile_data` targets in `rust_test`."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")

@@ -1,3 +1,53 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_shared_library", "rust_test")
+load("//:defs.bzl", "rust_wasm_bindgen", "rust_wasm_bindgen_test")
 load(":runfiles_test.bzl", "runfiles_test_suite")
 
 runfiles_test_suite(name = "runfiles_test_suite")
+
+# `rust_library` is not executable so nothing creates a runfiles directory or
+# manifest for it. Its `data` has to arrive in the runfiles of whatever runs
+# it, where the runfiles library resolves it for native and wasm alike.
+rust_library(
+    name = "runfiles_lib",
+    srcs = ["runfiles_lib.rs"],
+    data = ["runfile_data.txt"],
+    edition = "2021",
+    rustc_env = {
+        "RUNFILE_DATA": "$(rlocationpath runfile_data.txt)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "runfiles_lib_data_native_test",
+    srcs = ["runfiles_test.rs"],
+    edition = "2021",
+    deps = [
+        ":runfiles_lib",
+    ],
+)
+
+rust_shared_library(
+    name = "runfiles_lib_data_wasm",
+    srcs = ["runfiles_test.rs"],
+    edition = "2021",
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+    deps = [
+        ":runfiles_lib",
+        "@rules_rust//rust/runfiles",
+        "@rules_rust_wasm_bindgen//3rdparty:wasm_bindgen",
+    ],
+)
+
+rust_wasm_bindgen(
+    name = "runfiles_lib_data_bindgen",
+    target = "web",
+    wasm_file = ":runfiles_lib_data_wasm",
+)
+
+rust_wasm_bindgen_test(
+    name = "runfiles_lib_data_wasm_test",
+    wasm = ":runfiles_lib_data_bindgen",
+)

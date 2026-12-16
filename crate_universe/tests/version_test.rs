@@ -5,12 +5,12 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 
 fn cargo_toml_path() -> PathBuf {
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     runfiles::rlocation!(r, env!("CARGO_TOML")).unwrap()
 }
 
 fn version_bzl_path() -> PathBuf {
-    let r = runfiles::Runfiles::create().unwrap();
+    let r = runfiles::Runfiles::current().unwrap();
     runfiles::rlocation!(r, env!("VERSION_BZL")).unwrap()
 }
 

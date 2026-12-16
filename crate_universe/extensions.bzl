@@ -19,6 +19,9 @@ There are some examples of using crate_universe with bzlmod in the [example fold
 3. [Crate reference](#crate)
    * [from_cargo](#from_cargo)
    * [from_specs](#from_specs)
+4. [Lockfiles](#lockfiles)
+    * [Repinning](#repinning)
+    * [Lockfile modes](#lockfile-modes)
 
 
 ## Setup
@@ -125,22 +128,8 @@ rust_binary(
 )
 ```
 
-You have to repin before your first build to ensure all Bazel targets for the macros
-are generated.
-
-Dependency syncing and updating is done in the repository rule which means it's done during the
-analysis phase of builds. As mentioned in the environments variable table above, the `CARGO_BAZEL_REPIN`
-(or `REPIN`) environment variables can be used to force the rule to update dependencies and potentially
-render a new lockfile. Given an instance of this repository rule named `crates`, the easiest way to
-repin dependencies is to run:
-
-```shell
-CARGO_BAZEL_REPIN=1 bazel sync --only=crates
-```
-
-This will result in all dependencies being updated for a project. The `CARGO_BAZEL_REPIN`
-environment variable can also be used to customize how dependencies are updated.
-For more details about repin, [please refer to the documentation](https://bazelbuild.github.io/rules_rust/crate_universe_workspace.html#crates_vendor).
+The first build resolves the workspace and writes the lockfiles. See [Lockfiles](#lockfiles)
+for what each file holds and how dependencies are repinned.
 
 ### Direct Dependencies
 
@@ -200,6 +189,11 @@ resolved it. Naming repositories narrows it to those, which must be the
 declaring module's. An annotation matching no crate of a repository it
 applies to fails the build, so none goes stale unnoticed.
 
+An annotation applies when a repository is rendered, not when it is pinned:
+changing one never repins, a lockfile holds none, and a dependency module's
+lockfile serves under any root. The labels an annotation names, in `patches`,
+`deps`, `build_script_data` and the like, resolve in the module declaring it.
+
 ### License metadata
 
 Every generated crate declares its identity and license through the
@@ -218,39 +212,37 @@ opting in.
 
 ### Binary Dependencies
 
-With cargo you `can install` binary dependencies (bindeps) as well with `cargo install` command.
-
-We don't have such easy facilities available in bazel besides specifying it as a dependency.
-To mimic cargo's bindeps feature we use the unstable feature called [artifact-dependencies](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html?highlight=feature#artifact-dependencies)
-which integrates well with bazel concepts.
-
-You could use the syntax specified in the above document to place it in `Cargo.toml`. For that you can consult the following [example](https://github.com/bazelbuild/rules_rust/blob/main/crate_universe/tests/integration/cargo_bindeps/MODULE.bazel).
-
-This method has the following consequences:
-* if you use shared dependency tree with your project these binary dependencies will interfere with yours (may conflict)
-* you have to use  nightly `host_tools` to generate dependencies because
-
-Alternatively you can specify this in a separate `repo` with `cargo.from_specs` syntax:
+A crate which ships only binaries, `bindgen-cli` or `cargo-machete` for example, is declared
+like any other dependency, in `Cargo.toml` or as a `crate.spec`, and `gen_binaries` or
+`gen_all_binaries` on its annotation renders its binaries. `cargo metadata` drops such a crate
+for having no library target, so crate_universe reads it back from the source Cargo already
+downloaded. No nightly toolchain is needed. The crate must come from a registry; git and path
+sources are not supported.
 
 ```python
 bindeps = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
-bindeps.spec(package = "cargo-machete", version = "=0.7.0", artifact = "bin")
+bindeps.spec(package = "cargo-machete", version = "0.7.0")
 bindeps.annotation(crate = "cargo-machete", gen_all_binaries = True)
 
 bindeps.from_specs(
   name = "bindeps",
-  host_tools = "@rust_host_tools_nightly",
 )
 
 use_repo(bindeps, "bindeps")
 ```
 
-You can run the specified binary dependency with the following command or create additional more complex rules on top of it.
+Each binary is a target of the hub, to run or to depend on from a rule:
 
 ```bash
-bazel run @bindeps//:cargo-machete__cargo-machete
+bazel run @bindeps//cargo-machete__cargo-machete
 ```
+
+Cargo's unstable [artifact dependencies](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#artifact-dependencies),
+`artifact = "bin"` on a spec or in `Cargo.toml`, are supported as well, for a build script or a
+library which needs the binary of another package. `-Zbindeps` needs a nightly Cargo, so such a
+hub sets `host_tools` to a nightly toolchain, as `crate_universe/tests/integration/cargo_bindeps`
+does.
 
 Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.
@@ -411,6 +403,132 @@ Now, you can build the project as usual.
 
 There are some more examples of using crate_universe with bzlmod in the [example folder](https://github.com/bazelbuild/rules_rust/blob/main/examples/).
 
+
+## Lockfiles
+
+Three files can pin a `crate_universe` repository. Each has one job.
+
+| File | Attribute | Owner | What it holds |
+| --- | --- | --- | --- |
+| `Cargo.lock` | `cargo_lockfile` | Cargo | The exact version and checksum of every crate. This is the only file which decides which crates are used. |
+| `cargo-bazel-lock.json` | `lockfile` | `crate_universe` | What Cargo resolved from the manifests and the `Cargo.lock`: every crate's targets, features and dependencies per platform, and a checksum of the inputs it was made from. It decides nothing, it saves running Cargo again. |
+| `MODULE.bazel.lock` | none | Bazel | Bazel's own lockfile. `crate_universe` stores facts in it, where Bazel has them (Bazel 9): the resolution of a repository without a `lockfile`, or the checksum of the `lockfile` of one which has it. |
+
+### `Cargo.lock`
+
+Set `cargo_lockfile` on every repository. It can be the `Cargo.lock` Cargo itself uses for
+the workspace, so that `cargo` and Bazel build the same versions. It is read whenever
+dependencies are resolved and written back when resolving changed it, unless
+`skip_cargo_lockfile_overwrite` is set. Without one nothing holds versions from one
+resolution to the next, and each takes the newest versions the manifests allow.
+
+### `cargo-bazel-lock.json`
+
+A build whose `lockfile` matches its inputs renders the repository from it and never runs
+Cargo. On a hub of 186 crates the check takes about 20 ms where resolving takes about 3 s.
+Whether to have one depends on where the module is used:
+
+| Situation | `lockfile` |
+| --- | --- |
+| A module other modules depend on | Required. Consumers use it as it is and cannot regenerate it. |
+| Bazel without facts (Bazel 7), also when testing against several Bazel versions | Set it. Without one dependencies are resolved on every evaluation of the extension. |
+| `crates_repository` under `WORKSPACE` | Set it, for the same reason. |
+| A root module only built with a Bazel which has facts | Leave it out. The same content is kept in `MODULE.bazel.lock`, and there is one file fewer to commit. |
+
+The file is generated. Never edit it by hand, a lockfile whose content does not match its
+checksum is an error.
+
+### `MODULE.bazel.lock`
+
+Nothing is configured for this file, it is used when Bazel maintains it. Commit it together
+with the other two: it is what lets `--lockfile_mode=error` notice that a lockfile was not
+regenerated, see [Lockfile modes](#lockfile-modes). A repository without a `lockfile` keeps
+its whole resolution here, and with `--lockfile_mode=error` Bazel fails the build when that
+resolution would change. Bazel 7 records nothing here for `crate_universe`.
+
+### Repinning
+
+Repinning is resolving dependencies again and writing the lockfiles. There are three
+occasions for it.
+
+A manifest, an annotation or another input of the resolution changed. Only changes which
+affect resolution count: editing a description, a `[[bin]]`, lints or profiles needs
+nothing. Versions already in the `Cargo.lock` are kept.
+
+- With `lockfile_mode = "auto"` in a Bazel which has facts, and for repositories without a
+  `lockfile`, there is nothing to run. The next `bazel build`, `bazel mod deps` or
+  `bazel mod tidy` regenerates the lockfiles and says so. Commit the files which changed.
+- Elsewhere the build fails saying the lockfile is out of date. Run the command below and
+  commit the files which changed.
+
+```shell
+CARGO_BAZEL_REPIN=true bazel mod deps
+```
+
+Newer versions of crates are wanted and no manifest changed. Either run `cargo update`
+against the same `Cargo.lock`, which the next build treats like a changed manifest, or
+choose what to update with the value of `CARGO_BAZEL_REPIN`:
+
+| Value | Cargo command |
+| --- | --- |
+| Any of [`true`, `1`, `yes`, `on`, `workspace`] | `cargo update --workspace` |
+| Any of [`full`, `eager`, `all`] | `cargo update` |
+| `package_name` | `cargo update --package package_name` |
+| `package_name@1.2.3` | `cargo update --package package_name@1.2.3` |
+| `package_name@1.2.3=4.5.6` | `cargo update --package package_name@1.2.3 --precise=4.5.6` |
+
+The lockfiles do not exist yet. Create the `Cargo.lock` and, if one is used, the `lockfile`
+as empty files, since both attributes are labels of files which must exist. Then build
+where lockfiles are regenerated automatically, or run the command above elsewhere.
+
+Three things to know about `CARGO_BAZEL_REPIN`:
+
+- Bazel evaluates the extension again when the variable's value differs from the last
+  evaluation. The same command run twice in a row repins once.
+- It repins every repository of the root module. `CARGO_BAZEL_REPIN_ONLY` takes a
+  comma-delimited list of repository names to limit it.
+- It never touches the lockfiles of other modules. Those are updated in the module which
+  owns them.
+
+Do not set `CARGO_BAZEL_REPIN` on CI. CI checks that what was committed is current, with
+`--lockfile_mode=error` or `CARGO_BAZEL_LOCKFILE_MODE=error` as described next.
+
+### Lockfile modes
+
+`lockfile_mode` on `from_cargo` and `from_specs` says what happens when a `lockfile` no
+longer matches its inputs. A change is only noticed when it affects resolution: a
+dependency, a feature, a patch, an annotation or the `Cargo.lock`. Editing a description,
+a `[[bin]]`, lints or profiles needs no repin.
+
+| Mode | Behavior |
+| --- | --- |
+| `error` | The build fails with instructions to repin. |
+| `update` | The lockfile is regenerated in place with a notice, but only when its recorded `inputs` say what changed. One which is out of date for no recorded reason, or was edited by hand, is an error. |
+| `auto` (default) | `update` where module extensions have facts, as in Bazel 9. `error` elsewhere, as in Bazel 7 and for `crates_repository`. |
+
+Where module extensions have facts, the checksum of a root module's `lockfile` is recorded
+in `MODULE.bazel.lock`. Changing a manifest and building updates both files, as do
+`bazel mod deps` and `bazel mod tidy`, and they are committed together. CI needs nothing
+more than Bazel's own flag to catch a manifest which changed without them:
+
+```text
+common:ci --lockfile_mode=error
+```
+
+That build fails with `the extension ... has changed its facts` when the lockfile had to
+be regenerated, or when the new lockfile was committed without the new `MODULE.bazel.lock`.
+
+`CARGO_BAZEL_LOCKFILE_MODE` overrides the mode for every repository. It is needed in
+these cases:
+
+- `CARGO_BAZEL_LOCKFILE_MODE=error` on a CI which keeps no `MODULE.bazel.lock` or does not
+  run with `--lockfile_mode=error`, where nothing else would fail a regenerated lockfile.
+- `CARGO_BAZEL_LOCKFILE_MODE=error` to catch a new `MODULE.bazel.lock` committed with an old
+  `lockfile`. Bazel sees the facts it expects there, so the build passes and repins every time.
+- `CARGO_BAZEL_LOCKFILE_MODE=update` to regenerate automatically where `auto` is `error`.
+  Nothing detects an uncommitted update there, so leave it unset on CI.
+
+Lockfiles of other modules are never regenerated in any mode.
 """
 
 load("@bazel_features//:features.bzl", "bazel_features")
@@ -420,6 +538,9 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_netrc", "read_user_netrc", "use_netrc")
 load(
     "//crate_universe/private:common_utils.bzl",
+    "LOCKFILE_MODES",
+    "LOCKFILE_MODE_DOC",
+    "is_within_workspace",
     "new_cargo_bazel_fn",
     "sanitize_label_injections",
 )
@@ -452,6 +573,9 @@ load(
 load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_URLS")
 load("//rust/platform:triple.bzl", "get_host_triple")
 load("//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+
+# The key, among the extension's facts, of the checksum of a hub's `lockfile`.
+_LOCKFILE_CHECKSUM_FACT = "{} lockfile checksum"
 
 _OPT_BOOL_VALUES = {
     "auto": None,
@@ -587,42 +711,6 @@ def _collect_splicing_config(module, repository):
 
     return config
 
-def _strip_canonical_repo(label):
-    """Strips a label's canonical repository, leaving `//pkg:file`; mirrors `normalize_labels_for_digest`."""
-    if label.startswith("@@"):  # buildifier: disable=canonical-repository
-        idx = label.find("//")
-        if idx >= 0:
-            return label[idx:]
-    return label
-
-def _fresh_patch_index(annotations):
-    """Maps (crate, repo-stripped patch label) to the label resolved in the current context.
-
-    Labels stored in `cargo-bazel-lock.json` are canonical strings from whichever module was
-    root when the lockfile was pinned, and the digest ignores the repository
-    part, so a lockfile pinned in one context is reused verbatim in another and a label of the
-    main repository then points at the wrong one. The annotation tags are resolved against the module
-    points at the wrong main repository. The annotation tags are resolved against the module
-    that declared them, so prefer those.
-    """
-    index = {}
-    for crate, encoded_annotations in annotations.items():
-        for encoded in encoded_annotations:
-            _version, data = json.decode(encoded)
-            for patch in data.get("patches") or []:
-                key = crate + "|" + _strip_canonical_repo(patch)
-                if key not in index:
-                    index[key] = patch
-    return index
-
-def _resolve_patches(index, crate, patches):
-    if not patches:
-        return patches
-    return [
-        index.get(crate + "|" + _strip_canonical_repo(patch), patch)
-        for patch in patches
-    ]
-
 def _generate_hub_and_spokes(
         *,
         module_ctx,
@@ -632,6 +720,7 @@ def _generate_hub_and_spokes(
         render_config,
         splicing_config,
         lockfile,
+        lockfile_mode,
         skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile,
         is_root,
@@ -648,6 +737,7 @@ def _generate_hub_and_spokes(
         render_config (dict): The render config to use.
         splicing_config (dict): The splicing config to use.
         lockfile (path): The path to the crate_universe lock file, if one was provided.
+        lockfile_mode (str): What to do when the lockfile is out of date, one of `LOCKFILE_MODES`.
         skip_cargo_lockfile_overwrite (bool): Whether to skip writing the cargo lockfile back after resolving.
             You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
             But you probably don't want to set this.
@@ -684,6 +774,7 @@ def _generate_hub_and_spokes(
             output_pkg = cfg.name,
             workspace_name = cfg.name,
             generate_binaries = cfg.generate_binaries,
+            resolver = cfg.resolver,
             render_config = render_config,
             repository_ctx = module_ctx,
         ),
@@ -699,11 +790,24 @@ def _generate_hub_and_spokes(
             cargo_config = cfg.cargo_config,
             manifests = manifests,
             manifest_to_path = module_ctx.path,
+            cargo_lockfile = cargo_lockfile,
         ),
     )
 
-    # TODO: Repins should never be allowed if the lockfile is not within
+    # The workspace root when one is explicitly provided.
+    # buildifier: disable=canonical-repository
+    nonhermetic_root_bazel_workspace_dir = module_ctx.path(Label("@@//:MODULE.bazel")).dirname
+
+    # Files of other repositories are never modified. A `Cargo.lock` from one
+    # is used as-is and the resolution must hold to it exactly; a lockfile
+    # from one cannot be repinned, so an out of date one is an error.
     # https://github.com/bazelbuild/rules_rust/issues/1738
+    if cargo_lockfile and not is_within_workspace(cargo_lockfile, nonhermetic_root_bazel_workspace_dir):
+        skip_cargo_lockfile_overwrite = True
+    lockfile_is_writable = lockfile == None or is_within_workspace(lockfile, nonhermetic_root_bazel_workspace_dir)
+
+    # Whether the resolution should be recorded in the extension's facts.
+    record_fact = False
 
     # Determine whether or not to repin dependencies. Transitive (non-root)
     # modules are taken as-is: the digest check would fail across rust /
@@ -712,11 +816,34 @@ def _generate_hub_and_spokes(
     # read-only bzlmod cache so repinning isn't an option anyway.
     if not is_root:
         if not lockfile:
-            fail(("crate_universe extension call `{}` is in a non-root module " +
-                  "but has no lockfile. Transitive crate_universe repositories " +
-                  "must ship a `lockfile = ...` because repinning is not " +
-                  "supported across module boundaries.").format(cfg.name))
+            fail(("The crate_universe repository `{}` is declared by a module consumed as a " +
+                  "dependency but ships no `lockfile`. A module's resolution must travel with it: " +
+                  "consumers cannot repin it, need no Rust toolchain for it, and must all get the " +
+                  "same crates. Add a `cargo-bazel-lock.json` to the module (an empty file is " +
+                  "filled in on the next build of the module itself), or add one through a Bazel " +
+                  "registry overlay if the module's source cannot carry it.").format(cfg.name))
         repin = False
+    elif not lockfile and hasattr(module_ctx, "facts"):
+        # Without a `lockfile`, the last resolution is kept in the extension's
+        # facts, which Bazel persists in `MODULE.bazel.lock`, so it is only
+        # redone when its inputs change.
+        lockfile = tag_path.get_child("cargo-bazel-lock.json")
+        cached = module_ctx.facts.get(cfg.name)
+        if type(cached) != "string":
+            # A fact another version of the rules wrote in another shape, or
+            # none; the repository is resolved again and the fact replaced.
+            cached = None
+        module_ctx.file(lockfile, cached or "")
+        record_fact = True
+        repin = not cached or determine_repin(
+            repository_ctx = module_ctx,
+            repository_name = cfg.name,
+            cargo_bazel_fn = cargo_bazel_fn,
+            lockfile_path = lockfile,
+            config = config_file,
+            splicing_manifest = splicing_manifest,
+            lockfile_mode = "update",
+        )
     else:
         repin = not lockfile or determine_repin(
             repository_ctx = module_ctx,
@@ -725,11 +852,9 @@ def _generate_hub_and_spokes(
             lockfile_path = lockfile,
             config = config_file,
             splicing_manifest = splicing_manifest,
+            lockfile_mode = lockfile_mode,
+            allow_repin = lockfile_is_writable,
         )
-
-    # The workspace root when one is explicitly provided.
-    # buildifier: disable=canonical-repository
-    nonhermetic_root_bazel_workspace_dir = module_ctx.path(Label("@@//:MODULE.bazel")).dirname
 
     # If re-pinning is enabled, gather additional inputs for the generator
     kwargs = dict()
@@ -745,7 +870,7 @@ def _generate_hub_and_spokes(
             config_path = config_file,
             output_dir = tag_path.get_child("splicing-output"),
             debug_workspace_dir = tag_path.get_child("splicing-workspace"),
-            skip_cargo_lockfile_overwrite = cfg.skip_cargo_lockfile_overwrite,
+            skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
             nonhermetic_root_bazel_workspace_dir = nonhermetic_root_bazel_workspace_dir,
             repository_name = cfg.name,
         )
@@ -771,6 +896,7 @@ def _generate_hub_and_spokes(
     paths_to_track_file = tag_path.get_child("paths_to_track.json")
     warnings_output_file = tag_path.get_child("warnings_output.json")
     hub_packages_output_file = tag_path.get_child("hub_packages.json")
+    rendered_context_output_file = tag_path.get_child("rendered_context.json")
 
     # Run the generator
     module_ctx.report_progress("Generating crate BUILD files for `{}`".format(cfg.name))
@@ -785,6 +911,7 @@ def _generate_hub_and_spokes(
         paths_to_track_file = paths_to_track_file,
         warnings_output_file = warnings_output_file,
         hub_packages_output_file = hub_packages_output_file,
+        rendered_context_output_file = rendered_context_output_file,
         skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile = strip_internal_dependencies_from_cargo_lockfile,
         **kwargs
@@ -823,11 +950,13 @@ def _generate_hub_and_spokes(
         contents = hub_contents,
     )
 
-    contents = json.decode(module_ctx.read(lockfile))
-    fresh_patches = _fresh_patch_index(annotations)
+    # The context as rendered, not the lockfile: annotations apply at render
+    # time, and a crate's source carries the patches they name while a path
+    # crate renders from its entry.
+    contents = json.decode(module_ctx.read(rendered_context_output_file))
 
     for crate in contents["crates"].values():
-        repo = crate["repository"]
+        repo = crate.get("repository")
         if repo == None:
             continue
         name = crate["name"]
@@ -848,7 +977,7 @@ def _generate_hub_and_spokes(
                 name = crate_repo_name,
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
-                patches = _resolve_patches(fresh_patches, name, repo.get("patches", None)),
+                patches = repo.get("patches", None),
                 remote_patch_strip = 1,
                 sha256 = repo.get("sha256", None),
                 type = "tar.gz",
@@ -871,7 +1000,7 @@ def _generate_hub_and_spokes(
                 init_submodules = True,
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
-                patches = _resolve_patches(fresh_patches, name, repo.get("patches", None)),
+                patches = repo.get("patches", None),
                 shallow_since = repo.get("shallow_since", None),
                 remote = repo["remote"],
                 build_file_content = build_file_content,
@@ -882,7 +1011,6 @@ def _generate_hub_and_spokes(
             options = {
                 "config": render_config,
                 "crate_context": crate,
-                "platform_conditions": contents["conditions"],
                 "supported_platform_triples": cfg.supported_platform_triples,
             }
             kwargs = {}
@@ -896,6 +1024,23 @@ def _generate_hub_and_spokes(
             )
         else:
             fail("Invalid repo: expected Http or Git to exist for crate %s-%s, got %s" % (name, version, repo))
+
+    # The checksum of a root module's `lockfile` is a fact as well. Bazel fails
+    # a `--lockfile_mode=error` build whose facts are not the ones in
+    # `MODULE.bazel.lock`, which is how a lockfile regenerated above, because
+    # what it was committed with had changed, is caught without more than
+    # that flag.
+    checksum = None
+    if is_root and lockfile and not record_fact and hasattr(module_ctx, "facts"):
+        checksum = json.decode(module_ctx.read(lockfile, watch = "no")).get("checksum")
+
+    return struct(
+        # Bazel limits a fact's nesting to seven levels and drops its nulls, so
+        # the lockfile is kept as text, compacted: the whitespace of the file
+        # form is for reading a checked-in lockfile.
+        fact = json.encode(json.decode(module_ctx.read(lockfile))) if record_fact else None,
+        checksum = checksum,
+    )
 
 def _package_to_json(p):
     # Avoid adding unspecified properties.
@@ -1225,6 +1370,11 @@ def _crate_impl(module_ctx):
     # module's repositories are generated.
     global_annotations = {}
 
+    # The resolutions of root repositories without a `lockfile`, keyed by name,
+    # and the checksums of the lockfiles of those with one. Returned as facts so
+    # Bazel persists them in `MODULE.bazel.lock`.
+    facts = {}
+
     for mod in module_ctx.modules:
         if not mod.tags.from_cargo and not mod.tags.from_specs:
             fail("`.from_cargo` or `.from_specs` are required. Please update {}".format(mod.name))
@@ -1334,7 +1484,7 @@ def _crate_impl(module_ctx):
             lockfile_path = None
             if cfg.lockfile:
                 lockfile_path = module_ctx.path(cfg.lockfile)
-            else:
+            elif not hasattr(module_ctx, "facts"):
                 reproducible = False
 
             cargo_lockfile = None
@@ -1355,12 +1505,13 @@ def _crate_impl(module_ctx):
                 for p in common_specs + repo_specific_specs.get(cfg.name, [])
             }
 
-            _generate_hub_and_spokes(
+            generated = _generate_hub_and_spokes(
                 module_ctx = module_ctx,
                 cargo_bazel_fn = cargo_bazel_fn,
                 cfg = cfg,
                 annotations = annotations,
                 lockfile = lockfile_path,
+                lockfile_mode = cfg.lockfile_mode,
                 cargo_lockfile = cargo_lockfile,
                 render_config = rendering_config,
                 splicing_config = splicing_config,
@@ -1370,6 +1521,10 @@ def _crate_impl(module_ctx):
                 strip_internal_dependencies_from_cargo_lockfile = cfg.strip_internal_dependencies_from_cargo_lockfile,
                 is_root = mod.is_root,
             )
+            if generated.fact != None:
+                facts[cfg.name] = generated.fact
+            if generated.checksum != None:
+                facts[_LOCKFILE_CHECKSUM_FACT.format(cfg.name)] = generated.checksum
 
             # Watch cfg.lockfile AFTER generation. The generator may modify it during
             # repin, and in Bazel 9 module_ctx.read verifies digests for files already
@@ -1380,6 +1535,8 @@ def _crate_impl(module_ctx):
     metadata_kwargs = {}
     if bazel_features.external_deps.extension_metadata_has_reproducible:
         metadata_kwargs["reproducible"] = reproducible
+    if facts:
+        metadata_kwargs["facts"] = facts
 
     return module_ctx.extension_metadata(**metadata_kwargs)
 
@@ -1405,9 +1562,18 @@ _FROM_COMMON_ATTRS = {
     "lockfile": attr.label(
         doc = (
             "The path to a file to use for reproducible renderings. " +
-            "If set, this file must exist within the workspace (but can be empty) before this rule will work."
+            "If set, this file must exist within the workspace (but can be empty) before this rule will work. " +
+            "Without one the resolution is kept in the extension's facts in `MODULE.bazel.lock` instead, " +
+            "and redone only when its inputs change. Repositories of other modules must have one. " +
+            "Files of other repositories are never modified, so a lockfile from one cannot be repinned."
         ),
     ),
+    "lockfile_mode": attr.string(
+        doc = LOCKFILE_MODE_DOC,
+        values = LOCKFILE_MODES,
+        default = "auto",
+    ),
+    "resolver": CRATES_VENDOR_ATTRS["resolver"],
     "skip_cargo_lockfile_overwrite": attr.bool(
         doc = (
             "Whether to skip writing the cargo lockfile back after resolving. " +
@@ -1844,6 +2010,7 @@ Environment Variables:
 | `CARGO_BAZEL_ISOLATED` | An authoritative flag as to whether or not the `CARGO_HOME` environment variable should be isolated from the host configuration |
 | `CARGO_BAZEL_REPIN` | An indicator that the dependencies represented by the rule should be regenerated. `REPIN` may also be used. See [Repinning / Updating Dependencies](crate_universe_workspace.html#repinning--updating-dependencies) for more details. |
 | `CARGO_BAZEL_REPIN_ONLY` | A comma-delimited allowlist for rules to execute repinning. Can be useful if multiple instances of the repository rule are used in a Bazel workspace, but repinning should be limited to one of them. |
+| `CARGO_BAZEL_LOCKFILE_MODE` | Overrides `lockfile_mode` for every repository: `error` or `update`. Only read once a `lockfile` is found out of date. See [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes). |
 | `CARGO_BAZEL_TIMEOUT` | An integer value to override the default timeout setting when running the cargo-bazel binary. This value must be in seconds. |
 
 """,

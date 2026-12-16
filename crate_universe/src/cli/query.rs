@@ -3,12 +3,12 @@
 use std::fs;
 use std::path::PathBuf;
 
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use clap::Parser;
 
 use crate::config::Config;
 use crate::context::Context;
-use crate::lockfile::Digest;
+use crate::lockfile::{parse_lockfile, Digest, Inputs, Provenance};
 use crate::metadata::Cargo;
 use crate::splicing::SplicingManifest;
 
@@ -37,8 +37,40 @@ pub struct QueryOptions {
     pub rustc: PathBuf,
 }
 
+/// Printed for a lockfile which is out of date for a reason its recorded
+/// inputs account for, or which is empty. Such a lockfile is safe to
+/// regenerate without being asked.
+const EXPLAINED: &str = "explained";
+
+/// Printed for a lockfile which is out of date for any other reason: one that
+/// cannot be read, one which predates recorded inputs, one edited by hand, or
+/// one whose digest moved with every recorded input in place.
+const UNEXPLAINED: &str = "unexplained";
+
 /// Determine if the current lockfile needs to be re-pinned
+///
+/// A lockfile which does is reported as an error, after one line on stdout
+/// saying whether the reason is [EXPLAINED] or [UNEXPLAINED].
 pub fn query(opt: QueryOptions) -> Result<()> {
+    let (explained, error) = match check(opt) {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(Stale { explained, error })) => (explained, error),
+        Err(error) => (false, error),
+    };
+    println!("{}", if explained { EXPLAINED } else { UNEXPLAINED });
+    Err(error)
+}
+
+/// A lockfile which is out of date.
+struct Stale {
+    /// Whether its recorded inputs account for that.
+    explained: bool,
+    error: anyhow::Error,
+}
+
+/// Compares the lockfile with its inputs. The outer error is one in reading
+/// either.
+fn check(opt: QueryOptions) -> Result<std::result::Result<(), Stale>> {
     // Read the lockfile
     let content = match fs::read_to_string(&opt.lockfile) {
         Ok(c) => c,
@@ -49,8 +81,16 @@ pub fn query(opt: QueryOptions) -> Result<()> {
         ),
     };
 
+    // An empty lockfile is one yet to be generated.
+    if content.trim().is_empty() {
+        return Ok(Err(Stale {
+            explained: true,
+            error: anyhow!("The lockfile is empty"),
+        }));
+    }
+
     // Deserialize it so we can easily compare it with
-    let lockfile: Context = match serde_json::from_str(&content) {
+    let lockfile: Context = match parse_lockfile(&content) {
         Ok(ctx) => ctx,
         Err(_) => bail!("Could not load lockfile"),
     };
@@ -71,18 +111,45 @@ pub fn query(opt: QueryOptions) -> Result<()> {
     let splicing_manifest = SplicingManifest::try_from_path(&opt.splicing_manifest)?;
 
     // Generate a new digest so we can compare it with the one in the lockfile
-    let expected = Digest::new(
-        &lockfile,
-        &config,
-        &splicing_manifest,
+    let provenance = Provenance::current(
+        &config.supported_platform_triples,
         &Cargo::new(opt.cargo, opt.rustc.clone()),
         &opt.rustc,
     )?;
+    let expected = Digest::new(&lockfile, &provenance, &splicing_manifest, None)?;
 
     if digest != expected {
-        bail!("Digests do not match: Current {digest:?} != Expected {expected:?}");
+        // Say which input changed, so a repin is never a mystery.
+        let current = Inputs::new(&lockfile, &provenance, &splicing_manifest, None)?;
+        let explained = lockfile
+            .inputs
+            .as_ref()
+            .is_some_and(|recorded| recorded.explains(&current));
+        let reason = match &lockfile.inputs {
+            Some(recorded) => {
+                let changed = recorded.changed_since(&current);
+                if changed.is_empty() {
+                    "None of the inputs the lockfile records changed; what the digest covers did."
+                        .to_owned()
+                } else {
+                    format!(
+                        "Changed since the lockfile was written: {}",
+                        changed.join(", ")
+                    )
+                }
+            }
+            None => {
+                "The lockfile does not record its inputs, so what changed is not known.".to_owned()
+            }
+        };
+        return Ok(Err(Stale {
+            explained,
+            error: anyhow!(
+                "Digests do not match: Current {digest:?} != Expected {expected:?}\n{reason}"
+            ),
+        }));
     }
 
     // There is no need to repin
-    Ok(())
+    Ok(Ok(()))
 }

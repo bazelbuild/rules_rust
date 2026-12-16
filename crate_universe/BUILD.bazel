@@ -1,7 +1,13 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@cui//:defs.bzl", "aliases", "all_crate_deps")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_doc", "rust_doc_test", "rust_library", "rust_test")
 load("//crate_universe:version.bzl", "VERSION")
+load(
+    "//rust/platform:triple_mappings.bzl",
+    "SUPPORTED_PLATFORM_TRIPLES",
+    "SUPPORTED_PLATFORM_TRIPLES_WITH_HOST_TOOLS",
+)
 
 exports_files(
     glob([
@@ -41,9 +47,9 @@ filegroup(
     name = "rust_data",
     srcs = glob([
         "src/**/*.bzl",
+        "src/**/*.bat",
         "src/**/*.j2",
         "src/**/*.sh",
-        "src/**/*.bat",
     ]) + [
         # The SPDX license kinds `cargo-bazel` may name, see `src/rendering.rs`.
         "//crate_universe/private/spdx:kinds.bzl",
@@ -63,6 +69,18 @@ filegroup(
 MSVC_RUSTC_FLAGS = [
     "-Ctarget-feature=+crt-static",
 ]
+
+# Passed to tests through `rustc_env_files` so the triple lists, which grow with
+# every platform `rules_rust` adds, need not fit in the environment of the
+# `rustc` action.
+write_file(
+    name = "platform_triples_env",
+    out = "platform_triples.env",
+    content = [
+        "SUPPORTED_PLATFORM_TRIPLES=" + ",".join(SUPPORTED_PLATFORM_TRIPLES),
+        "SUPPORTED_PLATFORM_TRIPLES_WITH_HOST_TOOLS=" + ",".join(SUPPORTED_PLATFORM_TRIPLES_WITH_HOST_TOOLS),
+    ],
+)
 
 rust_library(
     name = "cargo_bazel",
@@ -122,6 +140,9 @@ rust_test(
         "CARGO": "$(rootpath @rules_rust//cargo:current_cargo_toolchain)",
         "RUSTC": "$(rootpath @rules_rust//rust/toolchain:current_rustc_files)",
     },
+    # Passed through so `RUSTC_TRIPLES_WITH_HOST_TOOLS` is checked against the
+    # `host_tools` bits `rules_rust` tracks.
+    rustc_env_files = [":platform_triples_env"],
     # TODO: `crate_universe` currently does not work on Windows.
     # https://github.com/bazelbuild/rules_rust/issues/1156
     target_compatible_with = select({
@@ -153,6 +174,9 @@ rust_test(
     proc_macro_deps = all_crate_deps(
         proc_macro_dev = True,
     ),
+    # Passed through so the test covers exactly the platforms `rules_rust`
+    # supports.
+    rustc_env_files = [":platform_triples_env"],
     tags = ["requires-network"],
     # TODO: `crate_universe` currently does not work on Windows.
     # https://github.com/bazelbuild/rules_rust/issues/1156

@@ -1,6 +1,6 @@
 #[test]
 fn diff_test() {
-    let runfiles = runfiles::Runfiles::create().unwrap();
+    let runfiles = runfiles::Runfiles::current().unwrap();
 
     let file_1_env = std::env::var("FILE_1").unwrap();
     let file_2_env = std::env::var("FILE_2").unwrap();

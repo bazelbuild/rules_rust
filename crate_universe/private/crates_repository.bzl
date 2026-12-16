@@ -2,7 +2,10 @@
 
 load(
     "//crate_universe/private:common_utils.bzl",
+    "LOCKFILE_MODES",
+    "LOCKFILE_MODE_DOC",
     "get_rust_tools",
+    "is_within_workspace",
     "new_cargo_bazel_fn",
 )
 load(
@@ -72,6 +75,16 @@ def _crates_repository_impl(repository_ctx):
     # Create a manifest of all dependency inputs
     splicing_manifest = create_splicing_manifest(repository_ctx)
 
+    nonhermetic_root_bazel_workspace_dir = repository_ctx.workspace_root
+
+    # Files of other repositories are never modified. A `Cargo.lock` from one
+    # is used as-is and the resolution must hold to it exactly; a lockfile
+    # from one cannot be repinned, so an out of date one is an error.
+    skip_cargo_lockfile_overwrite = repository_ctx.attr.skip_cargo_lockfile_overwrite
+    if not is_within_workspace(lockfiles.cargo, nonhermetic_root_bazel_workspace_dir):
+        skip_cargo_lockfile_overwrite = True
+    lockfile_is_writable = lockfiles.bazel == None or is_within_workspace(lockfiles.bazel, nonhermetic_root_bazel_workspace_dir)
+
     # Determine whether or not to repin depednencies
     repin = determine_repin(
         repository_ctx = repository_ctx,
@@ -80,10 +93,10 @@ def _crates_repository_impl(repository_ctx):
         lockfile_path = lockfiles.bazel,
         config = config_path,
         splicing_manifest = splicing_manifest,
+        lockfile_mode = repository_ctx.attr.lockfile_mode,
         repin_instructions = repository_ctx.attr.repin_instructions,
+        allow_repin = lockfile_is_writable,
     )
-
-    nonhermetic_root_bazel_workspace_dir = repository_ctx.workspace_root
 
     # If re-pinning is enabled, gather additional inputs for the generator
     kwargs = dict()
@@ -98,7 +111,7 @@ def _crates_repository_impl(repository_ctx):
             splicing_manifest = splicing_manifest,
             config_path = config_path,
             output_dir = repository_ctx.path("splicing-output"),
-            skip_cargo_lockfile_overwrite = repository_ctx.attr.skip_cargo_lockfile_overwrite,
+            skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
             nonhermetic_root_bazel_workspace_dir = nonhermetic_root_bazel_workspace_dir,
             repository_name = repository_ctx.name,
         )
@@ -130,7 +143,7 @@ def _crates_repository_impl(repository_ctx):
         paths_to_track_file = paths_to_track_file,
         warnings_output_file = warnings_output_file,
         hub_packages_output_file = hub_packages_output_file,
-        skip_cargo_lockfile_overwrite = repository_ctx.attr.skip_cargo_lockfile_overwrite,
+        skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile = repository_ctx.attr.strip_internal_dependencies_from_cargo_lockfile,
         # sysroot = tools.sysroot,
         **kwargs
@@ -179,6 +192,7 @@ Environment Variables:
 | `CARGO_BAZEL_ISOLATED` | An authoritative flag as to whether or not the `CARGO_HOME` environment variable should be isolated from the host configuration |
 | `CARGO_BAZEL_REPIN` | An indicator that the dependencies represented by the rule should be regenerated. `REPIN` may also be used. See [Repinning / Updating Dependencies](#repinning--updating-dependencies) for more details. |
 | `CARGO_BAZEL_REPIN_ONLY` | A comma-delimited allowlist for rules to execute repinning. Can be useful if multiple instances of the repository rule are used in a Bazel workspace, but repinning should be limited to one of them. |
+| `CARGO_BAZEL_LOCKFILE_MODE` | Overrides `lockfile_mode` for every repository: `error` or `update`. Only read once a `lockfile` is found out of date. See [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes). |
 | `CARGO_BAZEL_TIMEOUT` | An integer value to override the default timeout setting when running the cargo-bazel binary. This value must be in seconds. |
 
 Example:
@@ -257,6 +271,18 @@ allowlist:
 CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_index
 ```
 
+### Lockfile modes
+
+`lockfile_mode` says what happens when the `lockfile` no longer matches its inputs. For this
+rule the default, `auto`, is `error`: the build fails with instructions to repin, as it always
+has. `lockfile_mode = "update"` or `CARGO_BAZEL_LOCKFILE_MODE=update` regenerates the lockfile
+in place instead, but only when its recorded `inputs` say what changed. Nothing detects a
+regenerated lockfile which was not committed here, so leave both unset on CI. The module
+extension can do more, see [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes).
+
+What `Cargo.lock`, `cargo-bazel-lock.json` and `MODULE.bazel.lock` are each for is described in
+[Lockfiles](crate_universe_bzlmod.html#lockfiles).
+
 """,
     implementation = _crates_repository_impl,
     attrs = {
@@ -328,10 +354,15 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
         "lockfile": attr.label(
             doc = (
                 "The path to a file to use for reproducible renderings. " +
-                "If set, this file must exist within the workspace (but can be empty) before this rule will work." +
-                "If you already have a `MODULE.bazel.lock` file, you don't need this." +
-                "If you don't have a `MODULE.bazel.lock` file, the `lockfile` will save you generation time."
+                "If set, this file must exist within the workspace (but can be empty) before this rule will work. " +
+                "Without one, dependencies are resolved every time the repository is fetched. " +
+                "Files of other repositories are never modified, so a lockfile from one cannot be repinned."
             ),
+        ),
+        "lockfile_mode": attr.string(
+            doc = LOCKFILE_MODE_DOC,
+            values = LOCKFILE_MODES,
+            default = "auto",
         ),
         "manifests": attr.label_list(
             doc = "A list of Cargo manifests (`Cargo.toml` files).",
@@ -351,6 +382,16 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
         ),
         "repin_instructions": attr.string(
             doc = "Instructions to re-pin the repository if required. Many people have wrapper scripts for keeping dependencies up to date, and would like to point users to that instead of the default.",
+        ),
+        "resolver": attr.string(
+            doc = (
+                "The resolver computing each crate's features and dependencies per platform. " +
+                "`cargo` runs Cargo's own feature resolver in-process. `cargo_tree` parses `cargo tree` " +
+                "output through a rustc wrapper, as releases before the in-process resolver did; it is " +
+                "an opt-out kept for one release in case the new resolver has a defect, and changing it repins."
+            ),
+            default = "cargo",
+            values = ["cargo", "cargo_tree"],
         ),
         "rust_toolchain_cargo_template": attr.string(
             doc = (

@@ -36,7 +36,7 @@ fn parse_module_bazel_version(text: &str) -> String {
 /// be synced up. `//:version.bzl` should contain the source of truth.
 #[test]
 fn module_bzl_has_correct_version() {
-    let r = Runfiles::create().unwrap();
+    let r = Runfiles::current().unwrap();
 
     let core_version = {
         let path = runfiles::rlocation!(r, std::env::var("CORE_MODULE_BAZEL").unwrap()).unwrap();

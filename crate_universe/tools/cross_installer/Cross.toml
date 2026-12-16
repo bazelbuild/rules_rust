@@ -4,7 +4,7 @@
 # image = "rustembedded/cross:aarch64-apple-darwin"
 
 [target.aarch64-unknown-linux-gnu]
-image = "rustembedded/cross:aarch64-unknown-linux-gnu@sha256:f0695f83156b2bfd3f946637852779207ff247ef60912aa74c2d27006fdf3e60"
+image = "ghcr.io/cross-rs/aarch64-unknown-linux-gnu:main@sha256:236220a11de176071bcd8d34f3e29eb57bef4de47e936c2469da1a71084d908b"
 
 # Darwin targets build on the host
 # https://github.com/rust-embedded/cross/issues/223
@@ -12,7 +12,7 @@ image = "rustembedded/cross:aarch64-unknown-linux-gnu@sha256:f0695f83156b2bfd3f9
 # image = "rustembedded/cross:x86_64-apple-darwin"
 
 [target.x86_64-pc-windows-gnu]
-image = "rustembedded/cross:x86_64-pc-windows-gnu@sha256:14d1808255d9e45fb99ef175d75820c3f2194c683df7487a1687d569876d585c"
+image = "ghcr.io/cross-rs/x86_64-pc-windows-gnu:main@sha256:faf3c23e786ee681c32737331d76ef1a29d4c1d26f5c219ebd335a3f60d22629"
 
 # Windows MSVC targets build on the host
 # https://github.com/rust-embedded/cross/issues/487
@@ -20,7 +20,7 @@ image = "rustembedded/cross:x86_64-pc-windows-gnu@sha256:14d1808255d9e45fb99ef17
 # image = "rustembedded/cross:x86_64-pc-windows-msvc"
 
 [target.x86_64-unknown-linux-gnu]
-image = "rustembedded/cross:x86_64-unknown-linux-gnu@sha256:f279cf1a8aa8b85717cd53d48bcb2f82e01bde6a47c8c469ebf9ad10415bb2be"
+image = "ghcr.io/cross-rs/x86_64-unknown-linux-gnu:main@sha256:77496325c2c328933e34ea521677aba161e3055c36d58cc9c5dee4e70b0273cf"
 
 [target.x86_64-unknown-linux-musl]
-image = "rustembedded/cross:x86_64-unknown-linux-musl@sha256:156c441c6b4da1d68599b9d88b4737cf05b7f1bd450a0f6b0a514892e008e373"
+image = "ghcr.io/cross-rs/x86_64-unknown-linux-musl:main@sha256:793f4e51a12e5cf2513000b16c39c0665cc9c1db23d82ddf2e4cf3e6a3a86376"

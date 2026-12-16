@@ -16,7 +16,6 @@ load(
     "DEFAULT_EXTRA_TARGET_TRIPLES",
     "DEFAULT_NIGHTLY_VERSION",
     "DEFAULT_STATIC_RUST_URL_TEMPLATES",
-    "select_rust_version",
 )
 load("//rust/private:toolchain_file.bzl", "TOOLCHAIN_CHANNEL_FACTS_KEY", "toolchain_file_settings")
 
@@ -206,7 +205,6 @@ def _rust_impl(module_ctx):
                     for version in versions
                 ] + [
                     sha256_request(version = toolchain.rustfmt_version, targets = exec_triples),
-                    sha256_request(version = toolchain.rust_analyzer_version or select_rust_version(versions), targets = exec_triples),
                     sha256_request(version = rust_common.default_version, targets = exec_triples),
                 ],
                 urls = toolchain.urls,
@@ -384,7 +382,10 @@ _RUST_TOOLCHAIN_TAG = tag_class(
             doc = "Rustc optimization levels. For more details see the documentation for `rust_toolchain.opt_level`.",
         ),
         "rust_analyzer_version": attr.string(
-            doc = "The version of Rustc to pair with rust-analyzer.",
+            doc = (
+                "Deprecated and ignored. A `rust_analyzer_toolchain` of the same release accompanies every " +
+                "`rust_toolchain` registered here, as `clippy_toolchain` and `rustdoc_toolchain` do."
+            ),
         ),
         "rustfmt_toolchain_triples": attr.string_dict(
             doc = "Like toolchain_triples, but for rustfmt toolchains. Mapping of rust target triple to repository name.",

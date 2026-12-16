@@ -5,10 +5,12 @@ load(
     ":common_utils.bzl",
     "CARGO_BAZEL_DEBUG",
     "CARGO_BAZEL_ISOLATED",
+    "CARGO_BAZEL_LOCKFILE_MODE",
     "CARGO_BAZEL_TIMEOUT",
     "REPIN_ALLOWLIST_ENV_VAR",
     "REPIN_ENV_VARS",
     "parse_alias_rule",
+    "resolve_lockfile_mode",
 )
 
 CARGO_BAZEL_GENERATOR_SHA256 = "CARGO_BAZEL_GENERATOR_SHA256"
@@ -24,6 +26,7 @@ CRATES_REPOSITORY_ENVIRON = GENERATOR_ENV_VARS + REPIN_ENV_VARS + [
     CARGO_BAZEL_ISOLATED,
     CARGO_BAZEL_DEBUG,
     CARGO_BAZEL_TIMEOUT,
+    CARGO_BAZEL_LOCKFILE_MODE,
 ]
 
 def get_generator(repository_ctx, host_triple):
@@ -270,7 +273,8 @@ def compile_config(
         render_config,
         supported_platform_triples,
         repository_name,
-        repository_ctx = None):
+        repository_ctx = None,
+        resolver = "cargo"):
     """Create a config file for generating crate targets
 
     [cargo_config]: https://doc.rust-lang.org/cargo/reference/config.html
@@ -279,6 +283,7 @@ def compile_config(
         crate_annotations (dict): Extra settings to apply to crates. See
             `crates_repository.annotations` or `crates_vendor.annotations`.
         generate_binaries (bool): Whether to generate `rust_binary` targets for all bins.
+        resolver (str): The resolver computing features and dependencies, `cargo` or `cargo_tree`.
         generate_build_scripts (bool): Whether or not to globally disable build scripts.
         generate_target_compatible_with (bool): DEPRECATED: Moved to `render_config`.
         cargo_config (str): The optional contents of a [Cargo config][cargo_config].
@@ -319,6 +324,7 @@ def compile_config(
     config = struct(
         generate_binaries = generate_binaries,
         generate_build_scripts = generate_build_scripts,
+        resolver = resolver,
         annotations = annotations,
         cargo_config = cargo_config,
         rendering = _update_render_config(
@@ -345,6 +351,7 @@ def generate_config(repository_ctx):
         generate_binaries = repository_ctx.attr.generate_binaries,
         generate_build_scripts = repository_ctx.attr.generate_build_scripts,
         generate_target_compatible_with = repository_ctx.attr.generate_target_compatible_with,
+        resolver = repository_ctx.attr.resolver,
         cargo_config = _read_cargo_config(repository_ctx),
         render_config = _get_render_config(repository_ctx),
         supported_platform_triples = repository_ctx.attr.supported_platform_triples,
@@ -384,7 +391,9 @@ def determine_repin(
         lockfile_path,
         config,
         splicing_manifest,
-        repin_instructions = None):
+        lockfile_mode = "auto",
+        repin_instructions = None,
+        allow_repin = True):
     """Use the `cargo-bazel` binary to determine whether or not dependencies need to be re-pinned
 
     Args:
@@ -394,14 +403,26 @@ def determine_repin(
         config (path): The path to a `cargo-bazel` config file. See `generate_config`.
         splicing_manifest (path): The path to a `cargo-bazel` splicing manifest. See `create_splicing_manifest`
         lockfile_path (path): The path to a "lock" file for reproducible outputs.
+        lockfile_mode (str): What to do when the lockfile is out of date, one of `LOCKFILE_MODES`.
         repin_instructions (optional string): Instructions to re-pin dependencies in your repository. Will be shown when re-pinning is required.
+        allow_repin (bool): Whether the lockfile may be rewritten at all. False for lockfiles of other
+            repositories: an out of date one is then always an error, whatever the mode or environment.
 
     Returns:
         bool: True if dependencies need to be re-pinned
     """
 
+    if not allow_repin:
+        if not lockfile_path:
+            fail("A lockfile is required when repinning is not allowed")
+        if not repin_instructions:
+            repin_instructions = (
+                "The lockfile is in another repository, where files are never modified, so it " +
+                "cannot be repinned from this workspace. Update it in the repository that owns it."
+            )
+
     # If a repin environment variable is set, always repin
-    for var in REPIN_ENV_VARS:
+    for var in REPIN_ENV_VARS if allow_repin else []:
         if var in repository_ctx.os.environ and repository_ctx.os.environ[var].lower() not in ["false", "no", "0", "off"]:
             # If a repin allowlist is present only force repin if name is in list
             if REPIN_ALLOWLIST_ENV_VAR in repository_ctx.os.environ:
@@ -429,19 +450,38 @@ def determine_repin(
         allow_fail = True,
     )
 
-    # If it was determined repinning should occur but there was no
-    # flag indicating repinning was requested, an error is raised
-    # since repinning should be an explicit action
     if result.return_code:
+        mode = resolve_lockfile_mode(repository_ctx, lockfile_mode) if allow_repin else "error"
+
+        # `cargo-bazel` says whether the lockfile's recorded inputs account for
+        # it being out of date. Only then is regenerating it what the user
+        # asked for by changing one of them: a digest which moved for no
+        # recorded reason is a defect, and regenerating would hide it.
+        explained = result.stdout.strip() == "explained"
+
+        if mode == "update" and explained:
+            # buildifier: disable=print
+            print(("\n".join([
+                result.stderr.strip(),
+                "The `lockfile` of '{}' is out of date and is being regenerated. Set " +
+                "`lockfile_mode = \"error\"` or `{}=error` to fail instead.",
+            ])).format(repository_name, CARGO_BAZEL_LOCKFILE_MODE))
+            return True
+
+        unexplained = []
+        if mode == "update":
+            unexplained = [
+                "`lockfile_mode = \"update\"` regenerates a lockfile only when its recorded " +
+                "`inputs` say what changed, which is not the case here.",
+            ]
+
         if repin_instructions:
-            msg = ("\n".join([
-                result.stderr,
+            msg = ("\n".join([result.stderr] + unexplained + [
                 "The current `lockfile` is out of date for '{}'.".format(repository_name),
                 repin_instructions,
             ]))
         else:
-            msg = ("\n".join([
-                result.stderr,
+            msg = ("\n".join([result.stderr] + unexplained + [
                 (
                     "The current `lockfile` is out of date for '{}'. Please re-run " +
                     "bazel using `CARGO_BAZEL_REPIN=true` if this is expected " +
@@ -467,13 +507,15 @@ def execute_generator(
         skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile,
         metadata = None,
+        rendered_context_output_file = None,
         generator_label = None):
     """Execute the `cargo-bazel` binary to produce `BUILD` and `.bzl` files.
 
     Args:
         cargo_bazel_fn (callable): A callback for invoking the `cargo-bazel` binary.
         lockfile_path (path): The path to a "lock" file (file used for reproducible renderings).
-        cargo_lockfile_path (path): The path to a "Cargo.lock" file within the root workspace.
+        cargo_lockfile_path (path, optional): The path to a "Cargo.lock" file within the root workspace.
+            Required when repinning.
         config (path): The path to a `cargo-bazel` config file.
         splicing_manifest (path): The path to a `cargo-bazel` splicing manifest. See `create_splicing_manifest`
         repository_dir (path): The output path for the Bazel module and BUILD files.
@@ -483,6 +525,8 @@ def execute_generator(
         hub_packages_output_file (path): Path to file where the generator should write the names of hub alias
             subpackages it produced. Always populated; the bzlmod extension reads it to learn which
             `<name>/BUILD.bazel` files to slurp into the hub repository.
+        rendered_context_output_file (path): Path to file where the generator should write the context as
+            rendered, with annotations applied, which declares the crates' sources.
         skip_cargo_lockfile_overwrite (bool): Whether to skip writing the cargo lockfile back after resolving.
             You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
             But you probably don't want to set this.
@@ -501,8 +545,6 @@ def execute_generator(
     """
     args = [
         "generate",
-        "--cargo-lockfile",
-        cargo_lockfile_path,
         "--config",
         config,
         "--splicing-manifest",
@@ -531,11 +573,22 @@ def execute_generator(
             lockfile_path,
         ])
 
+    # Not needed when rendering from a lockfile: a repository without a
+    # `cargo_lockfile` has none to pass until it is repinned.
+    if cargo_lockfile_path:
+        args.extend([
+            "--cargo-lockfile",
+            cargo_lockfile_path,
+        ])
+
     if skip_cargo_lockfile_overwrite:
         args.append("--skip-cargo-lockfile-overwrite")
 
     if strip_internal_dependencies_from_cargo_lockfile:
         args.append("--strip-internal-dependencies-from-cargo-lockfile")
+
+    if rendered_context_output_file:
+        args.extend(["--rendered-context-output-path", rendered_context_output_file])
 
     # Some components are not required unless re-pinning is enabled
     if metadata:

@@ -3,14 +3,14 @@
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
 
-_BUILDIFIER_VERSION = "8.5.1"
-_BUILDIFIER_URL_TEMPLATE = "https://github.com/bazelbuild/buildtools/releases/download/v{version}/{bin}"
+_BUILDIFIER_VERSION = "10.2.0"
+_BUILDIFIER_URL_TEMPLATE = "https://github.com/bazel-contrib/buildtools/releases/download/v{version}/{bin}"
 _BUILDIFIER_INTEGRITY = {
-    "buildifier-darwin-amd64": "sha256-Md4Ynho/5Tqp6Mj3SgMJwyUnStGXkzk5GeHKZRY8oaQ=",
-    "buildifier-darwin-arm64": "sha256-YoNqlmf6DbMJsNkehA8KPygTqcjqPkS5zVgYfJC8iLo=",
-    "buildifier-linux-amd64": "sha256-iHN3/GTSOoUPTRigd7XbBbGZE/S5mycNGT88czS1qac=",
-    "buildifier-linux-arm64": "sha256-lHv2cA1wgCayBXsJvqCau8PK/BXZ7Oo1uziFxLCczQQ=",
-    "buildifier-windows-amd64.exe": "sha256-9Oy5xz3ivDi4RdTuJ2aPYkjEgTpmR9tLSTGnVWBS5OE=",
+    "buildifier-darwin-amd64": "sha256-nniIHpEmbjVn7W1ZD2wZu1zYz6eqgMfhtuR5Jk0QUbg=",
+    "buildifier-darwin-arm64": "sha256-2cnDooJtHY9ZKp1GPmKu1/TcrMWrSOjea+U8Qgs0uXE=",
+    "buildifier-linux-amd64": "sha256-RwhEBp1xDQt3QOVQBwccY+TQC+iagz3OXRqReQ6E3Cg=",
+    "buildifier-linux-arm64": "sha256-4ztBvbNuyl36aWRzM/TxSCcmVLmM3c6hLzj6xewKAP8=",
+    "buildifier-windows-amd64.exe": "sha256-rpsGMv9LxWYHuchRJxa3/WM3E4cTYAXSXpTsZo+JNh0=",
 }
 
 def crates_vendor_deps():

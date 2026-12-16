@@ -15,6 +15,7 @@ rust_test(
     data = [
         "//cargo:current_cargo_toolchain",
         "//rust/toolchain:current_clippy_toolchain",
+        "//rust/toolchain:current_rust_analyzer_toolchain",
         "//rust/toolchain:current_rust_toolchain",
         "//rust/toolchain:current_rustdoc_toolchain",
         "//rust/toolchain:current_rustfmt_toolchain",
@@ -26,10 +27,12 @@ rust_test(
         "RUSTC_RLOCATIONPATH": "$(RUSTC_RLOCATIONPATH)",
         "RUSTDOC_RLOCATIONPATH": "$(RUSTDOC_RLOCATIONPATH)",
         "RUSTFMT_RLOCATIONPATH": "$(RUSTFMT_RLOCATIONPATH)",
+        "RUST_ANALYZER_RLOCATIONPATH": "$(RUST_ANALYZER_RLOCATIONPATH)",
     },
     toolchains = [
         "//cargo:current_cargo_toolchain",
         "//rust/toolchain:current_clippy_toolchain",
+        "//rust/toolchain:current_rust_analyzer_toolchain",
         "//rust/toolchain:current_rust_toolchain",
         "//rust/toolchain:current_rustdoc_toolchain",
         "//rust/toolchain:current_rustfmt_toolchain",

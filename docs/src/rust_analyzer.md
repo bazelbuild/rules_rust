@@ -97,9 +97,51 @@ The `vscode` subcommand adds:
 - **`▶ Run Tests` / `▶ Run Test`** codelens on every `#[cfg(test)] mod` and
   individual `#[test]`.
 - **On-save squiggles** from rustc diagnostics. Matches `cargo check` —
-  errors anywhere in the dep graph surface at their actual file paths.
+  errors anywhere in the dep graph surface at their actual file paths, and
+  the full compiler diagnostic view keeps rustc's colors.
 - **Format-on-save** via the Bazel-toolchain rustfmt.
 - **Workspace reload** on watched `BUILD` / `MODULE.bazel` changes.
+
+## Toolchain
+
+Everything rust-analyzer runs comes from Bazel: the `rust-analyzer` binary,
+its proc-macro server, the `rustc` it asks about each target, the standard
+library sources and `rustfmt`. A Rust install on the host is never consulted.
+
+With toolchains registered through the `rust` module extension there is
+nothing to declare. Every `rust_toolchain` it registers comes with a
+`rust_analyzer_toolchain` of the same release, fetched the first time
+rust-analyzer is set up or run and not before. The `rust_analyzer_version`
+attribute of `rust.toolchain` is no longer needed and is ignored.
+
+With a hand-written `rust_toolchain`, declare a
+[`rust_analyzer_toolchain`](./rust_analyzer_toolchain.md) beside it and
+register both. Its `rust_analyzer`, `proc_macro_srv` and `rust_src` are the
+`rust-analyzer` binary, the `rust-analyzer-proc-macro-srv` found in `libexec/`
+of the `rustc` component and the files of the `rust-src` component, all of the
+toolchain's release, and `rust_toolchain` points at your toolchain. The sysroot
+rust-analyzer sees is derived from that toolchain's, which keeps the proc-macro
+server and the compiler which built the proc-macro crates in step.
+
+The discovery build lays that sysroot out in the output base it runs in, so a
+`bazel clean` or a different `--output_base` costs a rebuild of a few symlinks
+and no setup step.
+
+## Multiple configurations
+
+A crate built in several configurations is several rust-analyzer crates, one
+per target. A library behind `rust_wasm_bindgen` which the host also uses, for
+instance, appears once for `wasm32-unknown-unknown` with the `cfg`s and
+dependencies of that build and once for the host. rust-analyzer analyzes a
+file against each crate it belongs to.
+
+A rule of your own which builds a crate in another configuration needs one
+thing for this: `aspects = [rust_analyzer_aspect]` on the attribute naming
+the crate. It does not have to forward any provider or output group.
+
+A `rust_test(crate = ":lib")` and its library share a target and remain one
+crate, with the union of their dependencies and the test's label for the
+codelens runnables.
 
 ## Troubleshooting
 

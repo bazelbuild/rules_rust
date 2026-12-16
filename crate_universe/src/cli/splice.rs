@@ -1,8 +1,6 @@
 //! The cli entrypoint for the `splice` subcommand
 
-use std::fs::File;
 use std::path::PathBuf;
-use std::process::Stdio;
 
 use anyhow::Context;
 use camino::Utf8PathBuf;
@@ -11,9 +9,9 @@ use itertools::Itertools;
 
 use crate::cli::Result;
 use crate::config::Config;
-use crate::metadata::{Cargo, CargoUpdateRequest, TreeResolver};
+use crate::metadata::{locked_metadata, resolve_tree_metadata, Cargo, CargoUpdateRequest};
 use crate::splicing::{
-    generate_lockfile, Splicer, SplicerKind, SplicingManifest, WorkspaceMetadata,
+    generate_lockfile, install_lockfile, Splicer, SplicerKind, SplicingManifest, WorkspaceMetadata,
 };
 
 /// Command line options for the `splice` subcommand
@@ -107,16 +105,14 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
         .splice(&splicing_dir, &opt.nonhermetic_root_bazel_workspace_dir)
         .with_context(|| format!("Failed to splice workspace {}", opt.repository_name))?;
 
-    // Use the existing lockfile if possible, otherwise generate a new one.
+    // Use the existing lockfile as-is if it must not change, otherwise
+    // resolve (and possibly update) one.
     let cargo_lockfile = if let Some(cargo_lockfile_path) = opt
         .cargo_lockfile
         .as_ref()
         .filter(|_| opt.skip_cargo_lockfile_overwrite)
     {
-        cargo_lock::Lockfile::load(cargo_lockfile_path).context(format!(
-            "Failed to load lockfile: {}",
-            cargo_lockfile_path.display()
-        ))?
+        install_lockfile(&manifest_path, cargo_lockfile_path)?
     } else {
         generate_lockfile(
             &manifest_path,
@@ -131,12 +127,13 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
     // populated but unused here. The substitution happens in `generate`.
     let config = Config::try_from_path(&opt.config).context("Failed to parse config")?;
 
-    let resolver_data = TreeResolver::new(cargo.clone())
-        .generate(
-            manifest_path.as_path_buf(),
-            &config.supported_platform_triples,
-        )
-        .context("Failed to generate features")?;
+    let resolver_data = resolve_tree_metadata(
+        cargo.clone(),
+        manifest_path.as_path_buf(),
+        &config.supported_platform_triples,
+        config.resolver,
+    )
+    .context("Failed to generate features")?;
 
     // Write the registry url info to the manifest now that a lockfile has been generated
     WorkspaceMetadata::write_registry_urls_and_feature_map(
@@ -156,19 +153,13 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
         )
     })?;
 
-    let metadata_json = File::create(opt.output_dir.join("metadata.json"))?;
-
     // Write metadata to the workspace for future reuse
-    cargo
-        .metadata_command_with_options(
-            manifest_path.as_path_buf().as_ref(),
-            vec!["--locked".to_owned()],
-        )?
-        .cargo_command()
-        .stdout(Stdio::from(metadata_json))
-        .stderr(Stdio::null())
-        .status()
-        .context("Failed to generate cargo metadata")?;
+    let cargo_metadata = locked_metadata(&cargo, manifest_path.as_path_buf().as_std_path(), false)?;
+    std::fs::write(
+        opt.output_dir.join("metadata.json"),
+        serde_json::to_string(&cargo_metadata).context("Failed to serialize cargo metadata")?,
+    )
+    .context("Failed to write cargo metadata")?;
 
     let cargo_lockfile_path = manifest_path
         .as_path_buf()

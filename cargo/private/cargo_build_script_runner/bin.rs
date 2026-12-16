@@ -88,6 +88,7 @@ fn run_buildrs() -> Result<(), String> {
         stderr_path,
         rundir,
         input_dep_env_paths,
+        dep_out_dirs,
         cargo_manifest_maker,
     } = Args::parse();
 
@@ -217,8 +218,13 @@ fn run_buildrs() -> Result<(), String> {
 
     write(
         &env_file,
-        BuildScriptOutput::outputs_to_env(&buildrs_outputs, &exec_root.to_string_lossy(), &out_dir)
-            .as_bytes(),
+        BuildScriptOutput::outputs_to_env(
+            &buildrs_outputs,
+            &exec_root.to_string_lossy(),
+            &out_dir,
+            &dep_out_dirs,
+        )
+        .as_bytes(),
     )
     .unwrap_or_else(|e| panic!("Unable to write file {:?}: {:#?}", env_file, e));
     write(
@@ -251,6 +257,7 @@ fn run_buildrs() -> Result<(), String> {
         &buildrs_outputs,
         &exec_root.to_string_lossy(),
         &out_dir,
+        &dep_out_dirs,
     );
 
     write(&compile_flags_file, compile_flags.as_bytes())
@@ -320,8 +327,8 @@ fn run_buildrs() -> Result<(), String> {
 
 /// Recursively walk `dir` and delete any file whose basename appears in
 /// `RULES_RUST_OUT_DIR_VOLATILE_BASENAMES` (colon-separated, set by the
-/// `//cargo/settings:out_dir_volatile_file_basenames` flag) or has a `.d` or
-/// `.pc` extension. Errors are silently ignored: if a file cannot be removed
+/// `//cargo/settings:out_dir_volatile_file_basenames` flag) or has a `.d`,
+/// `.pc` or `.filelist` extension. Errors are silently ignored: if a file cannot be removed
 /// the worst outcome is a cache miss, not a build failure.
 fn remove_nondeterministic_out_dir_files(dir: &Path) {
     let volatile_basenames: Vec<String> = env::var("RULES_RUST_OUT_DIR_VOLATILE_BASENAMES")
@@ -349,6 +356,10 @@ fn remove_nondeterministic_out_dir_files_with_list(dir: &Path, volatile_basename
                 if volatile_basenames.iter().any(|b| b == name)
                     || name.ends_with(".d")
                     || name.ends_with(".pc")
+                    // The input list a build script's C toolchain writes next to an archive
+                    // (e.g. `libfoo.a.filelist` for Apple's libtool) names its objects by
+                    // absolute path.
+                    || name.ends_with(".filelist")
                 {
                     let _ = remove_file(&path);
                 }
@@ -440,6 +451,11 @@ struct Args {
     stderr_path: Option<String>,
     rundir: String,
     input_dep_env_paths: Vec<String>,
+    /// `OUT_DIR`s of dependency build scripts, relative to the exec root.
+    /// Paths into them are tokenized in this script's outputs, see
+    /// `BuildScriptOutput::redact_paths`.
+    /// `(token key, path)` for each dependency build script `OUT_DIR`.
+    dep_out_dirs: Vec<(String, String)>,
     cargo_manifest_maker: RunfilesMaker,
 }
 
@@ -468,6 +484,7 @@ impl Args {
         let mut stderr_path = None;
         let mut rundir: Result<String, String> = Err("Argument `rundir` not provided".to_owned());
         let mut input_dep_env_paths = Vec::new();
+        let mut dep_out_dirs = Vec::new();
         let mut cargo_manifest_maker: Result<RunfilesMaker, String> =
             Err("Argument `cargo_manifest_args` not provided".to_owned());
 
@@ -500,6 +517,11 @@ impl Args {
                 rundir = Ok(arg.split_off("--rundir=".len()))
             } else if arg.starts_with("--input_dep_env_path=") {
                 input_dep_env_paths.push(arg.split_off("--input_dep_env_path=".len()));
+            } else if let Some(dep_out_dir) = arg.strip_prefix("--dep_out_dir=") {
+                let (key, path) = dep_out_dir
+                    .split_once('=')
+                    .expect("`--dep_out_dir` requires KEY=PATH");
+                dep_out_dirs.push((key.to_owned(), path.to_owned()));
             } else if arg.starts_with("--cargo_manifest_args=") {
                 cargo_manifest_maker = Ok(RunfilesMaker::from_param_file(
                     &arg.split_off("--cargo_manifest_args=".len()),
@@ -522,6 +544,7 @@ impl Args {
             stderr_path,
             rundir: rundir.unwrap(),
             input_dep_env_paths,
+            dep_out_dirs,
             cargo_manifest_maker: cargo_manifest_maker.unwrap(),
         }
     }
@@ -627,11 +650,12 @@ mod test {
     }
 
     #[test]
-    fn remove_dot_d_and_pc_files() {
+    fn remove_dot_d_pc_and_filelist_files() {
         let dir = make_temp_dir("dotd");
         write(dir.join("foo.d"), "deps").unwrap();
         write(dir.join("bar.d"), "deps").unwrap();
         write(dir.join("jemalloc.pc"), "prefix=/sandbox/out").unwrap();
+        write(dir.join("libfoo.a.filelist"), "/sandbox/out/foo.o").unwrap();
         write(dir.join("output.o"), "keep").unwrap();
 
         remove_nondeterministic_out_dir_files_with_list(&dir, &[]);
@@ -641,6 +665,10 @@ mod test {
         assert!(
             !dir.join("jemalloc.pc").exists(),
             "jemalloc.pc should be removed"
+        );
+        assert!(
+            !dir.join("libfoo.a.filelist").exists(),
+            "libfoo.a.filelist should be removed"
         );
         assert!(dir.join("output.o").exists(), "output.o should be kept");
         std::fs::remove_dir_all(&dir).ok();

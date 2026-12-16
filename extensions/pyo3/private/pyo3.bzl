@@ -34,7 +34,7 @@ def _get_imports(ctx, imports):
     Returns:
         depset: A set of the resolved import paths.
     """
-    workspace_name = ctx.label.workspace_name
+    workspace_name = ctx.label.repo_name
     if not workspace_name:
         workspace_name = ctx.workspace_name
 
@@ -172,7 +172,7 @@ def _py_pyo3_library_impl(ctx):
     if OutputGroupInfo in ctx.attr.extension:
         output_info = ctx.attr.extension[OutputGroupInfo]
         output_groups = {}
-        for group in ["rusfmt_checks", "clippy_checks", "rust_analyzer_crate_spec"]:
+        for group in ["rustfmt_checks", "clippy_checks", "rust_analyzer_crate_spec"]:
             if hasattr(output_info, group):
                 output_groups[group] = getattr(output_info, group)
 

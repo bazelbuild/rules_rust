@@ -315,21 +315,21 @@ fn main() -> Result<()> {
         clean_cache(&launcher_dir, &workspace)?;
     }
 
-    let runfiles = Runfiles::create().context("creating Runfiles for setup")?;
+    let runfiles = Runfiles::current().context("creating Runfiles for setup")?;
     let toolchain = ToolchainBinaries {
-        rust_analyzer: lookup_canonical(&runfiles, env!("RUST_ANALYZER_RLOCATIONPATH"))?,
+        rust_analyzer: lookup_canonical(runfiles, env!("RUST_ANALYZER_RLOCATIONPATH"))?,
         proc_macro_srv: lookup_canonical(
-            &runfiles,
+            runfiles,
             env!("RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH"),
         )?,
-        rustfmt: lookup_canonical(&runfiles, env!("RUSTFMT_RLOCATIONPATH"))?,
+        rustfmt: lookup_canonical(runfiles, env!("RUSTFMT_RLOCATIONPATH"))?,
     };
 
-    install_source_binaries(&launcher_dir, &runfiles)?;
+    install_source_binaries(&launcher_dir, runfiles)?;
     // Only VSCode goes through launcher shims; other IDEs bake
     // absolute toolchain paths into their snippets.
     if matches!(ide, IdeCmd::Vscode(_)) {
-        install_toolchain_launchers(&launcher_dir, &runfiles, &toolchain)?;
+        install_toolchain_launchers(&launcher_dir, runfiles, &toolchain)?;
     }
 
     // Apply user_config edits before per-IDE dispatch so the runners
@@ -890,7 +890,12 @@ fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
     // resolves the label from it.
     out.push((
         CHECK_OVERRIDE_KEY.to_string(),
-        ManagedValue::Replace(json!([flycheck_path, "--saved-file", "$saved_file"])),
+        ManagedValue::Replace(json!([
+            flycheck_path,
+            "--saved-file",
+            "$saved_file",
+            "--color-diagnostics"
+        ])),
     ));
     // All three exclude maps get the same glob, dict-merged so any
     // user entries survive.
@@ -1427,6 +1432,21 @@ mod tests {
         assert_eq!(
             arr[0].as_str().unwrap(),
             "${workspaceFolder}/.vscode/.rules_rust_analyzer/rustfmt.exe"
+        );
+    }
+
+    #[test]
+    fn check_override_asks_flycheck_for_colored_diagnostics() {
+        let (ctx, _launcher_dir) = dummy_ctx();
+        let keys = vscode_managed_keys(&ctx);
+        assert_eq!(
+            *replace_value(&keys, CHECK_OVERRIDE_KEY),
+            json!([
+                "${workspaceFolder}/.vscode/.rules_rust_analyzer/flycheck.exe",
+                "--saved-file",
+                "$saved_file",
+                "--color-diagnostics"
+            ]),
         );
     }
 

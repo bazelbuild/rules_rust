@@ -1,8 +1,8 @@
 """The `clippy_toolchain` rule and helpers for rules which run Clippy."""
 
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:lint_test.bzl", "rlocationpath")
 load("//rust/private:sysroot.bzl", "companion_rust_toolchain", "companion_rust_toolchain_attrs", "derive_sysroot", "expand_toolchain_flags")
+load("//rust/private:utils.bzl", "rlocationpath")
 
 def _clippy_toolchain_impl(ctx):
     # `clippy-driver` is a rustc driver: it loads `librustc_driver` from
