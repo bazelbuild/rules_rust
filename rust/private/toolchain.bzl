@@ -888,7 +888,9 @@ rust_toolchain = rule(
         "strip_level": attr.string_dict(
             doc = (
                 "Rustc strip levels. For all potential options, see " +
-                "https://doc.rust-lang.org/rustc/codegen-options/index.html#strip"
+                "https://doc.rust-lang.org/rustc/codegen-options/index.html#strip. " +
+                "Binaries and proc macros use `debuginfo` " +
+                "instead of `none` when `debug_info` is `0` and neither a rustc flag nor `--fission` sets a debuginfo level, as Cargo does."
             ),
             default = {
                 "dbg": "none",
