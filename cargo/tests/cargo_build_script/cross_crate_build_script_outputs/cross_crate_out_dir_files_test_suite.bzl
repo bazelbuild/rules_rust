@@ -1,41 +1,40 @@
 """Unit tests for transitive OUT_DIR interactions."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
 load("//cargo:defs.bzl", "cargo_build_script")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//rust:rust_common.bzl", "BuildInfo")
-load(
-    "//test/unit:common.bzl",
-    "assert_action_mnemonic",
-)
 
-def _assert_has_out_dir_binding(env, argv, flag_name, out_dir_name):
-    """Assert a flag file is paired with its producer's output directory."""
+def _has_out_dir_binding(argv, flag_name, out_dir_name):
+    """Return True if a flag file is paired with its producer's output directory."""
     for i in range(len(argv) - 2):
         if argv[i] == "--arg-file-out-dir" and argv[i + 1].endswith(flag_name) and argv[i + 2].endswith(out_dir_name):
-            return
-    asserts.true(env, False, "Expected '{}' bound to '{}'".format(flag_name, out_dir_name))
+            return True
+    return False
 
-def _transitive_out_dir_subst_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
+def _transitive_out_dir_subst_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    argv = action.actual.argv
 
-    action = tut.actions[0]
-    assert_action_mnemonic(env, action, "Rustc")
-
-    _assert_has_out_dir_binding(env, action.argv, "lib_build_script.linksearchpaths", "lib_build_script.out_dir")
-    _assert_has_out_dir_binding(env, action.argv, "bin_link_build_script.linkflags", "bin_link_build_script.out_dir")
+    for flag_name, out_dir_name in [
+        ("lib_build_script.linksearchpaths", "lib_build_script.out_dir"),
+        ("bin_link_build_script.linkflags", "bin_link_build_script.out_dir"),
+    ]:
+        env.expect.where(
+            detail = "Expected '{}' bound to '{}'".format(flag_name, out_dir_name),
+        ).that_bool(_has_out_dir_binding(argv, flag_name, out_dir_name)).equals(True)
 
     # OUT_DIR paths must not occur in substitution keys: keys are strings and
     # cannot be normalized by Bazel's File-based path mapping.
-    for i in range(len(action.argv) - 1):
-        if action.argv[i] == "--subst":
-            asserts.false(env, "bazel-out/" in action.argv[i + 1].split("=", 1)[0])
-    return analysistest.end(env)
-
-_transitive_out_dir_subst_test = analysistest.make(_transitive_out_dir_subst_test_impl)
+    for i in range(len(argv) - 1):
+        if argv[i] == "--subst":
+            key = argv[i + 1].split("=", 1)[0]
+            env.expect.where(
+                detail = "Expected --subst key '{}' not to contain 'bazel-out/'".format(key),
+            ).that_bool("bazel-out/" in key).equals(False)
 
 def _archive_configuration_impl(_settings, attr):
     return {str(Label(":archive")): attr.archive}
@@ -59,57 +58,57 @@ _configured_script = rule(
     },
 )
 
-def cross_crate_out_dir_files_test_suite(name):
-    """Test suite for cross-crate build script output directory resolution.
-
-    Args:
-        name: Name of the test suite.
-    """
-    cargo_build_script(
+def _define_shared_targets():
+    util.helper_target(
+        cargo_build_script,
         name = "lib_build_script",
         srcs = ["lib_build.rs"],
         deps = ["//cargo/tests/cargo_build_script/build_script_native_libs"],
-        tags = ["manual"],
     )
 
-    rust_library(
+    util.helper_target(
+        rust_library,
         name = "lib",
         srcs = ["lib.rs"],
         deps = [":lib_build_script"],
-        tags = ["manual"],
     )
 
-    cargo_build_script(
+    util.helper_target(
+        cargo_build_script,
         name = "bin_link_build_script",
         srcs = ["bin_link_build.rs"],
-        tags = ["manual"],
     )
 
-    rust_binary(
+    util.helper_target(
+        rust_binary,
         name = "bin_link",
         srcs = ["bin.rs"],
         deps = [
             ":bin_link_build_script",
             ":lib",
         ],
-        tags = ["manual"],
     )
 
-    _transitive_out_dir_subst_test(
-        name = "transitive_out_dir_subst_test",
-        target_under_test = ":bin_link",
+def _transitive_out_dir_subst_test(name):
+    analysis_test(
+        name = name,
+        impl = _transitive_out_dir_subst_test_impl,
+        target = ":bin_link",
     )
 
+def _transitive_out_dir_build_test(name):
     build_test(
-        name = "transitive_out_dir_build_test",
+        name = name,
         targets = [":bin_link"],
     )
 
+def _multi_configuration_out_dir_build_test(name):
     # One build script is configured twice in the final dependency graph. Each
     # generated search path must retain the directory of its own configuration.
     string_flag(name = "archive", build_setting_default = "first")
     native.config_setting(name = "first_archive", flag_values = {":archive": "first"})
-    cargo_build_script(
+    util.helper_target(
+        cargo_build_script,
         name = "multi_configuration_script",
         srcs = ["lib_build.rs"],
         deps = ["//cargo/tests/cargo_build_script/build_script_native_libs"],
@@ -117,42 +116,49 @@ def cross_crate_out_dir_files_test_suite(name):
             ":first_archive": {"OUT_DIR_TEST_ARCHIVE": "first"},
             "//conditions:default": {"OUT_DIR_TEST_ARCHIVE": "second"},
         }),
-        tags = ["manual"],
     )
     for archive in ["first", "second"]:
-        _configured_script(
+        util.helper_target(
+            _configured_script,
             name = archive + "_script",
             script = ":multi_configuration_script",
             archive = archive,
-            tags = ["manual"],
         )
-        rust_library(
+        util.helper_target(
+            rust_library,
             name = archive + "_lib",
             srcs = ["lib.rs"],
             deps = [":" + archive + "_script"],
-            tags = ["manual"],
         )
-    cargo_build_script(
+    util.helper_target(
+        cargo_build_script,
         name = "multi_link_script",
         srcs = ["multi_link_build.rs"],
-        tags = ["manual"],
     )
-    rust_binary(
+    util.helper_target(
+        rust_binary,
         name = "multi_configuration_link",
         srcs = ["bin.rs"],
         deps = [":multi_link_script", ":first_lib", ":second_lib"],
-        tags = ["manual"],
     )
     build_test(
-        name = "multi_configuration_out_dir_build_test",
+        name = name,
         targets = [":multi_configuration_link"],
     )
 
-    native.test_suite(
+def cross_crate_out_dir_files_test_suite(name):
+    """Test suite for cross-crate build script output directory resolution.
+
+    Args:
+        name: Name of the test suite.
+    """
+    _define_shared_targets()
+
+    test_suite(
         name = name,
         tests = [
-            ":transitive_out_dir_subst_test",
-            ":transitive_out_dir_build_test",
-            ":multi_configuration_out_dir_build_test",
+            _transitive_out_dir_subst_test,
+            _transitive_out_dir_build_test,
+            _multi_configuration_out_dir_build_test,
         ],
     )
