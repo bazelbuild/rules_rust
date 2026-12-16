@@ -111,6 +111,7 @@ def render_config(
         default_alias_rule = "alias",
         default_package_name = None,
         generate_cargo_toml_env_vars = True,
+        package_env = "action",
         generate_target_compatible_with = True,
         platforms_template = "@rules_rust//rust/platform:{triple}",
         regen_command = None,
@@ -150,6 +151,12 @@ def render_config(
             auto package detection of things like `all_crate_deps`.
         generate_cargo_toml_env_vars (bool, optional): Whether to generate cargo_toml_env_vars targets. This is expected
             to be true except when bootstrapping.
+        package_env (str, optional): Who reads a crate's manifest. `action` renders a `cargo_toml_env_vars`
+            target per crate, whose action extracts Cargo's `CARGO_PKG_*` variables in every configuration, and
+            the lockfile records each crate's license file. `repository` leaves both to the repository of a
+            registry crate, which reads the manifest when the crate is fetched; crates from git or a path take
+            them from the lockfile. Only for repositories declared with `crate_archive`, as the `crate`
+            extension does.
         generate_target_compatible_with (bool, optional):  Whether to generate `target_compatible_with` annotations on
             the generated BUILD files.  This catches a `target_triple`being targeted that isn't declared in
             `supported_platform_triples`.
@@ -181,6 +188,7 @@ def render_config(
         default_alias_rule = parse_alias_rule(default_alias_rule),
         default_package_name = default_package_name,
         generate_cargo_toml_env_vars = generate_cargo_toml_env_vars,
+        package_env = package_env,
         generate_rules_license_metadata = generate_rules_license_metadata,
         generate_target_compatible_with = generate_target_compatible_with,
         incompatible_no_root_alias_targets = incompatible_no_root_alias_targets,

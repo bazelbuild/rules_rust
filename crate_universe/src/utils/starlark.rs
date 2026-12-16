@@ -71,7 +71,16 @@ pub(crate) struct PackageMetadata {
 pub(crate) struct License {
     pub(crate) name: String,
     pub(crate) kind: String,
-    pub(crate) text: String,
+    pub(crate) text: LicenseText,
+}
+
+/// Where the text of a [License] is.
+pub(crate) enum LicenseText {
+    /// At this label; none when empty.
+    Label(String),
+    /// Wherever the crate's repository found it when the crate was fetched:
+    /// the `LICENSE_FILE` it wrote, which the BUILD file loads.
+    Fetched,
 }
 
 pub(crate) struct ExportsFiles {

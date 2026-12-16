@@ -1,5 +1,6 @@
 //! Command line interface entry points and utilities
 
+mod crate_info;
 mod generate;
 mod query;
 mod render;
@@ -16,6 +17,7 @@ use tracing_subscriber::FmtSubscriber;
 
 pub use tracing::Level as LogLevel;
 
+pub use self::crate_info::CrateInfoOptions;
 pub use self::generate::GenerateOptions;
 pub use self::query::QueryOptions;
 pub use self::render::RenderOptions;
@@ -23,6 +25,7 @@ pub use self::splice::SpliceOptions;
 pub use self::vendor::VendorOptions;
 
 // Entrypoints
+pub use crate_info::crate_info;
 pub use generate::generate;
 pub use query::query;
 pub use render::render;
@@ -54,6 +57,9 @@ pub enum Options {
 
     /// Render a BUILD file for a single crate.
     Render(RenderOptions),
+
+    /// Write what Bazel needs from the manifest of a fetched crate.
+    CrateInfo(CrateInfoOptions),
 }
 
 // Convenience wrappers to avoid dependencies in the binary
@@ -63,7 +69,14 @@ pub fn parse_args() -> Options {
     Options::parse()
 }
 
-const EXPECTED_LOGGER_NAMES: [&str; 5] = ["Generate", "Splice", "Query", "Vendor", "Render"];
+const EXPECTED_LOGGER_NAMES: [&str; 6] = [
+    "Generate",
+    "Splice",
+    "Query",
+    "Vendor",
+    "Render",
+    "CrateInfo",
+];
 
 /// A wrapper for the tracing-subscriber default [FormatEvent]
 /// that prepends the name of the active CLI option.

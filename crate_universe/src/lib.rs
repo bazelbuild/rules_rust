@@ -8,6 +8,7 @@ mod config;
 mod context;
 mod lockfile;
 mod metadata;
+mod package_env;
 mod rendering;
 mod select;
 mod splicing;

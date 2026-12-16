@@ -11,10 +11,11 @@ use std::sync::Arc;
 use anyhow::{bail, Context as AnyhowContext, Result};
 use itertools::Itertools;
 
-use crate::config::{AliasRule, RenderConfig, VendorMode};
+use crate::config::{AliasRule, PackageEnvSource, RenderConfig, VendorMode};
 use crate::context::crate_context::{CrateContext, CrateDependency, Rule};
 use crate::context::{Context, TargetAttributes};
 use crate::metadata::SourceAnnotation;
+use crate::package_env::license_text_label;
 use crate::rendering::template_engine::TemplateEngine;
 use crate::select::Select;
 use crate::splicing::default_splicing_package_crate_id;
@@ -58,17 +59,48 @@ fn crate_purl(name: &str, version: &semver::Version) -> String {
     )
 }
 
-/// The label of a crate's license text within its own package, when the file
-/// Cargo names (or the `LICENSE*` file found next to the manifest) lies inside
-/// the package. Anything else cannot be a label there and is left out.
-fn license_text_label(license_file: Option<&str>) -> Option<String> {
-    let file = license_file?;
-    let path = std::path::Path::new(file);
-    let inside = !path.is_absolute()
-        && path
-            .components()
-            .all(|component| matches!(component, std::path::Component::Normal(_)));
-    inside.then(|| file.to_owned())
+/// The `cargo_toml_env_vars` target of a crate's own package, whose action
+/// extracts the variables from the manifest.
+const EXTRACTED_PACKAGE_ENV: &str = ":cargo_toml_env_vars";
+
+/// The env file a registry crate's repository writes when it is fetched, see
+/// `crate_archive` in `crate_universe/private/crate_archive.bzl`. It has a
+/// package of its own so that no glob of the crate's sources picks it up.
+const FETCHED_PACKAGE_ENV: &str = "//cargo_manifest:env";
+
+/// The `.bzl` file the same repository writes, whose `LICENSE_FILE` is the
+/// crate's license text.
+const FETCHED_LICENSE_BZL: &str = "//cargo_manifest:license.bzl";
+
+/// How a crate's targets get Cargo's `CARGO_PKG_*` variables.
+#[derive(Debug, PartialEq, Eq)]
+enum PackageEnvRendering {
+    /// They do not.
+    None,
+    /// From an env file with this label.
+    EnvFile(&'static str),
+    /// From these values, set where an annotation has not set them already.
+    Values(Vec<(&'static str, String)>),
+}
+
+/// Sets each of `variables` in the common branch of `env` unless it is set
+/// there already. The values are literal: `$` is escaped, as the attribute
+/// expands Make variables.
+fn insert_missing_env(
+    env: &mut Select<BTreeMap<String, String>>,
+    variables: &[(&'static str, String)],
+) {
+    let present: BTreeSet<String> = env
+        .items()
+        .into_iter()
+        .filter(|(configuration, _)| configuration.is_none())
+        .map(|(_, (key, _))| key)
+        .collect();
+    for (key, value) in variables {
+        if !present.contains(*key) {
+            env.insert(((*key).to_owned(), value.replace('$', "$$")), None);
+        }
+    }
 }
 
 /// The license kind a crate's `license` attribute declares: the first of its
@@ -613,6 +645,36 @@ impl Renderer {
             .collect()
     }
 
+    /// Where the targets of `krate` get Cargo's `CARGO_PKG_*` variables from.
+    fn package_env(&self, krate: &CrateContext) -> PackageEnvRendering {
+        if !self.config.generate_cargo_toml_env_vars {
+            return PackageEnvRendering::None;
+        }
+        if self.reads_manifest_when_fetched(krate) {
+            return PackageEnvRendering::EnvFile(FETCHED_PACKAGE_ENV);
+        }
+        match &krate.package_env {
+            Some(package_env) if self.config.package_env == PackageEnvSource::Repository => {
+                PackageEnvRendering::Values(
+                    package_env.variables(krate.license.as_deref()).to_vec(),
+                )
+            }
+            // An action reads the manifest: asked for, or the values are not
+            // recorded, as in a lockfile written before they were.
+            _ => PackageEnvRendering::EnvFile(EXTRACTED_PACKAGE_ENV),
+        }
+    }
+
+    /// Whether the repository of `krate` is a `crate_archive`, which reads the
+    /// crate's manifest when the crate is fetched: a registry crate of a
+    /// build which declares its repositories so. Crates vendored with their
+    /// sources are not fetched at all.
+    fn reads_manifest_when_fetched(&self, krate: &CrateContext) -> bool {
+        self.config.package_env == PackageEnvSource::Repository
+            && self.config.vendor_mode != Some(VendorMode::Local)
+            && matches!(krate.repository, Some(SourceAnnotation::Http { .. }))
+    }
+
     pub(crate) fn render_one_build_file(
         &self,
         engine: &TemplateEngine,
@@ -621,18 +683,31 @@ impl Renderer {
     ) -> Result<String> {
         let mut krate = krate.clone();
 
-        if self.config.generate_cargo_toml_env_vars {
-            krate
-                .common_attrs
-                .rustc_env_files
-                .insert(":cargo_toml_env_vars".to_owned(), None);
-            if let Some(ref mut build_script_attrs) = &mut krate.build_script_attrs {
-                build_script_attrs
+        // Cargo's `CARGO_PKG_*` variables: an env file every target of the
+        // crate reads, or the values themselves when the lockfile records them.
+        let package_env = self.package_env(&krate);
+        match &package_env {
+            PackageEnvRendering::None => {}
+            PackageEnvRendering::EnvFile(label) => {
+                krate
+                    .common_attrs
                     .rustc_env_files
-                    .insert(":cargo_toml_env_vars".to_owned(), None);
-                build_script_attrs
-                    .build_script_env_files
-                    .insert(":cargo_toml_env_vars".to_owned(), None);
+                    .insert((*label).to_owned(), None);
+                if let Some(ref mut build_script_attrs) = &mut krate.build_script_attrs {
+                    build_script_attrs
+                        .rustc_env_files
+                        .insert((*label).to_owned(), None);
+                    build_script_attrs
+                        .build_script_env_files
+                        .insert((*label).to_owned(), None);
+                }
+            }
+            PackageEnvRendering::Values(variables) => {
+                insert_missing_env(&mut krate.common_attrs.rustc_env, variables);
+                if let Some(ref mut build_script_attrs) = &mut krate.build_script_attrs {
+                    insert_missing_env(&mut build_script_attrs.rustc_env, variables);
+                    insert_missing_env(&mut build_script_attrs.build_script_env, variables);
+                }
             }
         }
 
@@ -693,10 +768,21 @@ impl Renderer {
             }));
 
             if let Some(kind) = kind {
+                let text = if self.reads_manifest_when_fetched(&krate) {
+                    starlark.push(Starlark::Load(Load {
+                        bzl: FETCHED_LICENSE_BZL.to_owned(),
+                        items: BTreeSet::from(["LICENSE_FILE".to_owned()]),
+                    }));
+                    starlark::LicenseText::Fetched
+                } else {
+                    starlark::LicenseText::Label(
+                        license_text_label(krate.license_file.as_deref()).unwrap_or_default(),
+                    )
+                };
                 starlark.push(Starlark::License(starlark::License {
                     name: "license".to_owned(),
                     kind: format!("@rules_rust//crate_universe/private/spdx:{kind}"),
-                    text: license_text_label(krate.license_file.as_deref()).unwrap_or_default(),
+                    text,
                 }));
             }
         } else {
@@ -705,7 +791,7 @@ impl Renderer {
             starlark.push(Starlark::Package(package));
         }
 
-        if self.config.generate_cargo_toml_env_vars {
+        if package_env == PackageEnvRendering::EnvFile(EXTRACTED_PACKAGE_ENV) {
             load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars");
             starlark.push(Starlark::CargoTomlEnvVars(CargoTomlEnvVars {
                 name: "cargo_toml_env_vars".to_owned(),
@@ -1361,6 +1447,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1382,6 +1469,195 @@ mod test {
         assert!(build_file_content.contains("\"crate-name=mock_crate\""));
     }
 
+    /// A crate with a library and a build script, from `repository`.
+    fn package_env_crate(
+        repository: Option<SourceAnnotation>,
+        package_env: Option<crate::package_env::PackageEnv>,
+    ) -> Context {
+        let mut context = Context::default();
+        let crate_id = CrateId::new("mock_crate".to_owned(), VERSION_ZERO_ONE_ZERO);
+        context.crates.insert(
+            crate_id.clone(),
+            CrateContext {
+                name: crate_id.name,
+                version: crate_id.version,
+                package_url: None,
+                repository,
+                targets: BTreeSet::from([
+                    Rule::Library(mock_target_attributes()),
+                    Rule::BuildScript(TargetAttributes {
+                        crate_name: "build_script_build".to_owned(),
+                        crate_root: Some("build.rs".to_owned()),
+                        ..TargetAttributes::default()
+                    }),
+                ]),
+                library_target_name: None,
+                common_attrs: CommonAttributes {
+                    rustc_env: Select::from_value(BTreeMap::from([(
+                        "CARGO_PKG_HOMEPAGE".to_owned(),
+                        "set by an annotation".to_owned(),
+                    )])),
+                    ..CommonAttributes::default()
+                },
+                build_script_attrs: Some(BuildScriptAttributes::default()),
+                license: Some("MIT".to_owned()),
+                license_ids: BTreeSet::default(),
+                license_file: None,
+                package_env,
+                additive_build_file_content: None,
+                disable_pipelining: false,
+                extra_aliased_targets: BTreeMap::default(),
+                alias_rule: None,
+                override_targets: BTreeMap::default(),
+                package_metadata: None,
+            },
+        );
+        context
+    }
+
+    fn render_package_env(context: &Context, package_env: PackageEnvSource) -> String {
+        let config = Arc::new(RenderConfig {
+            package_env,
+            ..(*mock_render_config(None)).clone()
+        });
+        let renderer = Renderer::new(config, mock_supported_platform_triples());
+        let output = renderer.render(context, None).unwrap();
+        output
+            .get(&PathBuf::from("BUILD.mock_crate-0.1.0.bazel"))
+            .unwrap()
+            .clone()
+    }
+
+    fn http_source() -> Option<SourceAnnotation> {
+        Some(SourceAnnotation::Http {
+            url: "https://static.crates.io/crates/mock_crate/0.1.0/download".to_owned(),
+            sha256: None,
+            patch_args: None,
+            patch_tool: None,
+            patches: None,
+        })
+    }
+
+    #[test]
+    fn package_env_from_an_action_by_default() {
+        let build_file = render_package_env(
+            &package_env_crate(http_source(), None),
+            PackageEnvSource::Action,
+        );
+        assert!(build_file.contains("cargo_toml_env_vars("), "{build_file}");
+        assert_eq!(build_file.matches("\":cargo_toml_env_vars\"").count(), 3);
+        assert!(!build_file.contains("//cargo_manifest"), "{build_file}");
+    }
+
+    #[test]
+    fn package_env_of_a_registry_crate_from_its_repository() {
+        let build_file = render_package_env(
+            &package_env_crate(http_source(), None),
+            PackageEnvSource::Repository,
+        );
+        // No action: the library, the build script and its run read the file
+        // the repository wrote.
+        assert!(!build_file.contains("cargo_toml_env_vars("), "{build_file}");
+        assert!(
+            !build_file.contains("\":cargo_toml_env_vars\""),
+            "{build_file}"
+        );
+        assert_eq!(build_file.matches("\"//cargo_manifest:env\"").count(), 3);
+    }
+
+    /// The license text of a registry crate is wherever its repository found
+    /// it; the lockfile's `license_file`, when there still is one, is not read.
+    #[test]
+    fn license_text_of_a_registry_crate_from_its_repository() {
+        let render = |repository, package_env| {
+            let mut context = package_env_crate(repository, None);
+            let krate = context.crates.values_mut().next().unwrap();
+            krate.license_ids = BTreeSet::from(["MIT".to_owned()]);
+            krate.license_file = Some("LICENSE-MIT".to_owned());
+            let config = Arc::new(RenderConfig {
+                package_env,
+                generate_rules_license_metadata: true,
+                ..(*mock_render_config(None)).clone()
+            });
+            let renderer = Renderer::new(config, mock_supported_platform_triples());
+            let output = renderer.render(&context, None).unwrap();
+            output
+                .get(&PathBuf::from("BUILD.mock_crate-0.1.0.bazel"))
+                .unwrap()
+                .clone()
+        };
+
+        let fetched = render(http_source(), PackageEnvSource::Repository);
+        assert!(
+            fetched.contains("load(\"//cargo_manifest:license.bzl\", \"LICENSE_FILE\")"),
+            "{fetched}"
+        );
+        assert!(fetched.contains("text = LICENSE_FILE,"), "{fetched}");
+        assert!(!fetched.contains("LICENSE-MIT"), "{fetched}");
+
+        // An action-mode build and a crate with no repository of ours name
+        // the file the lockfile records.
+        for recorded in [
+            render(http_source(), PackageEnvSource::Action),
+            render(None, PackageEnvSource::Repository),
+        ] {
+            assert!(recorded.contains("text = \"LICENSE-MIT\","), "{recorded}");
+            assert!(!recorded.contains("LICENSE_FILE"), "{recorded}");
+        }
+    }
+
+    #[test]
+    fn package_env_of_a_git_crate_from_the_lockfile() {
+        let recorded = crate::package_env::PackageEnv {
+            authors: vec!["A".to_owned(), "B".to_owned()],
+            description: Some("Costs $5,\nsays \"hi\"".to_owned()),
+            homepage: Some("https://example.com".to_owned()),
+            ..Default::default()
+        };
+        let git = Some(SourceAnnotation::Git {
+            remote: "https://example.com/mock_crate.git".to_owned(),
+            commitish: crate::config::Commitish::Rev("abc".to_owned()),
+            shallow_since: None,
+            strip_prefix: None,
+            patch_args: None,
+            patch_tool: None,
+            patches: None,
+        });
+        let build_file = render_package_env(
+            &package_env_crate(git.clone(), Some(recorded)),
+            PackageEnvSource::Repository,
+        );
+        assert!(!build_file.contains("cargo_toml_env_vars"), "{build_file}");
+        // Once each for the library, the build script and its run.
+        assert_eq!(
+            build_file.matches("\"CARGO_PKG_AUTHORS\": \"A:B\"").count(),
+            3
+        );
+        assert_eq!(
+            build_file.matches("\"CARGO_PKG_LICENSE\": \"MIT\"").count(),
+            3
+        );
+        assert_eq!(build_file.matches("\"CARGO_PKG_README\": \"\"").count(), 3);
+        // `$` is literal and the string is a Starlark one.
+        assert!(
+            build_file.contains(r#""CARGO_PKG_DESCRIPTION": "Costs $$5,\nsays \"hi\"""#),
+            "{build_file}"
+        );
+        // The annotation's value wins where it was set.
+        assert_eq!(build_file.matches("set by an annotation").count(), 1);
+        assert_eq!(
+            build_file
+                .matches("\"CARGO_PKG_HOMEPAGE\": \"https://example.com\"")
+                .count(),
+            2
+        );
+
+        // A lockfile from before the values were recorded keeps the action.
+        let build_file =
+            render_package_env(&package_env_crate(git, None), PackageEnvSource::Repository);
+        assert!(build_file.contains("cargo_toml_env_vars("), "{build_file}");
+    }
+
     #[test]
     fn test_disable_pipelining() {
         let mut context = Context::default();
@@ -1400,6 +1676,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: true,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1443,6 +1720,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1530,6 +1808,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1631,6 +1910,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1725,6 +2005,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1764,6 +2045,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1803,6 +2085,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: Some(
                     "# Hello World from additive section!".to_owned(),
                 ),
@@ -1869,6 +2152,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1914,6 +2198,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1949,6 +2234,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -1992,6 +2278,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2045,6 +2332,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2170,6 +2458,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2217,6 +2506,7 @@ mod test {
                 license: license.map(str::to_owned),
                 license_ids: license_ids.iter().map(|id| id.to_string()).collect(),
                 license_file: license_file.map(str::to_owned),
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2454,6 +2744,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2519,6 +2810,7 @@ mod test {
                 package_url: Some("http://www.mock_crate.com/".to_owned()),
                 license_ids: BTreeSet::from(["Apache-2.0".to_owned(), "MIT".to_owned()]),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2627,6 +2919,7 @@ mod test {
                 package_url: Some("http://www.my_dependency.com/".to_owned()),
                 license_ids: BTreeSet::from(["Apache-2.0".to_owned(), "MIT".to_owned()]),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2650,6 +2943,7 @@ mod test {
                 package_url: Some("http://www.mock_crate.com/".to_owned()),
                 license_ids: BTreeSet::from(["Apache-2.0".to_owned(), "MIT".to_owned()]),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2790,6 +3084,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),
@@ -2855,6 +3150,7 @@ mod test {
                 license: None,
                 license_ids: BTreeSet::default(),
                 license_file: None,
+                package_env: None,
                 additive_build_file_content: None,
                 disable_pipelining: false,
                 extra_aliased_targets: BTreeMap::default(),

@@ -1,11 +1,9 @@
 {
-  "checksum": "54a846bb9bda35f925554f5539f731f0a6552b6e749cba171f1cb880041aa5ae",
+  "checksum": "ed630a64a5611474c0999431ee0f48337f5e9f5b56c2c23339b94687468be996",
   "crates": {
     "cfg-if 1.0.0": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/alexcrichton/cfg-if",
       "repository": {
         "Http": {
           "sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
@@ -41,7 +39,7 @@
     "cargo_lock": "sha256:80a03fbe3c9470c56badaec5746acca2a8bdd7efde0c9180e01702e0d7e0c8b9",
     "direct_packages": "sha256:f51066e67c433a98559d94f95d486e3c2c418834fa6b800fb1204f25837ef69c",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:99f16a6b826e5c6721a50ab9bf60dec22f7031ef4a28bf36079a84df9db00ec4",
+    "resolution": "sha256:073e063e56f5d85a6d1ed4605774c2f9f9899f7b0ad4767ba9f87a6f46dc90f8",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
     "rustc_release": "1.100.1",

@@ -95,6 +95,16 @@ impl Context {
         }
     }
 
+    /// Drops what the repositories of the crates find again when a crate is
+    /// fetched, see [CrateContext::strip_fetched]. Unlike what
+    /// [Self::strip_derived] drops this is not rebuilt on load: rendering
+    /// refers to what the repository found.
+    pub(crate) fn strip_fetched(&mut self) {
+        for krate in self.crates.values_mut() {
+            krate.strip_fetched();
+        }
+    }
+
     /// Rebuilds what [Self::strip_derived] dropped.
     pub(crate) fn restore_derived(&mut self) {
         for krate in self.crates.values_mut() {
@@ -643,6 +653,62 @@ mod test {
             assert!(!krate.contains_key("library_target_name"));
             assert!(!krate.contains_key("license_ids"));
         }
+    }
+
+    /// A registry crate's repository finds its license file and project URL
+    /// again when the crate is fetched, so `strip_fetched` drops them; a crate
+    /// from elsewhere keeps its license file, and its URL when its package
+    /// values are not recorded.
+    #[test]
+    fn strip_fetched_drops_what_a_repository_finds() {
+        use crate::metadata::SourceAnnotation;
+        use crate::package_env::PackageEnv;
+
+        let mut context = mock_context_aliases();
+        let ids: Vec<_> = context.crates.keys().cloned().collect();
+        assert!(ids.len() >= 3, "{ids:?}");
+        let git = || SourceAnnotation::Git {
+            remote: "https://example.com/repo.git".to_owned(),
+            commitish: crate::config::Commitish::Rev("abc".to_owned()),
+            shallow_since: None,
+            strip_prefix: None,
+            patch_args: None,
+            patch_tool: None,
+            patches: None,
+        };
+        for (index, id) in ids.iter().enumerate() {
+            let krate = context.crates.get_mut(id).unwrap();
+            krate.license_file = Some("LICENSE".to_owned());
+            krate.package_url = Some("https://example.com".to_owned());
+            match index {
+                0 => {
+                    krate.repository = Some(SourceAnnotation::Http {
+                        url: "https://example.com/crate".to_owned(),
+                        sha256: None,
+                        patch_args: None,
+                        patch_tool: None,
+                        patches: None,
+                    });
+                }
+                1 => {
+                    krate.repository = Some(git());
+                    krate.package_env = Some(PackageEnv::default());
+                }
+                _ => {
+                    krate.repository = Some(git());
+                    krate.package_env = None;
+                }
+            }
+        }
+
+        context.strip_fetched();
+        let fields = |index: usize| {
+            let krate = &context.crates[&ids[index]];
+            (krate.license_file.is_some(), krate.package_url.is_some())
+        };
+        assert_eq!(fields(0), (false, false), "a registry crate");
+        assert_eq!(fields(1), (true, false), "a git crate with recorded values");
+        assert_eq!(fields(2), (true, true), "a git crate without");
     }
 
     /// A written lockfile names a crate once, in the key of its entry, and

@@ -1,5 +1,5 @@
 {
-  "checksum": "1ee5010d64003fb646cea02de0207cacbe1ba01a6932d18b2f9949b124043d4c",
+  "checksum": "36aa3aca3c4b3490fdd2b22b0c9ba7d82c26c10ed369ab7a3f8fb4a953df2e81",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
@@ -18,8 +18,6 @@
     "lazy_static 1.5.0": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang-nursery/lazy-static.rs",
       "repository": {
         "Http": {
           "sha256": "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe",
@@ -41,7 +39,7 @@
     "cargo_lock": "sha256:4236bf74e37bb316c39ac4c36eaf725b1990f2b2c81b9e01ccf5c200aeb808d6",
     "direct_packages": "sha256:476ee4db121b7092bd996bc394ab2bcb951d7aa28cb693f5ca6061f24e436a4a",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:5461cb22a507668d077cfde39777359e876b8be975c00fd4fc3173a302dcc56a",
+    "resolution": "sha256:9b905aa14490e3f9e29acca005c321d633b20c40583ffe1cd15ea7fbdaaceb2c",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
     "rustc_release": "1.100.1",

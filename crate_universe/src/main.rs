@@ -43,5 +43,9 @@ fn main() -> cli::Result<()> {
             cli::init_logging("Render", level);
             cli::render(opt)
         }
+        cli::Options::CrateInfo(opt) => {
+            cli::init_logging("CrateInfo", level);
+            cli::crate_info(opt)
+        }
     }
 }
