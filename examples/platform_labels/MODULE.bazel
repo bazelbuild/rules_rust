@@ -1,0 +1,45 @@
+# Copyright 2026 The Bazel Authors. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Custom platform labels supplied by a transitive crate_universe user."""
+
+module(name = "platform_labels_example")
+
+bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "platform_labels_crates", version = "1.0")
+bazel_dep(name = "platform_labels_provider", version = "1.0", repo_name = "root_platforms")
+
+local_path_override(
+    module_name = "rules_rust",
+    path = "../..",
+)
+
+local_path_override(
+    module_name = "platform_labels_crates",
+    path = "crates",
+)
+
+local_path_override(
+    module_name = "platform_labels_provider",
+    path = "provider",
+)
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.spec(
+    package = "libc",
+    version = "=0.2.177",
+)
+crate.render_config(
+    platforms_label = "@root_platforms//:MODULE.bazel",
+    platforms_template = "//:platform_{triple}",
+    repositories = ["root_platform_crates"],
+)
+crate.from_specs(
+    name = "root_platform_crates",
+    supported_platform_triples = ["x86_64-unknown-linux-gnu"],
+)
+crate.from_specs(
+    name = "legacy_platform_crates",
+    supported_platform_triples = ["x86_64-unknown-linux-gnu"],
+)
+use_repo(crate, "custom_platform_crates", "legacy_platform_crates", "root_platform_crates")

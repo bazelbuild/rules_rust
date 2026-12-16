@@ -1,0 +1,27 @@
+# Copyright 2026 The Bazel Authors. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+module(
+    name = "platform_labels_crates",
+    version = "1.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "platform_labels_provider", version = "1.0", repo_name = "selected_platforms")
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.spec(
+    package = "libc",
+    version = "=0.2.177",
+)
+crate.render_config(
+    platforms_label = "@selected_platforms//:MODULE.bazel",
+    platforms_template = "//:platform_{triple}",
+)
+crate.from_specs(
+    name = "custom_platform_crates",
+    cargo_lockfile = "//:Cargo.lock",
+    lockfile = "//:Cargo.Bazel.lock",
+    supported_platform_triples = ["x86_64-unknown-linux-gnu"],
+)
+use_repo(crate, "custom_platform_crates")

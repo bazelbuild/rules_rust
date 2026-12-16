@@ -1,0 +1,7 @@
+# Copyright 2026 The Bazel Authors. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])

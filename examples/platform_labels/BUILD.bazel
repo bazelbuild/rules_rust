@@ -1,0 +1,17 @@
+# Copyright 2026 The Bazel Authors. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+alias(
+    name = "libc",
+    actual = "@custom_platform_crates//libc",
+)
+
+alias(
+    name = "root_libc",
+    actual = "@root_platform_crates//libc",
+)
+
+alias(
+    name = "legacy_libc",
+    actual = "@legacy_platform_crates//libc",
+)
