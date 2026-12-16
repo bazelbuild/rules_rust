@@ -12,9 +12,9 @@ use camino::{Utf8Path, Utf8PathBuf};
 use clap::Parser;
 use env_logger::{fmt::Formatter, Target, WriteStyle};
 use gen_rust_project_lib::{
-    analyzer_build_settings, analyzer_server, discovery_query, find_workspace,
-    generate_rust_project, install_dir, query_targets, user_config, DiscoverProject,
-    RustAnalyzerArg, BUILD_FILE_NAMES, LAUNCHER_DIR_ENV_VAR, WORKSPACE_ROOT_FILE_NAMES,
+    analyzer_build_settings, analyzer_server, apply_root_target_query, find_workspace,
+    generate_rust_project, install_dir, user_config, DiscoverProject, RustAnalyzerArg,
+    BUILD_FILE_NAMES, LAUNCHER_DIR_ENV_VAR, WORKSPACE_ROOT_FILE_NAMES,
 };
 use log::{LevelFilter, Record};
 
@@ -113,17 +113,8 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
          (per-call resolved to {per_call_buildfile}, targets {targets})"
     );
 
-    // Query instead of building the pattern so `manual` targets are kept.
-    let query = discovery_query(&targets, user.root_target_query.as_deref());
-    let labels = query_targets(
-        &bazel,
-        &workspace,
-        &server.output_base,
-        &bazel_startup_options,
-        &query,
-    )?;
+    let targets = apply_root_target_query(&targets, user.root_target_query.as_deref());
 
-    // Use the generated files to print the rust-project.json.
     let project = generate_rust_project(
         &bazel,
         &server.output_base,
@@ -132,7 +123,7 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
         &bazel_startup_options,
         &bazel_args,
         rules_rust_name,
-        &labels,
+        &[targets],
     )?;
 
     Ok(DiscoverProject::Finished { buildfile, project })

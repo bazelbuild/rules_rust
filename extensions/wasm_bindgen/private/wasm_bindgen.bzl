@@ -3,7 +3,7 @@
 load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_clippy_aspect", "rust_common", "rustfmt_aspect")
 
 # buildifier: disable=bzl-visibility
-load("@rules_rust//rust/private:providers.bzl", "ClippyInfo", "RustAnalyzerGroupInfo", "RustAnalyzerInfo")
+load("@rules_rust//rust/private:providers.bzl", "ClippyInfo", "RustAnalyzerInfo")
 load("//:providers.bzl", "RustWasmBindgenInfo")
 load(":transitions.bzl", "wasm_bindgen_transition")
 
@@ -128,9 +128,6 @@ def _rust_wasm_bindgen_impl(ctx):
     ]
 
     crate = ctx.attr.wasm_file[0]
-    if RustAnalyzerGroupInfo in crate:
-        providers.append(crate[RustAnalyzerGroupInfo])
-
     if RustAnalyzerInfo in crate:
         providers.append(crate[RustAnalyzerInfo])
 
@@ -140,7 +137,7 @@ def _rust_wasm_bindgen_impl(ctx):
     if OutputGroupInfo in crate:
         output_info = crate[OutputGroupInfo]
         output_groups = {}
-        for group in ["rustfmt_checks", "clippy_checks", "rust_analyzer_crate_spec"]:
+        for group in ["rustfmt_checks", "clippy_checks"]:
             if hasattr(output_info, group):
                 output_groups[group] = getattr(output_info, group)
 

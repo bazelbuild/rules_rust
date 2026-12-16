@@ -7,13 +7,7 @@ load("@rules_proto//proto:proto_common.bzl", proto_toolchains = "toolchains")
 load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_common")
 
 # buildifier: disable=bzl-visibility
-load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerGroupInfo", "RustAnalyzerInfo")
-
-# buildifier: disable=bzl-visibility
 load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS")
-
-# buildifier: disable=bzl-visibility
-load("@rules_rust//rust/private:rust_analyzer_info.bzl", "write_rust_analyzer_spec_file")
 
 # buildifier: disable=bzl-visibility
 load("@rules_rust//rust/private:rustc.bzl", "rustc_compile_action")
@@ -245,7 +239,6 @@ def _rust_prost_aspect_impl(target, ctx):
 
     rustfmt_toolchain = ctx.toolchains["@rules_rust//rust/rustfmt:toolchain_type"]
     prost_toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
-    rust_analyzer_deps = []
     runtimes = [prost_toolchain.prost_runtime, prost_toolchain.tonic_runtime]
     if not prost_toolchain.compile_well_known_types:
         runtimes.append(prost_toolchain.prost_types)
@@ -262,10 +255,6 @@ def _rust_prost_aspect_impl(target, ctx):
                 cc_info = prost_runtime[CcInfo] if CcInfo in prost_runtime else None,
                 build_info = None,
             ))
-        if RustAnalyzerInfo in prost_runtime:
-            rust_analyzer_deps.append(prost_runtime[RustAnalyzerInfo])
-        if RustAnalyzerGroupInfo in prost_runtime:
-            rust_analyzer_deps.extend(prost_runtime[RustAnalyzerGroupInfo].deps)
 
     proto_deps = getattr(ctx.rule.attr, "deps", [])
 
@@ -279,9 +268,6 @@ def _rust_prost_aspect_impl(target, ctx):
             [proto_info.dep_variant_info],
             transitive = [proto_info.transitive_dep_infos],
         ))
-
-        if RustAnalyzerInfo in proto_dep:
-            rust_analyzer_deps.append(proto_dep[RustAnalyzerInfo])
 
     transform_infos = []
     for data_target in getattr(ctx.rule.attr, "data", []):
@@ -323,25 +309,6 @@ def _rust_prost_aspect_impl(target, ctx):
         edition = RUST_EDITION,
     )
 
-    # Always add `test` & `debug_assertions`. See rust-analyzer source code:
-    # https://github.com/rust-analyzer/rust-analyzer/blob/2021-11-15/crates/project_model/src/workspace.rs#L529-L531
-    cfgs = ["test", "debug_assertions"]
-
-    build_info_out_dirs = [dep_variant_info.build_info.out_dir] if dep_variant_info.build_info != None and dep_variant_info.build_info.out_dir != None else None
-
-    rust_analyzer_info = write_rust_analyzer_spec_file(ctx, ctx.rule.attr, ctx.label, RustAnalyzerInfo(
-        aliases = {},
-        crate = dep_variant_info.crate_info,
-        cfgs = cfgs,
-        env = dep_variant_info.crate_info.rustc_env,
-        deps = rust_analyzer_deps,
-        crate_specs = depset(transitive = [dep.crate_specs for dep in rust_analyzer_deps]),
-        proc_macro_dylibs = depset(transitive = [dep.proc_macro_dylibs for dep in rust_analyzer_deps]),
-        build_info_out_dirs = depset(direct = build_info_out_dirs, transitive = [dep.build_info_out_dirs for dep in rust_analyzer_deps]),
-        proc_macro_dylib = None,
-        build_info = dep_variant_info.build_info,
-    ))
-
     # Avoid running clippy or rustfmt on these targets the outputs
     # are all generated sources with no guarantee to be compliant.
     inhibit_output_groups = {
@@ -355,7 +322,6 @@ def _rust_prost_aspect_impl(target, ctx):
             transitive_dep_infos = depset(transitive = transitive_deps),
             package_info = package_info_file,
         ),
-        rust_analyzer_info,
         OutputGroupInfo(
             rust_generated_srcs = [lib_rs],
             proto_descriptor_set = [proto_info.direct_descriptor_set],
@@ -419,7 +385,6 @@ def _rust_prost_library_impl(ctx):
             rust_generated_srcs = rust_generated_srcs,
             proto_descriptor_set = proto_descriptor_set,
         ),
-        RustAnalyzerGroupInfo(deps = [proto_dep[RustAnalyzerInfo]]),
     ]
 
 rust_prost_library = rule(

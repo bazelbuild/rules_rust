@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_library_group", "rust_proc_macro", "rust_test")
 load(":custom_alias.bzl", "custom_alias")
 
 rust_library(
@@ -15,8 +15,20 @@ rust_library(
     deps = [
         ":alias_dep",
         ":custom_alias_dep",
+        ":group_dep",
         ":lib_dep",
     ],
+)
+
+rust_library_group(
+    name = "group_dep",
+    deps = [":dep_of_group"],
+)
+
+rust_library(
+    name = "dep_of_group",
+    srcs = ["dep_of_group.rs"],
+    edition = "2018",
 )
 
 rust_library(

@@ -4,6 +4,9 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_library")
 
+# buildifier: disable=bzl-visibility
+load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerInfo")
+
 def dependency_lattice(name, depth):
     """Declares `depth` layers of two crates, each depending on both crates of the layer below.
 
@@ -43,8 +46,8 @@ def _aliases_dep_graph_test_impl(ctx):
     # Reaching this point at all is most of the test: analysis of the target
     # under the aspect must not grow with the number of paths through the
     # aliased dependency's graph.
-    crate_specs = target[OutputGroupInfo].rust_analyzer_crate_spec.to_list()
-    asserts.true(env, len(crate_specs) > 0, "expected the aspect to write crate specs")
+    aliases = target[RustAnalyzerInfo].spec["aliases"]
+    asserts.equals(env, ["renamed"], aliases.values())
 
     return analysistest.end(env)
 
