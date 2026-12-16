@@ -339,6 +339,7 @@ _NORMAL_DEPENDENCIES = {
             "once_cell": Label("@cui//once_cell-1.21.3"),
             "pathdiff": Label("@cui//pathdiff-0.2.3"),
             "regex": Label("@cui//regex-1.11.1"),
+            "rustc-cfgs": Label("@cui//rustc-cfgs-0.1.0"),
             "semver": Label("@cui//semver-1.0.28"),
             "serde": Label("@cui//serde-1.0.229"),
             "serde_json": Label("@cui//serde_json-1.0.154"),
@@ -2513,6 +2514,16 @@ def crate_repositories():
 
     maybe(
         http_archive,
+        name = "cui__rustc-cfgs-0.1.0",
+        sha256 = "1a0f9fb76a449d6ae7eb05d03b866214a5cf82779274e1ea512de185d7d34208",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/rustc-cfgs/0.1.0/download"],
+        strip_prefix = "rustc-cfgs-0.1.0",
+        build_file = Label("//crate_universe/3rdparty/crates:BUILD.rustc-cfgs-0.1.0.bazel"),
+    )
+
+    maybe(
+        http_archive,
         name = "cui__rustc-hash-2.1.3",
         sha256 = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d",
         type = "tar.gz",
@@ -3732,6 +3743,7 @@ def crate_repositories():
         struct(repo = "cui__once_cell-1.21.3", is_dev_dep = False),
         struct(repo = "cui__pathdiff-0.2.3", is_dev_dep = False),
         struct(repo = "cui__regex-1.11.1", is_dev_dep = False),
+        struct(repo = "cui__rustc-cfgs-0.1.0", is_dev_dep = False),
         struct(repo = "cui__semver-1.0.28", is_dev_dep = False),
         struct(repo = "cui__serde-1.0.229", is_dev_dep = False),
         struct(repo = "cui__serde_json-1.0.154", is_dev_dep = False),

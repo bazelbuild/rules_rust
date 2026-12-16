@@ -31,7 +31,6 @@ use tracing::{debug, trace};
 use crate::config::CrateId;
 use crate::metadata::binary_only::locked_metadata;
 use crate::metadata::cargo_bin::Cargo;
-use crate::metadata::rustc_cfgs::print_cfgs;
 use crate::metadata::tree_resolver_metadata::{
     collapse_to_selects, group_by_cargo_triple, host_triples_with_tools, merge_tree_data,
     CargoTreeEntry, PerTripleMetadata, TreeResolverMetadata,
@@ -71,13 +70,13 @@ impl CargoResolver {
 
         // Hosts are a subset of the targets, so the target triples cover every
         // platform needed below.
-        let cfgs = print_cfgs(
-            self.cargo_bin.rustc_path(),
-            cargo_target_triples.keys().map(String::as_str),
-        )?
-        .into_iter()
-        .map(|(triple, text)| parse_cfgs(&text).map(|cfgs| (triple, cfgs)))
-        .collect::<Result<BTreeMap<String, Vec<Cfg>>>>()?;
+        let cfgs = self
+            .cargo_bin
+            .cfg_source()?
+            .texts(cargo_target_triples.keys().map(String::as_str))?
+            .into_iter()
+            .map(|(triple, text)| parse_cfgs(&text).map(|cfgs| (triple, cfgs)))
+            .collect::<Result<BTreeMap<String, Vec<Cfg>>>>()?;
         let platform_cfgs: Vec<(String, Vec<Cfg>)> = cfgs
             .iter()
             .map(|(triple, cfgs)| (triple.clone(), cfgs.clone()))

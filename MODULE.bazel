@@ -46,7 +46,24 @@ use_repo(
 
 rust = use_extension("//rust:extensions.bzl", "rust")
 rust.toolchain(edition = "2021")
-use_repo(rust, "rust_toolchains")
+use_repo(
+    rust,
+    # The Rust version crate_universe resolves against, and the stable Cargo
+    # of each host platform it resolves with.
+    "rules_rust_versions",
+    "rust_freebsd_x86_64__stable__cargo",
+    "rust_linux_aarch64__stable__cargo",
+    "rust_linux_loongarch64__stable__cargo",
+    "rust_linux_powerpc64le__stable__cargo",
+    "rust_linux_riscv64__stable__cargo",
+    "rust_linux_s390x__stable__cargo",
+    "rust_linux_x86_64__stable__cargo",
+    "rust_macos_aarch64__stable__cargo",
+    "rust_macos_x86_64__stable__cargo",
+    "rust_toolchains",
+    "rust_windows_aarch64__stable__cargo",
+    "rust_windows_x86_64__stable__cargo",
+)
 
 register_toolchains(
     "@rust_toolchains//:all",
@@ -138,6 +155,7 @@ use_repo(
     "cui__once_cell-1.21.3",
     "cui__pathdiff-0.2.3",
     "cui__regex-1.11.1",
+    "cui__rustc-cfgs-0.1.0",
     "cui__semver-1.0.28",
     "cui__serde-1.0.229",
     "cui__serde_json-1.0.154",
