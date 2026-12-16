@@ -179,6 +179,14 @@ fn strip(value: &str, strip_substrings: &[String]) -> String {
         })
 }
 
+fn sh_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn powershell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
 /// Write a unix compatible test runner
 fn write_test_runner_unix(
     path: &Path,
@@ -206,13 +214,13 @@ fn write_test_runner_unix(
 
     content.extend(
         env.iter()
-            .map(|(key, val)| format!("{key}='{}' \\", strip(val, strip_substrings))),
+            .map(|(key, val)| format!("{key}={} \\", sh_quote(&strip(val, strip_substrings)))),
     );
     content.push("\"${test_environment[@]}\" \\".to_owned());
 
     let argv_str = argv
         .iter()
-        .map(|arg| format!("'{}'", strip(arg, strip_substrings)))
+        .map(|arg| sh_quote(&strip(arg, strip_substrings)))
         .collect::<Vec<String>>()
         .join(" ");
 
@@ -234,13 +242,18 @@ fn write_test_runner_windows(
 
     let env_str = env
         .iter()
-        .map(|(key, val)| format!("$env:{key}='{}'", strip(val, strip_substrings)))
+        .map(|(key, val)| {
+            format!(
+                "$env:{key}={}",
+                powershell_quote(&strip(val, strip_substrings))
+            )
+        })
         .collect::<Vec<String>>()
         .join(" ; ");
 
     let argv_str = argv
         .iter()
-        .map(|arg| format!("'{}'", strip(arg, strip_substrings)))
+        .map(|arg| powershell_quote(&strip(arg, strip_substrings)))
         .collect::<Vec<String>>()
         .join(" ");
 
@@ -391,6 +404,45 @@ mod tests {
         assert!(!values.contains_key("UNRELATED"));
     }
 
+    #[cfg(target_family = "unix")] // A Unix shell executes the generated launcher.
+    #[test]
+    fn unix_runner_quotes_single_quotes() {
+        use std::process::Command;
+
+        let dir = TestDir::new("unix_quotes");
+        let path = dir.path().join("test.sh");
+        let action_env = BTreeMap::from([("QUOTED".to_owned(), "it's 'quoted'".to_owned())]);
+        write_test_runner_unix(
+            &path,
+            &action_env,
+            &[
+                "/bin/sh".to_owned(),
+                "-c".to_owned(),
+                "printf '%s\\n' \"$QUOTED\" \"$1\"".to_owned(),
+                "sh".to_owned(),
+                "don't".to_owned(),
+            ],
+            &[],
+        );
+
+        let output = Command::new("bash")
+            .arg(&path)
+            .current_dir(dir.path())
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "it's 'quoted'\ndon't\n"
+        );
+    }
+
     #[test]
     fn runners_strip_generated_roots_from_environment_values() {
         let dir = TestDir::new("strip_env");
@@ -446,6 +498,27 @@ mod tests {
         assert!(content.contains("'TMPDIR', 'TMP', 'TEMP'"));
     }
 
+    #[test]
+    fn windows_runner_quotes_single_quotes() {
+        let dir = TestDir::new("windows_quotes");
+        let path = dir.path().join("test.bat");
+        let action_env = BTreeMap::from([("QUOTED".to_owned(), "it's 'quoted'".to_owned())]);
+        write_test_runner_windows(
+            &path,
+            &action_env,
+            &["rustdoc".to_owned(), "don't".to_owned()],
+            &[],
+        );
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(
+            content.contains("$env:QUOTED='it''s ''quoted'''"),
+            "{}",
+            content
+        );
+        assert!(content.contains("& 'rustdoc' 'don''t'"), "{}", content);
+    }
+
     #[cfg(target_family = "windows")] // The generated batch file requires cmd.exe and PowerShell.
     #[test]
     fn windows_runner_preserves_invocation_test_paths() {
@@ -499,5 +572,40 @@ mod tests {
         assert_eq!(values.get("TMP"), Some(&"invocation tmp"));
         assert_eq!(values.get("TEMP"), Some(&"invocation tmp"));
         assert_eq!(values.get("ACTION_ONLY"), Some(&"action"));
+    }
+
+    #[cfg(target_family = "windows")] // The generated batch file requires cmd.exe and PowerShell.
+    #[test]
+    fn windows_runner_preserves_single_quotes() {
+        use std::process::Command;
+
+        let dir = TestDir::new("windows_quotes_runtime");
+        let path = dir.path().join("test.bat");
+        fs::create_dir(dir.path().join("external")).unwrap();
+        let action_env = BTreeMap::from([("QUOTED".to_owned(), "it's 'quoted'".to_owned())]);
+        write_test_runner_windows(
+            &path,
+            &action_env,
+            &["cmd.exe".to_owned(), "/C".to_owned(), "set".to_owned()],
+            &[],
+        );
+
+        let output = Command::new("cmd.exe")
+            .arg("/C")
+            .arg(&path)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.lines().any(|line| line == "QUOTED=it's 'quoted'"),
+            "{}",
+            stdout
+        );
     }
 }
