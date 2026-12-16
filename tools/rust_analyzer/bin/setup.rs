@@ -69,8 +69,9 @@ const LAUNCHER_SUBDIR: &str = ".rules_rust_analyzer";
 // Re-exported so install (setup) and consumer (rust_project.rs)
 // agree on the `.exe` filenames.
 use gen_rust_project_lib::{
-    bazel_command, bazel_info, flycheck_output_base, user_config, BazelInfo, ToolchainInfoSidecar,
-    DISCOVER_BINARY_FILENAME, FLYCHECK_BINARY_FILENAME, TOOLCHAIN_INFO_SIDECAR,
+    analyzer_server, bazel_command, flycheck_output_base, legacy_output_base, user_config,
+    ToolchainInfoSidecar, DISCOVER_BINARY_FILENAME, FLYCHECK_BINARY_FILENAME,
+    TOOLCHAIN_INFO_SIDECAR,
 };
 
 // `_opt` targets the `opt_executable` wrapper — these run on every
@@ -133,17 +134,19 @@ struct Cli {
     #[arg(long, conflicts_with = "clippy", global = true)]
     no_clippy: bool,
 
-    /// Wipe flycheck's dedicated `output_base` (via `bazel clean --expunge
+    /// Wipe the analyzer's Bazel server (via `bazel clean --expunge
     /// --output_base=<...>`) and the cached `bazel info` of it. Use after
-    /// a toolchain change. Reads the flycheck base from the sidecar; a
-    /// no-op if no sidecar exists yet. Does not touch `user_config.json`.
+    /// a toolchain change. Reads the server location from the sidecar; a
+    /// no-op if no discovery has run yet. Does not touch
+    /// `user_config.json`.
     #[arg(long, global = true)]
     clean: bool,
 
-    /// Persist a per-user override for flycheck's inner
-    /// `--output_base`, into `<launcher_dir>/user_config.json`. The
-    /// flycheck CLI flag still wins for one-off overrides. Clear by
-    /// hand-deleting the key from `user_config.json`.
+    /// Persist a per-user override for the analyzer server's
+    /// `--output_base`, which discovery and flycheck run against, into
+    /// `<launcher_dir>/user_config.json`. Their CLI flags still win for
+    /// one-off overrides. Clear by hand-deleting the key from
+    /// `user_config.json`.
     #[arg(long, global = true, value_name = "PATH")]
     output_base: Option<Utf8PathBuf>,
 
@@ -588,118 +591,95 @@ fn run_print(ctx: &SetupCtx) -> Result<()> {
 // Source-binary install
 // ---------------------------------------------------------------------------
 
-/// Called on `--clean`. Deletes the flycheck `bazel_info.json` cache
-/// (invalid once the flycheck server is expunged) and expunges flycheck's
-/// dedicated `output_base` (`<sidecar.output_base>_rra`) via `bazel
-/// clean --expunge`. Leaves `user_config.json` alone (per-user prefs).
-/// All steps are idempotent: missing paths are fine, missing sidecar /
-/// missing bazel just skips the expunge with a warning.
+/// Called on `--clean`. Deletes the cached `bazel info` of the analyzer
+/// server (`bazel_info.json`, invalid once the server is expunged) and
+/// the sidecar, then expunges the analyzer server's `output_base` via
+/// `bazel clean --expunge`, along with the `_rra` sibling an earlier
+/// release left beside the user's output base. Leaves `user_config.json`
+/// alone (per-user prefs). All steps are idempotent: missing paths are
+/// fine, missing sidecar / missing bazel just skips the expunge with a
+/// warning.
 fn clean_cache(launcher_dir: &Utf8Path, workspace: &Utf8Path) -> Result<()> {
+    let sidecar = fs::read(launcher_dir.join(TOOLCHAIN_INFO_SIDECAR))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<ToolchainInfoSidecar>(&b).ok());
     // The stored `execution_root` becomes meaningless once its server
     // is expunged below, so drop the cache first.
     let _ = fs::remove_file(launcher_dir.join(gen_rust_project_lib::BAZEL_INFO_FILENAME));
-    expunge_flycheck_output_base(launcher_dir, workspace);
+    let _ = fs::remove_file(launcher_dir.join(TOOLCHAIN_INFO_SIDECAR));
+    let Some(sidecar) = sidecar else {
+        eprintln!(
+            "no sidecar in {launcher_dir}; skipping the analyzer output_base expunge (nothing \
+             to clean before rust-analyzer discovery has run)"
+        );
+        return Ok(());
+    };
+    // The user's output base: recorded directly by older sidecars, the
+    // parent of the nested analyzer base in newer ones.
+    let outer = sidecar.output_base.clone().or_else(|| {
+        sidecar
+            .analyzer_output_base
+            .as_deref()
+            .and_then(Utf8Path::parent)
+            .map(Utf8Path::to_path_buf)
+    });
+    let mut bases: Vec<Utf8PathBuf> = sidecar.analyzer_output_base.into_iter().collect();
+    if let Some(outer) = outer {
+        bases.push(flycheck_output_base(&outer));
+        bases.push(legacy_output_base(&outer));
+    }
+    bases.dedup();
+    for base in bases {
+        expunge_output_base(&base, workspace);
+    }
     Ok(())
 }
 
-/// Best-effort `bazel --output_base=<...> clean --expunge` for
-/// flycheck's dedicated server. `--expunge` handles the server
-/// shutdown before removing the directory — no separate `bazel
-/// shutdown` step needed. Warns and continues on any failure: `--clean`
-/// is a nice-to-have wipe, not a load-bearing operation, and there's
-/// nothing to clean before discover has ever run.
-fn expunge_flycheck_output_base(launcher_dir: &Utf8Path, workspace: &Utf8Path) {
-    let sidecar_path = launcher_dir.join(TOOLCHAIN_INFO_SIDECAR);
-    let Some(outer) = fs::read(&sidecar_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<ToolchainInfoSidecar>(&b).ok())
-        .and_then(|s| s.output_base)
-    else {
-        eprintln!(
-            "no sidecar at {sidecar_path}; skipping flycheck output_base expunge (nothing to \
-             clean before rust-analyzer discovery has run)"
-        );
-        return;
-    };
-    let flycheck_base = flycheck_output_base(&outer);
-    if !flycheck_base.exists() {
+/// Best-effort `bazel --output_base=<...> clean --expunge` for an
+/// analyzer server. `--expunge` handles the server shutdown before
+/// removing the directory — no separate `bazel shutdown` step needed.
+/// Warns and continues on any failure: `--clean` is a nice-to-have wipe,
+/// not a load-bearing operation.
+fn expunge_output_base(output_base: &Utf8Path, workspace: &Utf8Path) {
+    if !output_base.exists() {
         return;
     }
-    let status = bazel_command(
-        Utf8Path::new("bazel"),
-        Some(workspace),
-        Some(&flycheck_base),
-    )
-    .arg("clean")
-    .arg("--expunge")
-    .status();
+    let status = bazel_command(Utf8Path::new("bazel"), Some(workspace), Some(output_base))
+        .arg("clean")
+        .arg("--expunge")
+        .status();
     match status {
-        Ok(s) if s.success() => eprintln!("expunged flycheck output_base at {flycheck_base}"),
+        Ok(s) if s.success() => eprintln!("expunged the analyzer output_base at {output_base}"),
         Ok(s) => eprintln!(
-            "bazel clean --expunge on flycheck output_base {flycheck_base} exited with {s}; \
+            "bazel clean --expunge on the analyzer output_base {output_base} exited with {s}; \
              leaving the directory as-is"
         ),
         Err(e) => eprintln!(
-            "could not invoke `bazel` to expunge flycheck output_base at {flycheck_base}: {e}; \
+            "could not invoke `bazel` to expunge the analyzer output_base at {output_base}: {e}; \
              delete it by hand if needed"
         ),
     }
 }
 
-/// Populate `<launcher_dir>/bazel_info.json` by invoking `bazel info`
-/// against flycheck's dedicated server. Setup runs before discover on
-/// a fresh checkout, so the sidecar may not exist yet — falls back to
-/// `bazel info output_base` against the outer server to derive the
-/// `_rra` sibling. Best-effort throughout: any failure logs and
-/// returns, and flycheck's first save will populate the cache instead.
+/// Populate `<launcher_dir>/bazel_info.json` by resolving the analyzer
+/// server once, which invokes `bazel info` against it. Setup runs before
+/// discover on a fresh checkout, so the sidecar may not exist yet; the
+/// resolution then derives the analyzer's from `bazel info output_base`
+/// against the user's server, the one time that happens. Best-effort
+/// throughout: any failure logs and returns, and the first discovery or
+/// save populates the cache instead.
 fn prepopulate_bazel_info(launcher_dir: &Utf8Path, workspace: &Utf8Path) {
     let bazel = Utf8Path::new("bazel");
     let user = user_config::load(launcher_dir);
-    let flycheck_base = match resolve_flycheck_output_base(bazel, workspace, launcher_dir, &user) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!(
-                "flycheck bazel_info prepopulate: could not resolve output_base ({e:#}); \
-                 flycheck will populate on first save"
-            );
-            return;
-        }
-    };
-    match BazelInfo::try_new(bazel, workspace, &flycheck_base) {
-        Ok(info) => {
-            info.save(launcher_dir);
-            eprintln!("populated flycheck bazel_info cache at {launcher_dir}");
-        }
+    match analyzer_server(bazel, workspace, launcher_dir, &user, None, &[], &[]) {
+        Ok(info) => eprintln!(
+            "populated the analyzer server cache at {launcher_dir} ({})",
+            info.output_base
+        ),
         Err(e) => eprintln!(
-            "flycheck bazel_info prepopulate: {e:#}; flycheck will populate on first save"
+            "analyzer server bazel_info prepopulate: {e:#}; discovery will populate it instead"
         ),
     }
-}
-
-/// Same precedence flycheck uses on save (user_config, then sidecar's
-/// `_rra`, then a `bazel info output_base` against the outer server),
-/// minus the CLI override (setup doesn't take one).
-fn resolve_flycheck_output_base(
-    bazel: &Utf8Path,
-    workspace: &Utf8Path,
-    launcher_dir: &Utf8Path,
-    user: &user_config::UserConfig,
-) -> Result<Utf8PathBuf> {
-    if let Some(p) = user.output_base.clone() {
-        return Ok(p);
-    }
-    let sidecar_path = launcher_dir.join(TOOLCHAIN_INFO_SIDECAR);
-    if let Some(outer) = fs::read(&sidecar_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<ToolchainInfoSidecar>(&b).ok())
-        .and_then(|s| s.output_base)
-    {
-        return Ok(flycheck_output_base(&outer));
-    }
-    let outer = bazel_info(bazel, Some(workspace), None, &[], &[])?
-        .remove("output_base")
-        .context("outer `bazel info` returned no `output_base` line")?;
-    Ok(flycheck_output_base(Utf8Path::new(&outer)))
 }
 
 /// Copy discover + flycheck into `dir`. The runfiles originals live
@@ -843,8 +823,9 @@ fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
     // Command is identical for every developer. Per-user knobs (clippy,
     // per-package-workspaces) live in the launcher-dir user_config, not
     // here. `{arg}` is always present; discover ignores it in
-    // whole-workspace mode.
-    let discover_command = json!([discover_path, "{arg}"]);
+    // whole-workspace mode. `--color-diagnostics` goes to discover as it
+    // does to flycheck below, so the two pass the same build settings.
+    let discover_command = json!([discover_path, "{arg}", "--color-diagnostics"]);
     let mut out = vec![
         (
             DISCOVER_CONFIG_KEY.to_string(),
@@ -1431,6 +1412,16 @@ mod tests {
     fn check_override_asks_flycheck_for_colored_diagnostics() {
         let (ctx, _launcher_dir) = dummy_ctx();
         let keys = vscode_managed_keys(&ctx);
+        // Discover gets the flag too, or the two commands would discard the
+        // analyzer server's analysis cache in turns.
+        assert_eq!(
+            replace_value(&keys, DISCOVER_CONFIG_KEY)["command"],
+            json!([
+                "${workspaceFolder}/.vscode/.rules_rust_analyzer/discover_bazel_rust_project.exe",
+                "{arg}",
+                "--color-diagnostics"
+            ]),
+        );
         assert_eq!(
             *replace_value(&keys, CHECK_OVERRIDE_KEY),
             json!([
@@ -1827,8 +1818,8 @@ mod tests {
             .expect("command must be an array");
         assert_eq!(
             cmd.len(),
-            2,
-            "discover command should always be [binary, \"{{arg}}\"]; got {cmd:?}"
+            3,
+            "discover command should always be [binary, \"{{arg}}\", \"--color-diagnostics\"]; got {cmd:?}"
         );
         assert_eq!(cmd[1].as_str(), Some("{arg}"));
     }

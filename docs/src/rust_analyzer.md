@@ -127,6 +127,16 @@ The discovery build lays that sysroot out in the output base it runs in, so a
 `bazel clean` or a different `--output_base` costs a rebuild of a few symlinks
 and no setup step.
 
+## How discovery works
+
+Discovery and flycheck's build on save run against the analyzer's own
+Bazel server, whose output base is the `rules_rust_analyzer` directory
+inside your output base. Your own server is never locked by the IDE, and the
+`json` diagnostics flags the IDE needs never discard its analysis cache. The
+analyzer server keeps a single analysis cache for discovery and flycheck,
+reuses the disk and remote caches your `.bazelrc` configures, and goes away
+with your `bazel clean --expunge`. Nothing is cached anywhere else.
+
 ## Multiple configurations
 
 A crate built in several configurations is several rust-analyzer crates, one
@@ -158,7 +168,10 @@ Works with any subcommand (`vscode` / `neovim` / `helix` / `print`).
 
 ### Diagnostics stopped appearing
 
-Check `<workspace>/.rules_rust_analyzer/flycheck.log`.
+Save a `BUILD` file to trigger a new discovery and look at its progress
+messages in the rust-analyzer output. The warnings of the last discovery
+are kept in `rules_rust_analyzer_warnings.log` in the analyzer's output
+base, the `rules_rust_analyzer` directory inside `bazel info output_base`.
 
 ### After `bazel clean --expunge` or toolchain changes
 
