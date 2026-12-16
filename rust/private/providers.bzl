@@ -38,7 +38,6 @@ CrateInfo = provider(
         "proc_macro_deps": "depset[DepVariantInfo]: This crate's rust proc_macro dependencies' providers.",
         "root": "File: The source File entrypoint to this crate, eg. lib.rs",
         "root_path": "str: If root is a directory, path to the source entrypoint under it.",
-        "rust_analyzer_spec": "dict, optional: The crate's entry for `rust-project.json`, see `RustAnalyzerInfo.spec`. Set by `rustc_compile_action`.",
         "rustc_env": "Dict[String, String]: Additional `\"key\": \"value\"` environment variables to set for rustc.",
         "rustc_env_files": "[File]: Files containing additional environment variables to set for rustc.",
         "rustc_output": "File: The output from rustc from producing the output file. It is optional.",
@@ -189,11 +188,9 @@ RustAnalyzerInfo describes a crate for rust-analyzer.
 
 Every rule compiling a crate through `rustc_compile_action` provides it, so
 `@rules_rust//tools/rust_analyzer` reads the crate graph from `bazel cquery`
-without a build; `spec` is the crate's entry for `rust-project.json`, and
-`CrateInfo.rust_analyzer_spec` holds the same entry for the crates a query
-cannot reach as targets, such as the ones an aspect compiles. The artifacts
-rust-analyzer loads at runtime are built on request through the output groups
-of `rust_analyzer_aspect`.
+without a build; `spec` is the crate's entry for `rust-project.json`. The
+artifacts rust-analyzer loads at runtime are built on request through the
+output groups of `rust_analyzer_aspect`.
 """,
     fields = {
         "aliases": "Dict[String, String]: Crate IDs of aliased dependencies, to the names they should be known as in Rust code",
@@ -205,6 +202,19 @@ of `rust_analyzer_aspect`.
         "proc_macro_dylib": "File: if this is a proc-macro target, the shared library output",
         "spec": "Dict: The crate's entry for `rust-project.json`, with `__WORKSPACE__/`, `__EXEC_ROOT__/` and `__OUTPUT_BASE__/` placeholders for its paths",
         "target": "String: The target the crate is compiled for, a triple or the name of a target json file. Part of the crate's id, so a crate built for several targets is several rust-analyzer crates",
+    },
+)
+
+RustAnalyzerGroupInfo = provider(
+    doc = """\
+RustAnalyzerGroupInfo holds the `RustAnalyzerInfo`s of crates which have no target of their own.
+
+A query sees the providers of a rule and none of an aspect. A rule whose
+crates an aspect compiles, such as `rust_prost_library`, returns their infos
+here for them to be in the project.
+""",
+    fields = {
+        "deps": "List[RustAnalyzerInfo]: The crates, with the ones they depend on which have no target either",
     },
 )
 

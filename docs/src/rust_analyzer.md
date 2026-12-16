@@ -135,11 +135,12 @@ configuration it is reached in, from the `RustAnalyzerInfo` each crate rule
 provides. No action runs for that, and a crate which does not compile is
 still in the project. A rule which compiles a crate with the `rules_rust`
 compile action has nothing to add for that: the entry and its dependencies
-come from the action itself, and a crate an aspect compiles is found through
-the `CrateGroupInfo` of the rule which collects it. A `bazel build` then
-fetches only what rust-analyzer loads at runtime, the proc-macro dylibs,
-build script outputs and the sysroot, and it is skipped when the project
-needs none.
+come from the action itself. Only a crate an aspect compiles needs help,
+since a query sees no provider of an aspect: the rule which collects such
+crates returns their `RustAnalyzerInfo`s in a `RustAnalyzerGroupInfo`, as
+`rust_prost_library` does. A `bazel build` then fetches only what
+rust-analyzer loads at runtime, the proc-macro dylibs, build script outputs
+and the sysroot, and it is skipped when the project needs none.
 
 Both commands, and flycheck's build on save, run against the analyzer's own
 Bazel server, whose output base is the `rules_rust_analyzer` directory

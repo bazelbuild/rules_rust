@@ -65,8 +65,6 @@ def _create_crate_info(**kwargs):
         kwargs.update({"data": depset([])})
     if not "root_path" in kwargs:
         kwargs.update({"root_path": ""})
-    if not "rust_analyzer_spec" in kwargs:
-        kwargs.update({"rust_analyzer_spec": None})
     if not "owner" in kwargs:
         kwargs.update({"owner": None})
     if not "aliases" in kwargs:

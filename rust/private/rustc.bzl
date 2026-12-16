@@ -2667,9 +2667,7 @@ def rustc_compile_action(
 
     # The crate's entry in `rust-project.json`, read out of the analysis
     # phase by `@rules_rust//tools/rust_analyzer`. Its dependencies are the
-    # ones this action is given, so a caller has nothing to describe. The
-    # entry also rides on `CrateInfo`, which reaches the dependents of a
-    # crate no query sees as a target, such as one an aspect compiles. See
+    # ones this action is given, so a caller has nothing to describe. See
     # `rust_analyzer_info.bzl`.
     analyzer_info = rust_analyzer_info(
         ctx = ctx,
@@ -2679,15 +2677,6 @@ def rustc_compile_action(
         dep_info = dep_info,
         build_info = build_info,
     )
-    if crate_info_dict != None:
-        crate_info = rust_common.create_crate_info(
-            deps = depset(deps),
-            proc_macro_deps = depset(proc_macro_deps),
-            srcs = depset(srcs),
-            extra_named_deps = extra_named_deps or depset([]),
-            rust_analyzer_spec = analyzer_info.spec,
-            **crate_info_dict
-        )
 
     if crate_info.type in ["staticlib", "cdylib"]:
         # These rules are not supposed to be depended on by other rust targets, and

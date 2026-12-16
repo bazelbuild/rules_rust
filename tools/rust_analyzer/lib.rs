@@ -337,21 +337,6 @@ const ARTIFACT_OUTPUT_GROUPS: &str =
 /// an empty line for anything else. Provider keys are matched by suffix
 /// since their prefix is the canonical repository name of `rules_rust`.
 const CQUERY_FORMAT: &str = r#"
-def _crates(variants):
-    # The crates of a group, and the crates they depend on. A query lists a
-    # crate an aspect compiled under no target of its own, so they are
-    # described where a rule groups them, as `rust_prost_library` does.
-    specs = {}
-    for variant in variants:
-        crates = [variant.crate_info] if variant.crate_info else []
-        if variant.dep_info:
-            crates.extend(variant.dep_info.transitive_crates.to_list())
-        for crate in crates:
-            spec = getattr(crate, "rust_analyzer_spec", None)
-            if spec:
-                specs[spec["crate_id"]] = spec
-    return specs.values()
-
 def format(target):
     ps = providers(target)
     if not ps:
@@ -360,8 +345,10 @@ def format(target):
     for key, value in ps.items():
         if key.endswith("%RustAnalyzerInfo"):
             lines.append(json.encode({"crate": value.spec}))
-        elif key.endswith("%CrateGroupInfo"):
-            lines.extend([json.encode({"crate": spec}) for spec in _crates(value.dep_variant_infos.to_list())])
+        elif key.endswith("%RustAnalyzerGroupInfo"):
+            # Crates an aspect compiled have no target for a query to
+            # list, so the rule collecting them returns their entries.
+            lines.extend([json.encode({"crate": info.spec}) for info in value.deps])
         elif key.endswith("%RustAnalyzerToolchainInfo"):
             lines.append(json.encode({"toolchain": {
                 "sysroot": value.sysroot,

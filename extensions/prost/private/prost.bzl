@@ -7,6 +7,9 @@ load("@rules_proto//proto:proto_common.bzl", proto_toolchains = "toolchains")
 load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_common")
 
 # buildifier: disable=bzl-visibility
+load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerGroupInfo")
+
+# buildifier: disable=bzl-visibility
 load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS")
 
 # buildifier: disable=bzl-visibility
@@ -133,6 +136,13 @@ def _get_dep_info(providers):
             return provider
     fail("Couldn't find a DepInfo in the list of providers")
 
+def _get_rust_analyzer_info(providers):
+    """Finds the RustAnalyzerInfo provider in the list of providers."""
+    for provider in providers:
+        if hasattr(provider, "crate_id") and hasattr(provider, "spec"):
+            return provider
+    fail("Couldn't find a RustAnalyzerInfo in the list of providers")
+
 def _get_cc_info(providers):
     """Finds the CcInfo provider in the list of providers."""
     for provider in providers:
@@ -159,7 +169,7 @@ def _compile_rust(
       edition (str): The Rust edition to use.
 
     Returns:
-      A DepVariantInfo provider.
+      tuple[DepVariantInfo, RustAnalyzerInfo]: The compiled crate, and its description for rust-analyzer.
     """
     toolchain = ctx.toolchains["@rules_rust//rust:toolchain_type"]
     output_hash = repr(hash(src.path + ".prost"))
@@ -229,7 +239,7 @@ def _compile_rust(
         dep_info = dep_info,
         cc_info = cc_info,
         build_info = None,
-    )
+    ), _get_rust_analyzer_info(providers)
 
 def _rust_prost_aspect_impl(target, ctx):
     if ProstProtoInfo in target:
@@ -260,8 +270,11 @@ def _rust_prost_aspect_impl(target, ctx):
 
     direct_deps = []
     transitive_deps = [depset(runtime_deps)]
+    rust_analyzer_infos = {}
     for proto_dep in proto_deps:
         proto_info = proto_dep[ProstProtoInfo]
+        for info in proto_dep[RustAnalyzerGroupInfo].deps:
+            rust_analyzer_infos[info.crate_id] = info
 
         direct_deps.append(proto_info.dep_variant_info)
         transitive_deps.append(depset(
@@ -300,7 +313,7 @@ def _rust_prost_aspect_impl(target, ctx):
         rustfmt_toolchain = rustfmt_toolchain,
     )
 
-    dep_variant_info = _compile_rust(
+    dep_variant_info, rust_analyzer_info = _compile_rust(
         ctx = ctx,
         attr = ctx.rule.attr,
         crate_name = crate_name,
@@ -322,6 +335,10 @@ def _rust_prost_aspect_impl(target, ctx):
             transitive_dep_infos = depset(transitive = transitive_deps),
             package_info = package_info_file,
         ),
+
+        # This crate and the gencode crates it depends on. A list, as the
+        # entry of a crate is a dict and no depset holds one.
+        RustAnalyzerGroupInfo(deps = [rust_analyzer_info] + rust_analyzer_infos.values()),
         OutputGroupInfo(
             rust_generated_srcs = [lib_rs],
             proto_descriptor_set = [proto_info.direct_descriptor_set],
@@ -385,6 +402,8 @@ def _rust_prost_library_impl(ctx):
             rust_generated_srcs = rust_generated_srcs,
             proto_descriptor_set = proto_descriptor_set,
         ),
+        # The crates are compiled by an aspect, where no query finds them.
+        proto_dep[RustAnalyzerGroupInfo],
     ]
 
 rust_prost_library = rule(
