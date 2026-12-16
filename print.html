@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b5ade0f7.js";
+            window.path_to_searchindex_js = "searchindex-c452be9c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -1834,6 +1834,14 @@ server and the compiler which built the proc-macro crates in step.</p>
 <p>The discovery build lays that sysroot out in the output base it runs in, so a
 <code>bazel clean</code> or a different <code>--output_base</code> costs a rebuild of a few symlinks
 and no setup step.</p>
+<h2 id="how-discovery-works"><a class="header" href="#how-discovery-works">How discovery works</a></h2>
+<p>Discovery and flycheck’s build on save run against the analyzer’s own
+Bazel server, whose output base is the <code>rules_rust_analyzer</code> directory
+inside your output base. Your own server is never locked by the IDE, and the
+<code>json</code> diagnostics flags the IDE needs never discard its analysis cache. The
+analyzer server keeps a single analysis cache for discovery and flycheck,
+reuses the disk and remote caches your <code>.bazelrc</code> configures, and goes away
+with your <code>bazel clean --expunge</code>. Nothing is cached anywhere else.</p>
 <h2 id="multiple-configurations"><a class="header" href="#multiple-configurations">Multiple configurations</a></h2>
 <p>A crate built in several configurations is several rust-analyzer crates, one
 per target. A library behind <code>rust_wasm_bindgen</code> which the host also uses, for
@@ -1854,7 +1862,10 @@ it, re-run setup with <code>--clean</code> to wipe the analyzer’s Bazel server
 </code></pre>
 <p>Works with any subcommand (<code>vscode</code> / <code>neovim</code> / <code>helix</code> / <code>print</code>).</p>
 <h3 id="diagnostics-stopped-appearing"><a class="header" href="#diagnostics-stopped-appearing">Diagnostics stopped appearing</a></h3>
-<p>Check <code>&lt;workspace&gt;/.rules_rust_analyzer/flycheck.log</code>.</p>
+<p>Save a <code>BUILD</code> file to trigger a new discovery and look at its progress
+messages in the rust-analyzer output. The warnings of the last discovery
+are kept in <code>rules_rust_analyzer_warnings.log</code> in the analyzer’s output
+base, the <code>rules_rust_analyzer</code> directory inside <code>bazel info output_base</code>.</p>
 <h3 id="after-bazel-clean---expunge-or-toolchain-changes"><a class="header" href="#after-bazel-clean---expunge-or-toolchain-changes">After <code>bazel clean --expunge</code> or toolchain changes</a></h3>
 <p>Re-run <code>setup</code>.</p>
 <h3 id="noisy-cargo-metadata-errors-on-startup"><a class="header" href="#noisy-cargo-metadata-errors-on-startup">Noisy <code>cargo metadata</code> errors on startup</a></h3>
