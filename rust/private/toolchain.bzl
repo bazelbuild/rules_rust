@@ -622,6 +622,7 @@ def _rust_toolchain_impl(ctx):
         target_os = target_os,
         target_abi = target_abi,
         target_triple = target_triple,
+        use_default_shell_env = ctx.attr.use_default_shell_env,
         version = ctx.attr.version,
         version_semver = version_semver,
         xcode_env = xcode.env,
@@ -905,6 +906,15 @@ rust_toolchain = rule(
                 "The platform triple for the toolchains target environment. " +
                 "For more details see: https://docs.bazel.build/versions/master/skylark/rules.html#configurations"
             ),
+        ),
+        "use_default_shell_env": attr.bool(
+            doc = (
+                "Whether rustc actions start from Bazel's default shell environment " +
+                "(`--action_env`). A toolchain whose linker and tools are reached by path " +
+                "can set this to False, so a change to the action environment does not change " +
+                "the key of every rustc action."
+            ),
+            default = True,
         ),
         "version": attr.string(
             doc = "The version of the Rust compiler (e.g. `1.94.1`).",

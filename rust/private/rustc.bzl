@@ -1076,6 +1076,21 @@ _PROCESS_WRAPPER_SUBST_TOKENS = (
     "${out_dir}",
 )
 
+def _default_shell_env(ctx, toolchain):
+    """The environment rustc actions inherit from Bazel (`--action_env`).
+
+    Args:
+        ctx (ctx): The rule context.
+        toolchain (rust_toolchain): The current `rust_toolchain`.
+
+    Returns:
+        dict: `ctx.configuration.default_shell_env`, or empty if the toolchain
+            sets `use_default_shell_env = False`.
+    """
+    if toolchain.use_default_shell_env:
+        return ctx.configuration.default_shell_env
+    return {}
+
 def _has_stamp_placeholder(env_dict):
     """Returns True if any env value may contain a `{KEY}` stamp placeholder.
 
@@ -1207,7 +1222,8 @@ def construct_arguments(
         stamp (bool, optional): Whether or not workspace status stamping is enabled. When True,
             workspace status flags are only added to `process_wrapper_flags` (and `args.uses_stamp`
             is set to True) if `build_env_files` is non-empty or a value in `env` or
-            `ctx.configuration.default_shell_env` may contain a `{KEY}` stamp placeholder.
+            the default shell environment (see `rust_toolchain.use_default_shell_env`) may contain a
+            `{KEY}` stamp placeholder.
             Environment entries mutated by the caller after `construct_arguments` returns are not
             scanned. For more details see
             https://docs.bazel.build/versions/main/user-manual.html#flag--stamp
@@ -1565,7 +1581,7 @@ def construct_arguments(
             # With no cc_toolchain nothing tells rustc where the Apple SDK is.
             # Ask Bazel for it the way the Apple C++ toolchain does. An
             # `SDKROOT` from `--action_env` means the user picked the SDK.
-            if not cc_toolchain and "SDKROOT" not in ctx.configuration.default_shell_env:
+            if not cc_toolchain and "SDKROOT" not in _default_shell_env(ctx, toolchain):
                 env.update(toolchain.xcode_env)
                 execution_requirements.update(toolchain.xcode_execution_requirements)
 
@@ -1574,7 +1590,7 @@ def construct_arguments(
             # from `--action_env` is kept; `rustc_env` and the toolchain's `env`
             # are applied below and override this one.
             for key, value in apple_deployment_target_env(link_args).items():
-                if key not in ctx.configuration.default_shell_env:
+                if key not in _default_shell_env(ctx, toolchain):
                     env[key] = value
 
             rustc_flags.add(ld, format = "--codegen=linker=%s")
@@ -1782,7 +1798,7 @@ def construct_arguments(
     rustc_needs_stamp = stamp and (
         bool(build_env_files) or
         _has_stamp_placeholder(env) or
-        _has_stamp_placeholder(ctx.configuration.default_shell_env)
+        _has_stamp_placeholder(_default_shell_env(ctx, toolchain))
     )
     if rustc_needs_stamp:
         process_wrapper_flags.add("--volatile-status-file", ctx.version_file)
@@ -2183,7 +2199,7 @@ def rustc_compile_action(
             link_std_dylib = link_std_dylib,
         )
 
-    env = dict(ctx.configuration.default_shell_env)
+    env = dict(_default_shell_env(ctx, toolchain))
 
     # this is the final list of env vars
     env.update(env_from_args)
