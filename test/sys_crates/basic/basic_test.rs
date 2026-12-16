@@ -9,11 +9,21 @@ fn test_call() {
 
     let bin = rlocation!(r, env!("HELLO_SYS_RLOCATIONPATH")).unwrap();
 
-    let mut child = process::Command::new(bin)
+    let mut command = process::Command::new(bin);
+    command
         .stdin(process::Stdio::piped())
-        .stdout(process::Stdio::piped())
-        .spawn()
-        .expect("Failed to spawn command");
+        .stdout(process::Stdio::piped());
+
+    // Under `bazel coverage` the child inherits `LLVM_PROFILE_FILE` and writes
+    // a profile of its own into this test's coverage directory. On macOS the
+    // child links C built by Apple clang, whose profile format rustc's
+    // `llvm-profdata` cannot read, and one unreadable profile fails the whole
+    // collection. Only this test's own profile is wanted.
+    if cfg!(target_os = "macos") {
+        command.env_remove("LLVM_PROFILE_FILE");
+    }
+
+    let mut child = command.spawn().expect("Failed to spawn command");
 
     // Get the stdin handle of the child process
     if let Some(mut stdin) = child.stdin.take() {

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 use std::os::raw::c_int;
 
 extern "C" {
@@ -19,5 +20,9 @@ extern "C" {
 }
 
 pub fn f() {
-    println!("hi {}", unsafe { func() });
+    println!("hi {}",
+             unsafe {
+                 func()
+             }
+    );
 }

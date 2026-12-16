@@ -1,6 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_doc", "rust_library", "rust_test")
 
-package(default_visibility = ["//test/ffi/rust_calling_c/example_2:__subpackages__"])
+package(default_visibility = ["//rust_calling_c/example_2:__subpackages__"])
 
 rust_library(
     name = "matrix",
@@ -9,7 +9,7 @@ rust_library(
         "src/matrix.rs",
     ],
     deps = [
-        "//test/ffi/rust_calling_c/example_2/c:native_matrix",
+        "//rust_calling_c/example_2/c:native_matrix",
         "@libc",
     ],
 )
@@ -39,7 +39,7 @@ rust_library(
         "//conditions:default": [],
     }),
     deps = [
-        "//test/ffi/rust_calling_c/example_2/c:native_matrix_so",
+        "//rust_calling_c/example_2/c:native_matrix_so",
         "@libc",
     ],
 )
