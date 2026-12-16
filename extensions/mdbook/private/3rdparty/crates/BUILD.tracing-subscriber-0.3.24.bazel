@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "tracing",
+    name = "tracing_subscriber",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -35,17 +35,24 @@ rust_library(
         ],
     ),
     crate_features = [
-        "attributes",
+        "alloc",
+        "ansi",
         "default",
-        "log",
+        "env-filter",
+        "fmt",
+        "matchers",
+        "nu-ansi-term",
+        "once_cell",
+        "registry",
+        "sharded-slab",
+        "smallvec",
         "std",
-        "tracing-attributes",
+        "thread_local",
+        "tracing",
+        "tracing-log",
     ],
     crate_root = "src/lib.rs",
     edition = "2018",
-    proc_macro_deps = [
-        "@rmdbi__tracing-attributes-0.1.32//:tracing_attributes",
-    ],
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -54,7 +61,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=tracing",
+        "crate-name=tracing-subscriber",
         "manual",
         "noclippy",
         "norustfmt",
@@ -117,10 +124,17 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.1.44",
+    version = "0.3.24",
     deps = [
-        "@rmdbi__log-0.4.35//:log",
-        "@rmdbi__pin-project-lite-0.2.19//:pin_project_lite",
+        "@rmdbi__matchers-0.2.0//:matchers",
+        "@rmdbi__nu-ansi-term-0.50.3//:nu_ansi_term",
+        "@rmdbi__once_cell-1.21.4//:once_cell",
+        "@rmdbi__regex-automata-0.4.19//:regex_automata",
+        "@rmdbi__sharded-slab-0.1.7//:sharded_slab",
+        "@rmdbi__smallvec-1.16.6//:smallvec",
+        "@rmdbi__thread_local-1.1.10//:thread_local",
+        "@rmdbi__tracing-0.1.45//:tracing",
         "@rmdbi__tracing-core-0.1.37//:tracing_core",
+        "@rmdbi__tracing-log-0.2.0//:tracing_log",
     ],
 )

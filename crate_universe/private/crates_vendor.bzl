@@ -217,6 +217,7 @@ def _write_splicing_manifest(ctx):
             cargo_config = ctx.attr.cargo_config,
             manifests = manifests,
             manifest_to_path = _prepare_manifest_path,
+            cargo_lockfile = ctx.attr.cargo_lockfile,
         ),
     )
 
@@ -227,7 +228,7 @@ def _write_splicing_manifest(ctx):
     runfiles = [manifest] + ctx.files.manifests + ([ctx.file.cargo_config] if ctx.attr.cargo_config else [])
     return args, env, runfiles
 
-def generate_splicing_manifest(*, packages, splicing_config, cargo_config, manifests, manifest_to_path):
+def generate_splicing_manifest(*, packages, splicing_config, cargo_config, manifests, manifest_to_path, cargo_lockfile = None):
     # Deserialize information about direct packages
     direct_packages_info = {
         # Ensure the data is using kebab-case as that's what `cargo_toml::DependencyDetail` expects.
@@ -237,6 +238,7 @@ def generate_splicing_manifest(*, packages, splicing_config, cargo_config, manif
 
     splicing_manifest_content = {
         "cargo_config": str(manifest_to_path(cargo_config)) if cargo_config else None,
+        "cargo_lockfile": str(manifest_to_path(cargo_lockfile)) if cargo_lockfile else None,
         "direct_packages": direct_packages_info,
         "manifests": manifests,
     }
@@ -441,6 +443,11 @@ def _crates_vendor_impl(ctx):
         args.extend(["--cargo-lockfile", _expand_env("CARGO_LOCK", is_windows)])
         cargo_bazel_runfiles.extend([ctx.file.cargo_lockfile])
 
+        # Files of other repositories are never modified: the lockfile is
+        # used as-is and the resolution must hold to it exactly.
+        if ctx.attr.cargo_lockfile.label.repo_name:
+            args.append("--skip-cargo-lockfile-overwrite")
+
     # Optionally include buildifier
     if ctx.attr.buildifier:
         environ.append(_sys_runfile_env(ctx, "BUILDIFIER", ctx.executable.buildifier, is_windows))
@@ -524,7 +531,11 @@ CRATES_VENDOR_ATTRS = {
         allow_single_file = True,
     ),
     "cargo_lockfile": attr.label(
-        doc = "The path to an existing `Cargo.lock` file",
+        doc = (
+            "The path to an existing `Cargo.lock` file. A lockfile in this workspace is updated " +
+            "when dependencies are resolved; one from another repository is read-only and the " +
+            "resolution must match it exactly."
+        ),
         allow_single_file = True,
     ),
     "generate_binaries": attr.bool(

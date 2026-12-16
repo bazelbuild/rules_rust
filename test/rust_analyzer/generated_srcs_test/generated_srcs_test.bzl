@@ -20,6 +20,20 @@ rust_generated_src = rule(
     doc = "Test helper that generates a .rs file and provides rust_generated_srcs output group.",
 )
 
+def _crate_wrapper_impl(ctx):
+    return [DefaultInfo(files = ctx.attr.wrapped[DefaultInfo].files)]
+
+crate_wrapper = rule(
+    implementation = _crate_wrapper_impl,
+    attrs = {
+        "wrapped": attr.label(
+            aspects = [rust_analyzer_aspect],
+            mandatory = True,
+        ),
+    },
+    doc = "Test helper that builds a crate through an attribute of its own and forwards nothing, as a rule of another ruleset would.",
+)
+
 def _rust_generated_srcs_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -65,11 +79,19 @@ def generated_srcs_analysis_test_suite(name):
         target_under_test = ":source_only",
     )
 
+    # The artifacts of a crate are built through a rule which only attaches the aspect.
+    rust_generated_srcs_test(
+        name = "rust_generated_srcs_wrapper_test",
+        expected = ["write_file_lib.rs"],
+        target_under_test = ":write_file_only_wrapper",
+    )
+
     native.test_suite(
         name = name,
         tests = [
             ":rust_generated_srcs_propagation_test",
             ":rust_generated_srcs_write_file_test",
             ":rust_generated_srcs_source_only_test",
+            ":rust_generated_srcs_wrapper_test",
         ],
     )

@@ -5,10 +5,12 @@ load(
     ":common_utils.bzl",
     "CARGO_BAZEL_DEBUG",
     "CARGO_BAZEL_ISOLATED",
+    "CARGO_BAZEL_LOCKFILE_MODE",
     "CARGO_BAZEL_TIMEOUT",
     "REPIN_ALLOWLIST_ENV_VAR",
     "REPIN_ENV_VARS",
     "parse_alias_rule",
+    "resolve_lockfile_mode",
 )
 
 CARGO_BAZEL_GENERATOR_SHA256 = "CARGO_BAZEL_GENERATOR_SHA256"
@@ -24,6 +26,7 @@ CRATES_REPOSITORY_ENVIRON = GENERATOR_ENV_VARS + REPIN_ENV_VARS + [
     CARGO_BAZEL_ISOLATED,
     CARGO_BAZEL_DEBUG,
     CARGO_BAZEL_TIMEOUT,
+    CARGO_BAZEL_LOCKFILE_MODE,
 ]
 
 def get_generator(repository_ctx, host_triple):
@@ -388,7 +391,9 @@ def determine_repin(
         lockfile_path,
         config,
         splicing_manifest,
-        repin_instructions = None):
+        lockfile_mode = "auto",
+        repin_instructions = None,
+        allow_repin = True):
     """Use the `cargo-bazel` binary to determine whether or not dependencies need to be re-pinned
 
     Args:
@@ -398,14 +403,26 @@ def determine_repin(
         config (path): The path to a `cargo-bazel` config file. See `generate_config`.
         splicing_manifest (path): The path to a `cargo-bazel` splicing manifest. See `create_splicing_manifest`
         lockfile_path (path): The path to a "lock" file for reproducible outputs.
+        lockfile_mode (str): What to do when the lockfile is out of date, one of `LOCKFILE_MODES`.
         repin_instructions (optional string): Instructions to re-pin dependencies in your repository. Will be shown when re-pinning is required.
+        allow_repin (bool): Whether the lockfile may be rewritten at all. False for lockfiles of other
+            repositories: an out of date one is then always an error, whatever the mode or environment.
 
     Returns:
         bool: True if dependencies need to be re-pinned
     """
 
+    if not allow_repin:
+        if not lockfile_path:
+            fail("A lockfile is required when repinning is not allowed")
+        if not repin_instructions:
+            repin_instructions = (
+                "The lockfile is in another repository, where files are never modified, so it " +
+                "cannot be repinned from this workspace. Update it in the repository that owns it."
+            )
+
     # If a repin environment variable is set, always repin
-    for var in REPIN_ENV_VARS:
+    for var in REPIN_ENV_VARS if allow_repin else []:
         if var in repository_ctx.os.environ and repository_ctx.os.environ[var].lower() not in ["false", "no", "0", "off"]:
             # If a repin allowlist is present only force repin if name is in list
             if REPIN_ALLOWLIST_ENV_VAR in repository_ctx.os.environ:
@@ -433,19 +450,38 @@ def determine_repin(
         allow_fail = True,
     )
 
-    # If it was determined repinning should occur but there was no
-    # flag indicating repinning was requested, an error is raised
-    # since repinning should be an explicit action
     if result.return_code:
+        mode = resolve_lockfile_mode(repository_ctx, lockfile_mode) if allow_repin else "error"
+
+        # `cargo-bazel` says whether the lockfile's recorded inputs account for
+        # it being out of date. Only then is regenerating it what the user
+        # asked for by changing one of them: a digest which moved for no
+        # recorded reason is a defect, and regenerating would hide it.
+        explained = result.stdout.strip() == "explained"
+
+        if mode == "update" and explained:
+            # buildifier: disable=print
+            print(("\n".join([
+                result.stderr.strip(),
+                "The `lockfile` of '{}' is out of date and is being regenerated. Set " +
+                "`lockfile_mode = \"error\"` or `{}=error` to fail instead.",
+            ])).format(repository_name, CARGO_BAZEL_LOCKFILE_MODE))
+            return True
+
+        unexplained = []
+        if mode == "update":
+            unexplained = [
+                "`lockfile_mode = \"update\"` regenerates a lockfile only when its recorded " +
+                "`inputs` say what changed, which is not the case here.",
+            ]
+
         if repin_instructions:
-            msg = ("\n".join([
-                result.stderr,
+            msg = ("\n".join([result.stderr] + unexplained + [
                 "The current `lockfile` is out of date for '{}'.".format(repository_name),
                 repin_instructions,
             ]))
         else:
-            msg = ("\n".join([
-                result.stderr,
+            msg = ("\n".join([result.stderr] + unexplained + [
                 (
                     "The current `lockfile` is out of date for '{}'. Please re-run " +
                     "bazel using `CARGO_BAZEL_REPIN=true` if this is expected " +
@@ -478,7 +514,8 @@ def execute_generator(
     Args:
         cargo_bazel_fn (callable): A callback for invoking the `cargo-bazel` binary.
         lockfile_path (path): The path to a "lock" file (file used for reproducible renderings).
-        cargo_lockfile_path (path): The path to a "Cargo.lock" file within the root workspace.
+        cargo_lockfile_path (path, optional): The path to a "Cargo.lock" file within the root workspace.
+            Required when repinning.
         config (path): The path to a `cargo-bazel` config file.
         splicing_manifest (path): The path to a `cargo-bazel` splicing manifest. See `create_splicing_manifest`
         repository_dir (path): The output path for the Bazel module and BUILD files.
@@ -508,8 +545,6 @@ def execute_generator(
     """
     args = [
         "generate",
-        "--cargo-lockfile",
-        cargo_lockfile_path,
         "--config",
         config,
         "--splicing-manifest",
@@ -536,6 +571,14 @@ def execute_generator(
         args.extend([
             "--lockfile",
             lockfile_path,
+        ])
+
+    # Not needed when rendering from a lockfile: a repository without a
+    # `cargo_lockfile` has none to pass until it is repinned.
+    if cargo_lockfile_path:
+        args.extend([
+            "--cargo-lockfile",
+            cargo_lockfile_path,
         ])
 
     if skip_cargo_lockfile_overwrite:

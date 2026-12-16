@@ -97,7 +97,8 @@ The `vscode` subcommand adds:
 - **`▶ Run Tests` / `▶ Run Test`** codelens on every `#[cfg(test)] mod` and
   individual `#[test]`.
 - **On-save squiggles** from rustc diagnostics. Matches `cargo check` —
-  errors anywhere in the dep graph surface at their actual file paths.
+  errors anywhere in the dep graph surface at their actual file paths, and
+  the full compiler diagnostic view keeps rustc's colors.
 - **Format-on-save** via the Bazel-toolchain rustfmt.
 - **Workspace reload** on watched `BUILD` / `MODULE.bazel` changes.
 
@@ -125,6 +126,22 @@ server and the compiler which built the proc-macro crates in step.
 The discovery build lays that sysroot out in the output base it runs in, so a
 `bazel clean` or a different `--output_base` costs a rebuild of a few symlinks
 and no setup step.
+
+## Multiple configurations
+
+A crate built in several configurations is several rust-analyzer crates, one
+per target. A library behind `rust_wasm_bindgen` which the host also uses, for
+instance, appears once for `wasm32-unknown-unknown` with the `cfg`s and
+dependencies of that build and once for the host. rust-analyzer analyzes a
+file against each crate it belongs to.
+
+A rule of your own which builds a crate in another configuration needs one
+thing for this: `aspects = [rust_analyzer_aspect]` on the attribute naming
+the crate. It does not have to forward any provider or output group.
+
+A `rust_test(crate = ":lib")` and its library share a target and remain one
+crate, with the union of their dependencies and the test's label for the
+codelens runnables.
 
 ## Troubleshooting
 

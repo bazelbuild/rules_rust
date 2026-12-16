@@ -4,7 +4,7 @@ use runfiles::{rlocation, Runfiles};
 use std::process::Command;
 
 fn assert_version(rlocationpath: &str) {
-    let r = Runfiles::create().unwrap();
+    let r = Runfiles::current().unwrap();
     let bin = rlocation!(r, rlocationpath).unwrap();
     assert!(
         bin.exists(),

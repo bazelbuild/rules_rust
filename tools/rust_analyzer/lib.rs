@@ -555,7 +555,10 @@ fn generate_crate_info(
         // workspace; the caller decides if the partial result is usable.
         .arg("--keep_going")
         .arg("--norun_validations")
-        .arg("--remote_download_all")
+        // The requested output groups of the top-level targets are all
+        // that has to be on disk; intermediate outputs of a remote build
+        // can stay remote.
+        .arg("--remote_download_toplevel")
         .arg(format!(
             "--aspects={rules_rust}//rust:defs.bzl%rust_analyzer_aspect"
         ))
@@ -674,6 +677,11 @@ fn dir_to_bazel_package(dir: &str) -> String {
 pub struct ToolchainInfo {
     pub sysroot: Utf8PathBuf,
     pub sysroot_src: Utf8PathBuf,
+    /// The target of the host configuration, as it appears in the crates'
+    /// `target`, so the host crates can be listed first. Empty when the
+    /// toolchain does not state it.
+    #[serde(default)]
+    pub target: String,
     /// Declared rust-analyzer version (e.g. `"1.96.0"`). Empty when the
     /// toolchain rule didn't set it (user-supplied
     /// `rust_analyzer_toolchain` that omits the attribute). Consumers

@@ -13,7 +13,7 @@ use sha2::{Digest as Sha2Digest, Sha256};
 
 use crate::context::Context;
 use crate::metadata::Cargo;
-use crate::splicing::{SplicingManifest, SplicingMetadata};
+use crate::splicing::{LockfileProjection, SplicingManifest, SplicingMetadata};
 use crate::utils::target_triple::TargetTriple;
 
 /// What produced a lockfile: the inputs to resolution which are neither in the
@@ -51,6 +51,19 @@ impl Provenance {
     }
 }
 
+/// The splicing inputs the digest covers. `cargo_lockfile` is the `Cargo.lock`
+/// about to be written back, when one is, in place of the one on disk.
+fn splicing_metadata(
+    splicing_manifest: &SplicingManifest,
+    cargo_lockfile: Option<&cargo_lock::Lockfile>,
+) -> Result<SplicingMetadata> {
+    let mut splicing_metadata = SplicingMetadata::try_from((*splicing_manifest).clone())?;
+    if let Some(cargo_lockfile) = cargo_lockfile {
+        splicing_metadata.cargo_lock = Some(LockfileProjection::from(cargo_lockfile));
+    }
+    Ok(splicing_metadata)
+}
+
 /// A fingerprint of every input to a lockfile's digest, by name.
 ///
 /// The digest says that something changed and a lockfile has to be repinned;
@@ -72,8 +85,9 @@ impl Inputs {
         context: &Context,
         provenance: &Provenance,
         splicing_manifest: &SplicingManifest,
+        cargo_lockfile: Option<&cargo_lock::Lockfile>,
     ) -> Result<Self> {
-        let splicing_metadata = SplicingMetadata::try_from((*splicing_manifest).clone())?;
+        let splicing_metadata = splicing_metadata(splicing_manifest, cargo_lockfile)?;
         Ok(Self::of(
             &Digest::hashed_context(context),
             provenance,
@@ -122,16 +136,42 @@ impl Inputs {
         }
     }
 
+    /// The name the version of `cargo-bazel` goes by.
+    const CARGO_BAZEL_VERSION: &'static str = "cargo_bazel_version";
+
+    /// Whether the recorded resolution can be compared with `current`'s. Its
+    /// fingerprint is taken over the written form of a lockfile, which another
+    /// version of `cargo-bazel` may write differently.
+    fn resolution_is_comparable(&self, current: &Inputs) -> bool {
+        self.0.get(Self::CARGO_BAZEL_VERSION) == current.0.get(Self::CARGO_BAZEL_VERSION)
+    }
+
+    /// Whether a change of inputs accounts for a lockfile with these recorded
+    /// inputs being out of date for `current`: an input differs, and the
+    /// resolution is the one that was recorded. A stale digest with every
+    /// input as recorded is a defect, and a resolution which changed was
+    /// edited or merged by hand, so neither is explained. A lockfile written
+    /// by another version of `cargo-bazel` is explained by that alone.
+    pub(crate) fn explains(&self, current: &Inputs) -> bool {
+        self.0 != current.0
+            && (!self.resolution_is_comparable(current)
+                || self.0.get(Self::RESOLUTION) == current.0.get(Self::RESOLUTION))
+    }
+
     /// What differs between these inputs, the ones a lockfile records, and
     /// `current`, one description per input: its name, and both values when
     /// they are readable.
     pub(crate) fn changed_since(&self, current: &Inputs) -> Vec<String> {
         let names: BTreeSet<&String> = self.0.keys().chain(current.0.keys()).collect();
+        let comparable = self.resolution_is_comparable(current);
         names
             .into_iter()
             .filter_map(|name| {
                 let (recorded, now) = (self.0.get(name), current.0.get(name));
                 if recorded == now {
+                    return None;
+                }
+                if name == Self::RESOLUTION && !comparable {
                     return None;
                 }
                 let label = if name == Self::RESOLUTION {
@@ -161,15 +201,16 @@ pub(crate) fn lock_context(
     splicing_manifest: &SplicingManifest,
     cargo_bin: &Cargo,
     rustc_bin: &Path,
+    cargo_lockfile: Option<&cargo_lock::Lockfile>,
 ) -> Result<Context> {
     // Ensure there is no existing checksum or inputs which could impact the lockfile results
     context.checksum = None;
     context.inputs = None;
 
     let provenance = Provenance::current(supported_platform_triples, cargo_bin, rustc_bin)?;
-    let checksum = Digest::new(&context, &provenance, splicing_manifest)
+    let checksum = Digest::new(&context, &provenance, splicing_manifest, cargo_lockfile)
         .context("Failed to generate context digest")?;
-    let inputs = Inputs::new(&context, &provenance, splicing_manifest)
+    let inputs = Inputs::new(&context, &provenance, splicing_manifest, cargo_lockfile)
         .context("Failed to fingerprint the inputs of the context")?;
 
     Ok(Context {
@@ -180,8 +221,10 @@ pub(crate) fn lock_context(
 }
 
 /// Write a [crate::context::Context] to disk
-pub(crate) fn write_lockfile(lockfile: Context, path: &Path, dry_run: bool) -> Result<()> {
+pub(crate) fn write_lockfile(mut lockfile: Context, path: &Path, dry_run: bool) -> Result<()> {
+    lockfile.strip_derived();
     let mut value = serde_json::to_value(&lockfile)?;
+    strip_crate_ids(&mut value);
     compact_lockfile_value(&mut value);
     let content = format_lockfile(&value);
 
@@ -197,6 +240,52 @@ pub(crate) fn write_lockfile(lockfile: Context, path: &Path, dry_run: bool) -> R
     }
 
     Ok(())
+}
+
+/// The fields of a crate which its key in `crates` already spells out.
+const CRATE_ID_FIELDS: [&str; 2] = ["name", "version"];
+
+/// Drops the `name` and `version` of every crate: the key of its entry,
+/// `<name> <version>`, says both.
+fn strip_crate_ids(lockfile: &mut serde_json::Value) {
+    let Some(crates) = lockfile.get_mut("crates").and_then(|c| c.as_object_mut()) else {
+        return;
+    };
+    for krate in crates.values_mut().filter_map(|k| k.as_object_mut()) {
+        for field in CRATE_ID_FIELDS {
+            krate.remove(field);
+        }
+    }
+}
+
+/// Puts back what [strip_crate_ids] dropped, from the key of each entry. An
+/// entry which still has the fields, as lockfiles written before did, keeps
+/// them.
+fn restore_crate_ids(lockfile: &mut serde_json::Value) -> Result<()> {
+    let Some(crates) = lockfile.get_mut("crates").and_then(|c| c.as_object_mut()) else {
+        return Ok(());
+    };
+    for (id, krate) in crates.iter_mut() {
+        let Some(krate) = krate.as_object_mut() else {
+            continue;
+        };
+        let (name, version) = id
+            .rsplit_once(' ')
+            .with_context(|| format!("The crate key `{id}` is not `<name> <version>`"))?;
+        krate.entry("name").or_insert_with(|| name.into());
+        krate.entry("version").or_insert_with(|| version.into());
+    }
+    Ok(())
+}
+
+/// Parses a lockfile as [write_lockfile] writes it. What a lockfile leaves out
+/// because it follows from the rest is put back.
+pub(crate) fn parse_lockfile(content: &str) -> Result<Context> {
+    let mut value: serde_json::Value = serde_json::from_str(content)?;
+    restore_crate_ids(&mut value)?;
+    let mut context: Context = serde_json::from_value(value)?;
+    context.restore_derived();
+    Ok(context)
 }
 
 /// Width up to which an array or object of scalars is written on one line.
@@ -318,14 +407,17 @@ pub(crate) fn compact_lockfile_value(value: &mut serde_json::Value) {
 pub(crate) struct Digest(String);
 
 impl Digest {
-    /// The digest of a resolution: its context (without the checksum and inputs
-    /// it will be stored with), what produced it, and the splicing inputs.
+    /// The digest of a resolution: its context without checksum and inputs,
+    /// what produced it, and the splicing inputs. `cargo_lockfile` is the
+    /// `Cargo.lock` about to be written back, when one is, since the digest must
+    /// cover what the next check reads from disk.
     pub(crate) fn new(
         context: &Context,
         provenance: &Provenance,
         splicing_manifest: &SplicingManifest,
+        cargo_lockfile: Option<&cargo_lock::Lockfile>,
     ) -> Result<Self> {
-        let splicing_metadata = SplicingMetadata::try_from((*splicing_manifest).clone())?;
+        let splicing_metadata = splicing_metadata(splicing_manifest, cargo_lockfile)?;
         Ok(Self::compute(
             &Self::hashed_context(context),
             provenance,
@@ -333,14 +425,17 @@ impl Digest {
         ))
     }
 
-    /// The part of a context the digest covers: all of it but the checksum and
-    /// the inputs' fingerprints, which describe the rest.
+    /// The part of a context the digest covers: the form it is written in,
+    /// so a lockfile checks the same however it was loaded, without the
+    /// checksum and the inputs' fingerprints, which describe the rest.
     fn hashed_context(context: &Context) -> Context {
-        Context {
+        let mut context = Context {
             checksum: None,
             inputs: None,
             ..context.clone()
-        }
+        };
+        context.strip_derived();
+        context
     }
 
     /// A helper for generating a hash and logging it's contents.
@@ -485,7 +580,7 @@ mod test {
         );
 
         assert_eq!(
-            Digest("a0151e01aa9344f798495fc6cc125b35e3eb3bfd35a35b5543257c0e985840c3".to_owned()),
+            Digest("8a22835a6d23fd038a25fe5e18c40aaff079577ef5eb1e1d623590288d084d90".to_owned()),
             digest,
         );
     }
@@ -538,14 +633,36 @@ mod test {
             )]),
             manifests: BTreeMap::new(),
             cargo_config: None,
+            cargo_lock: None,
             resolver_version: cargo_toml::Resolver::V2,
         };
 
         let digest = Digest::compute(&Context::default(), &provenance(), &splicing_metadata);
 
         assert_eq!(
-            Digest("ea60764e1051f645e322033ff63f214f81fff7a8e51b8b513295e5015303e762".to_owned()),
+            Digest("5d6df71d3850b0d791784fc2835c667b4a592397a11068dd9bcc529b174b997f".to_owned()),
             digest,
+        );
+
+        // The package set of the `Cargo.lock` is an input too.
+        let lockfile: cargo_lock::Lockfile = indoc::indoc! {r#"
+            version = 3
+
+            [[package]]
+            name = "rustonomicon"
+            version = "1.0.0"
+            source = "registry+https://github.com/rust-lang/crates.io-index"
+            checksum = "0000000000000000000000000000000000000000000000000000000000000000"
+        "#}
+        .parse()
+        .unwrap();
+        let with_lockfile = SplicingMetadata {
+            cargo_lock: Some(LockfileProjection::from(&lockfile)),
+            ..splicing_metadata
+        };
+        assert_ne!(
+            digest,
+            Digest::compute(&Context::default(), &provenance(), &with_lockfile)
         );
     }
 
@@ -585,7 +702,7 @@ mod test {
         let digest = Digest::compute(&Context::default(), &provenance(), &splicing_metadata);
 
         assert_eq!(
-            Digest("399d8023e720073b10c726fa31c3547ec7e323a94634d45128bf7509bee25e0b".to_owned()),
+            Digest("132ca640980590ac0822dd33a702f158d7309e0730b0b14ed214ea4c6b939be5".to_owned()),
             digest,
         );
     }
@@ -596,8 +713,10 @@ mod test {
     #[test]
     fn digest_ignores_stored_checksum_and_inputs() {
         let context = Context::default();
-        let expected = Digest::new(&context, &provenance(), &SplicingManifest::default()).unwrap();
-        let inputs = Inputs::new(&context, &provenance(), &SplicingManifest::default()).unwrap();
+        let expected =
+            Digest::new(&context, &provenance(), &SplicingManifest::default(), None).unwrap();
+        let inputs =
+            Inputs::new(&context, &provenance(), &SplicingManifest::default(), None).unwrap();
 
         let stored = Context {
             checksum: Some(expected.clone()),
@@ -606,12 +725,12 @@ mod test {
         };
         assert_eq!(
             expected,
-            Digest::new(&stored, &provenance(), &SplicingManifest::default()).unwrap()
+            Digest::new(&stored, &provenance(), &SplicingManifest::default(), None).unwrap()
         );
         // And the fingerprints are those of what the digest covers.
         assert_eq!(
             inputs,
-            Inputs::new(&stored, &provenance(), &SplicingManifest::default()).unwrap()
+            Inputs::new(&stored, &provenance(), &SplicingManifest::default(), None).unwrap()
         );
     }
 
@@ -638,6 +757,8 @@ mod test {
         assert!(recorded.0.contains_key("resolution"), "{recorded:?}");
 
         assert!(recorded.changed_since(&recorded).is_empty());
+        // A digest which moved with every input in place is not explained.
+        assert!(!recorded.explains(&recorded));
 
         let now = fingerprints(
             &Provenance {
@@ -655,6 +776,39 @@ mod test {
                 "`rustc_version` (`rustc 1.57.0 (f1edd0429 2021-11-29)` -> `rustc 1.58.0`)",
                 "`supported_platform_triples`",
             ]
+        );
+        assert!(recorded.explains(&now));
+
+        // A resolution which is not the recorded one was edited by hand, which
+        // no change of inputs accounts for, alone or with one.
+        let mut edited = recorded.clone();
+        edited
+            .0
+            .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
+        assert!(!recorded.explains(&edited));
+        let mut edited = now.clone();
+        edited
+            .0
+            .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
+        assert!(!recorded.explains(&edited));
+
+        // Another version of `cargo-bazel` may write a lockfile differently, so
+        // the resolution it recorded is not compared and the version explains
+        // the lockfile being out of date.
+        let mut upgraded = fingerprints(
+            &Provenance {
+                cargo_bazel_version: "0.2.0".to_owned(),
+                ..provenance()
+            },
+            &SplicingMetadata::default(),
+        );
+        upgraded
+            .0
+            .insert(Inputs::RESOLUTION.to_owned(), "sha256:0".to_owned());
+        assert!(recorded.explains(&upgraded));
+        assert_eq!(
+            recorded.changed_since(&upgraded),
+            ["`cargo_bazel_version` (`0.1.0` -> `0.2.0`)"]
         );
 
         // A change to the manifests is an input like any other.

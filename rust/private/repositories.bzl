@@ -642,8 +642,6 @@ def _rust_toolchain_tools_repository_impl(ctx):
         )
         build_components.append(clippy_content)
         sha256s.update(clippy_sha256)
-        if compiler_root:
-            _link_compiler_libraries(ctx, compiler_root, exec_triple)
 
     if COMPONENT.cargo in components:
         cargo_content, cargo_sha256 = load_cargo(
@@ -664,8 +662,6 @@ def _rust_toolchain_tools_repository_impl(ctx):
         )
         build_components.append(rust_analyzer_content)
         sha256s.update(rust_analyzer_sha256)
-        if compiler_root:
-            _link_compiler_libraries(ctx, compiler_root, exec_triple)
 
     if COMPONENT.rust_src in components:
         rust_src_content, rust_src_sha256 = load_rust_src(
@@ -720,6 +716,12 @@ def _rust_toolchain_tools_repository_impl(ctx):
             iso_date = iso_date,
         )
         sha256s.update(rustc_dev_sha256)
+
+    # Linked once every component is extracted: an archive extracted after
+    # `lib/` is a link to the compiler repository would be written into that
+    # repository, and lost whenever it is fetched again on its own.
+    if compiler_root:
+        _link_compiler_libraries(ctx, compiler_root, exec_triple)
 
     # One `rust_toolchain` for `target_triple`, with the companions from the
     # same release beside it.
