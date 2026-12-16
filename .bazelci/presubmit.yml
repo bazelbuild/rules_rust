@@ -52,11 +52,28 @@ default_rbe_targets: &default_rbe_targets
   # These require the upstream tools wrapper to include a stdlib, which doesn't currently work on RBE.
   # We should fix this. See https://github.com/bazelbuild/rules_rust/issues/3252
   - "-//cargo/private/cargo_toml_variable_extractor/testdata/..."
+  # A test that loads a `cc_binary` shared library does not find it on remote
+  # executors. See https://github.com/bazelbuild/bazel/issues/9987
+  - "-//test/ffi/rust_calling_c/example_2:matrix_dylib_test"
 default_macos_targets: &default_macos_targets
   - "--"
   - "//..."
   # Not sure why this doesn't work on bazelci, it does locally on macOS.
   - "-//test/unit/remap_path_prefix:integration_test"
+macos_coverage_targets: &macos_coverage_targets
+  # START - Copied from 'default_macos_targets'.
+  - "--"
+  - "//..."
+  - "-//test/unit/remap_path_prefix:integration_test"
+  # END - Copied from 'default_macos_targets'.
+  #
+  # The tests in these packages link C and Rust together. Under coverage on
+  # macOS they pass but write LLVM raw profiles the collectors cannot merge:
+  # Apple clang's are format 10 where rustc's `llvm-profdata` reads 11, and the
+  # `cc_test`s have no `llvm-profdata` at all. The packages are built and
+  # tested on macOS, only not run under coverage.
+  - "-//test/ffi/..."
+  - "-//test/sys_crates/..."
 default_windows_targets: &default_windows_targets
   - "--" # Allows negative patterns; hack for https://github.com/bazelbuild/continuous-integration/pull/245
   - "//..."
@@ -96,10 +113,10 @@ coverage_flags: &coverage_flags
   - "--instrument_test_targets"
 # Apple clang emits an older LLVM profile record layout than rustc 1.99's
 # LLVM 23. An image that mixes instrumented C and Rust crashes at exit, so the
-# packages whose tests link both are not instrumented on macOS. The tests
+# one package whose test links both is not instrumented on macOS. The tests
 # still run under coverage. See COVERAGE_PROFILE_ABI_MISMATCH.md.
 macos_coverage_flags: &macos_coverage_flags
-  - "--instrumentation_filter=^//,-^//test/cc_shared_library[/:],-^//test/ffi[/:],-^//test/sys_crates[/:]"
+  - "--instrumentation_filter=^//,-^//test/cc_shared_library[/:]"
   - "--instrument_test_targets"
 rbe_coverage_flags: &rbe_coverage_flags
   # https://github.com/bazelbuild/bazel/issues/20578
@@ -132,7 +149,7 @@ tasks:
     platform: macos_arm64
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
-    coverage_targets: *default_macos_targets
+    coverage_targets: *macos_coverage_targets
     coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   windows:
@@ -157,7 +174,7 @@ tasks:
     name: Split Coverage Postprocessing
     platform: macos_arm64
     shell_commands: *split_coverage_postprocessing_shell_commands
-    coverage_targets: *default_macos_targets
+    coverage_targets: *macos_coverage_targets
     coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   ubuntu2204_opt:
@@ -228,7 +245,7 @@ tasks:
     build_flags: *aspects_flags
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
-    coverage_targets: *default_macos_targets
+    coverage_targets: *macos_coverage_targets
     coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   macos_rolling_with_aspects:
@@ -237,7 +254,7 @@ tasks:
     build_flags: *aspects_flags
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
-    coverage_targets: *default_macos_targets
+    coverage_targets: *macos_coverage_targets
     coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
     soft_fail: yes
@@ -500,7 +517,7 @@ tasks:
       - --experimental_output_paths=strip
     build_targets: *default_macos_targets
     test_targets: *default_macos_targets
-    coverage_targets: *default_macos_targets
+    coverage_targets: *macos_coverage_targets
     coverage_flags: *macos_coverage_flags
     post_shell_commands: *coverage_validation_post_shell_commands
   # TODO: path_mapping requires sandboxing
