@@ -118,7 +118,7 @@ rust_library(
         "@cui__rand_core-0.6.4//:rand_core",
         "@cui__rand_xoshiro-0.6.0//:rand_xoshiro",
         "@cui__sized-chunks-0.6.5//:sized_chunks",
-        "@cui__typenum-1.16.0//:typenum",
+        "@cui__typenum-1.20.1//:typenum",
     ],
 )
 
@@ -177,7 +177,7 @@ cargo_build_script(
     version = "15.1.0",
     visibility = ["//visibility:private"],
     deps = [
-        "@cui__version_check-0.9.4//:version_check",
+        "@cui__version_check-0.9.5//:version_check",
     ],
 )
 

@@ -118,7 +118,7 @@ rust_library(
     }),
     version = "0.1.44",
     deps = [
-        "@cui__pin-project-lite-0.2.13//:pin_project_lite",
+        "@cui__pin-project-lite-0.2.19//:pin_project_lite",
         "@cui__tracing-core-0.1.36//:tracing_core",
     ],
 )

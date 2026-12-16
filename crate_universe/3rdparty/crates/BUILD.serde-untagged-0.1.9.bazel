@@ -110,7 +110,7 @@ rust_library(
     version = "0.1.9",
     deps = [
         "@cui__erased-serde-0.4.11//:erased_serde",
-        "@cui__serde_core-1.0.229//:serde_core",
+        "@cui__serde_core-1.0.230//:serde_core",
         "@cui__typeid-1.0.3//:typeid",
     ],
 )

@@ -113,6 +113,6 @@ rust_library(
     }),
     version = "2.1.0",
     deps = [
-        "@cui__typenum-1.16.0//:typenum",
+        "@cui__typenum-1.20.1//:typenum",
     ],
 )

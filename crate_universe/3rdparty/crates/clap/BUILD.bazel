@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "clap",
-    actual = "@cui__clap-4.5.37//:clap",
+    actual = "@cui__clap-4.6.10//:clap",
     tags = ["manual"],
 )

@@ -117,7 +117,7 @@ rust_library(
     version = "0.14.7",
     deps = [
         ":build_script_build",
-        "@cui__typenum-1.16.0//:typenum",
+        "@cui__typenum-1.20.1//:typenum",
     ],
 )
 
@@ -179,7 +179,7 @@ cargo_build_script(
     version = "0.14.7",
     visibility = ["//visibility:private"],
     deps = [
-        "@cui__version_check-0.9.4//:version_check",
+        "@cui__version_check-0.9.5//:version_check",
     ],
 )
 

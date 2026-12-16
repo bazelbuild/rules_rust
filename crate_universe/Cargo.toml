@@ -80,7 +80,7 @@ cargo-resolver = { package = "cargo-ext-resolver", version = "0.101.0" }
 cargo-util-schemas = "0.15.0"
 cfg-expr = "0.18.0"
 clap = { version = "4.5.37", features = ["derive", "env"] }
-crates-index = { version = "3.7.0", default-features = false, features = [
+crates-index = { version = "4.0.2", default-features = false, features = [
     "git",
 ] }
 hex = "0.4.3"
@@ -101,7 +101,7 @@ tera = { version = "1.20.0", default-features = false }
 textwrap = "0.16.2"
 toml = "0.9.0"
 tracing = "0.1.41"
-tracing-subscriber = "0.3.19"
+tracing-subscriber = "0.3.23"
 url = "2.5.4"
 walkdir = "2.5.0"
 glob = "0.3.2"

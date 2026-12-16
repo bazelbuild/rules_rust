@@ -114,6 +114,6 @@ rust_library(
     version = "0.6.5",
     deps = [
         "@cui__bitmaps-2.1.0//:bitmaps",
-        "@cui__typenum-1.16.0//:typenum",
+        "@cui__typenum-1.20.1//:typenum",
     ],
 )

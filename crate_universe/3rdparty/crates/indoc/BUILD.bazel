@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "indoc",
-    actual = "@cui__indoc-2.0.6//:indoc",
+    actual = "@cui__indoc-2.0.8//:indoc",
     tags = ["manual"],
 )
