@@ -24,7 +24,7 @@
 //! requires it on Windows, and POSIX `execve` ignores file extensions
 //! — same filename works everywhere.
 
-use std::{fs, io, path::Path};
+use std::{fs, path::Path};
 
 use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -70,7 +70,7 @@ const LAUNCHER_SUBDIR: &str = ".rules_rust_analyzer";
 // agree on the `.exe` filenames.
 use gen_rust_project_lib::{
     bazel_command, bazel_info, flycheck_output_base, user_config, BazelInfo, ToolchainInfoSidecar,
-    CACHE_SUBDIR, DISCOVER_BINARY_FILENAME, FLYCHECK_BINARY_FILENAME, TOOLCHAIN_INFO_SIDECAR,
+    DISCOVER_BINARY_FILENAME, FLYCHECK_BINARY_FILENAME, TOOLCHAIN_INFO_SIDECAR,
 };
 
 // `_opt` targets the `opt_executable` wrapper — these run on every
@@ -133,11 +133,10 @@ struct Cli {
     #[arg(long, conflicts_with = "clippy", global = true)]
     no_clippy: bool,
 
-    /// Delete the discover cache (`<launcher-dir>/cache/`) AND wipe
-    /// flycheck's dedicated `output_base` (via `bazel clean --expunge
-    /// --output_base=<...>`). Use after a toolchain change. Reads the
-    /// flycheck base from the sidecar; a no-op for it if no sidecar
-    /// exists yet. Does not touch `user_config.json`.
+    /// Wipe flycheck's dedicated `output_base` (via `bazel clean --expunge
+    /// --output_base=<...>`) and the cached `bazel info` of it. Use after
+    /// a toolchain change. Reads the flycheck base from the sidecar; a
+    /// no-op if no sidecar exists yet. Does not touch `user_config.json`.
     #[arg(long, global = true)]
     clean: bool,
 
@@ -367,7 +366,7 @@ fn main() -> Result<()> {
 /// per-IDE runner.
 struct SetupCtx {
     /// Editor-specific dir setup copies source binaries into. Discover
-    /// self-locates its cache at `<launcher_dir>/cache/`; flycheck
+    /// self-locates its state in `<launcher_dir>`; flycheck
     /// derives its `--output_base` from the sidecar written here.
     launcher_dir: Utf8PathBuf,
     skip_proc_macro_server: bool,
@@ -589,20 +588,13 @@ fn run_print(ctx: &SetupCtx) -> Result<()> {
 // Source-binary install
 // ---------------------------------------------------------------------------
 
-/// Called on `--clean`. Deletes the discover-output cache under
-/// `launcher_dir`, the flycheck `bazel_info.json` cache (invalid
-/// once the flycheck server is expunged), AND expunges flycheck's
+/// Called on `--clean`. Deletes the flycheck `bazel_info.json` cache
+/// (invalid once the flycheck server is expunged) and expunges flycheck's
 /// dedicated `output_base` (`<sidecar.output_base>_rra`) via `bazel
 /// clean --expunge`. Leaves `user_config.json` alone (per-user prefs).
 /// All steps are idempotent: missing paths are fine, missing sidecar /
 /// missing bazel just skips the expunge with a warning.
 fn clean_cache(launcher_dir: &Utf8Path, workspace: &Utf8Path) -> Result<()> {
-    let cache = launcher_dir.join(CACHE_SUBDIR);
-    match fs::remove_dir_all(&cache) {
-        Ok(()) => eprintln!("cleared discover cache at {cache}"),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing discover cache at {cache}")),
-    }
     // The stored `execution_root` becomes meaningless once its server
     // is expunged below, so drop the cache first.
     let _ = fs::remove_file(launcher_dir.join(gen_rust_project_lib::BAZEL_INFO_FILENAME));
@@ -1629,29 +1621,31 @@ mod tests {
     }
 
     #[test]
-    fn clean_cache_removes_cache_dir_and_leaves_siblings_alone() {
+    fn clean_cache_removes_server_state_and_leaves_siblings_alone() {
         let ws = make_workspace(
             "clean_cache",
             &[
                 ("user_config.json", r#"{"clippy":true}"#),
                 ("rust_analyzer.exe", ""),
+                (gen_rust_project_lib::BAZEL_INFO_FILENAME, "{}"),
             ],
         );
-        std::fs::create_dir_all(ws.join("cache")).unwrap();
-        std::fs::write(ws.join("cache").join("entry.json"), "{}").unwrap();
 
         // Second arg is workspace cwd for the bazel expunge step; with
         // no sidecar in `ws`, that step is a no-op — the test only
-        // exercises the discover-cache half.
+        // exercises the launcher-dir half.
         clean_cache(&ws, &ws).unwrap();
-        assert!(!ws.join("cache").exists(), "cache dir should be gone");
+        assert!(
+            !ws.join(gen_rust_project_lib::BAZEL_INFO_FILENAME).exists(),
+            "the cached bazel info should be gone"
+        );
         assert!(
             ws.join("user_config.json").exists(),
             "user_config preserved"
         );
         assert!(ws.join("rust_analyzer.exe").exists(), "launcher preserved");
 
-        // Idempotent: second call on now-missing dir is fine.
+        // Idempotent: second call on now-missing files is fine.
         clean_cache(&ws, &ws).unwrap();
         let _ = std::fs::remove_dir_all(&ws);
     }

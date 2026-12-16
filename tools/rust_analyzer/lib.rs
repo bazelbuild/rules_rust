@@ -1,6 +1,5 @@
 mod aquery;
 pub mod bep;
-mod cache;
 mod rust_project;
 pub mod user_config;
 
@@ -16,7 +15,12 @@ pub use rust_project::{
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 pub use aquery::{consolidate_crate_specs, CrateSpec};
-pub use cache::CACHE_SUBDIR;
+
+/// Env var carrying the editor-specific install dir. Published by
+/// `discover_rust_project::self_locate_config` from `current_exe()`'s
+/// dirname; consumed by `rust_project::flycheck_launcher_path` (path
+/// embedded in the assembled JSON) and the sidecar writer.
+pub const LAUNCHER_DIR_ENV_VAR: &str = "RULES_RUST_RA_LAUNCHER_DIR";
 
 /// Written by discover, read by `bin/flycheck.rs`.
 pub const TOOLCHAIN_INFO_SIDECAR: &str = "toolchain_info.json";
@@ -223,35 +227,14 @@ pub fn generate_rust_project(
 
     let spec_contents = read_specs(&spec_paths)?;
 
-    let launcher_dir = std::env::var(cache::LAUNCHER_DIR_ENV_VAR).unwrap_or_default();
-    let cache_key = cache::compute_key(
-        &spec_contents,
-        &toolchain_info_raw,
-        bazel,
-        workspace,
-        execution_root,
-        &launcher_dir,
-    );
-    if let Some(bytes) = cache::get(workspace, &cache_key)? {
-        match serde_json::from_slice::<RustProject>(&bytes) {
-            Ok(project) => {
-                log::info!("merge cache hit ({cache_key}); skipping assembly");
-                return Ok(project);
-            }
-            Err(e) => {
-                log::warn!("merge cache entry {cache_key} corrupted ({e}); recomputing");
-            }
-        }
-    } else {
-        log::info!("merge cache miss ({cache_key}); assembling");
-    }
-
     let toolchain_info: ToolchainInfo =
         deserialize_with_substitution(&toolchain_info_raw, output_base, workspace, execution_root)
             .context("parsing the toolchain info JSON")?;
 
     let crate_specs =
         parse_and_consolidate(&spec_contents, output_base, workspace, execution_root)?;
+
+    let launcher_dir = std::env::var(LAUNCHER_DIR_ENV_VAR).unwrap_or_default();
 
     // Publish sysroot_src + workspace + output_base + saved-file→label
     // map to `<launcher_dir>/toolchain_info.json`. Flycheck reads this
@@ -277,11 +260,6 @@ pub fn generate_rust_project(
     // Log warnings AND persist to disk — progress events scroll off
     // the status bar before anyone reads them.
     report_diagnostics(workspace, &crate_specs);
-
-    match serde_json::to_vec(&project) {
-        Ok(bytes) => cache::put(workspace, &cache_key, &bytes),
-        Err(e) => log::warn!("merge cache: serializing project failed ({e}); not caching"),
-    }
 
     Ok(project)
 }
