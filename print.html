@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e1c59520.js";
+            window.path_to_searchindex_js = "searchindex-c510b7b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -2103,6 +2103,16 @@ perform it’s default behavior.</p>
 </pre>
 
 <p>This setting may be changed from the command line to generate machine readable errors.</p>
+<p><a id="experimental_cc_common_supports_path_mapping"></a></p>
+<h2 id="experimental_cc_common_supports_path_mapping-1"><a class="header" href="#experimental_cc_common_supports_path_mapping-1">experimental_cc_common_supports_path_mapping</a></h2>
+<pre>
+--@rules_rust//rust/settings:experimental_cc_common_supports_path_mapping
+</pre>
+
+<p>A flag to declare that Bazel path maps what <code>cc_common</code> expands for the C++ toolchain.</p>
+<p>Under <code>--experimental_output_paths=strip</code>, a linker or link argument of the C++ toolchain that     names a generated file (the <code>cc_wrapper.sh</code> of <code>apple_support</code>, a linker script, a sysroot) is     only rewritten by a Bazel that includes https://github.com/bazelbuild/bazel/pull/30789. Without     it the link would fail to find the file, so Rustc actions with such a path do not advertise     <code>supports-path-mapping</code>. Enable this flag on a Bazel that includes the change to path map those     actions too.</p>
+<p>A generated path in the link environment of the C++ toolchain keeps an action from being path     mapped either way, since Bazel does not rewrite the environment of an action.</p>
+<p>This flag is temporary. It goes away once <code>bazel_features</code> can tell whether Bazel includes the     change.</p>
 <p><a id="experimental_compile_rustdoc_tests"></a></p>
 <h2 id="experimental_compile_rustdoc_tests-1"><a class="header" href="#experimental_compile_rustdoc_tests-1">experimental_compile_rustdoc_tests</a></h2>
 <pre>
