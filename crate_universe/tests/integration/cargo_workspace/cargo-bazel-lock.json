@@ -1,5 +1,5 @@
 {
-  "checksum": "4d0adaaac195bdcc73a4f0e0e1ec5913eb038b6e7b6cbadbfe3e354137263de2",
+  "checksum": "a197dd89fbd0de5366e85476ec6864434b165d460e96f933c0fd5824ed0e5ebe",
   "crates": {
     "ansi_term 0.12.1": {
       "common_attrs": {
@@ -106,7 +106,115 @@
             "aarch64-apple-darwin": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
+            "aarch64-apple-ios": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-apple-ios-macabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-apple-ios-sim": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-linux-android": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-fuchsia": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
             "aarch64-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-nixos-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-none": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-nto-qnx710": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-uefi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "arm-unknown-linux-gnueabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "arm-unknown-linux-musleabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "armv7-linux-androideabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "armv7-unknown-linux-gnueabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-apple-darwin": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-linux-android": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-unknown-freebsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "loongarch64-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "mips-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "powerpc-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv32imac-unknown-none-elf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv32imc-unknown-none-elf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv64gc-unknown-fuchsia": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv64gc-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv64gc-unknown-none-elf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "s390x-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "sparc64-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "sparc64-unknown-netbsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "sparc64-unknown-openbsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv6m-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv7em-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv7em-none-eabihf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv7m-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv8m.main-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv8m.main-none-eabihf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "wasm32-unknown-emscripten": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
             "wasm32-unknown-unknown": [
@@ -115,10 +223,40 @@
             "wasm32-wasip1": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
+            "wasm32-wasip1-threads": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "wasm32-wasip2": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-apple-darwin": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-apple-ios": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-apple-ios-macabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-linux-android": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-freebsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-fuchsia": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
             "x86_64-unknown-linux-gnu": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
             "x86_64-unknown-nixos-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-none": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-uefi": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ]
           }
@@ -296,7 +434,40 @@
             "aarch64-apple-darwin": [
               {"id": "libc 0.2.139", "target": "libc"}
             ],
+            "aarch64-apple-ios": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-apple-ios-macabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-apple-ios-sim": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
             "aarch64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-nixos-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-nto-qnx710": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "arm-unknown-linux-gnueabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "arm-unknown-linux-musleabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "armv7-linux-androideabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "armv7-unknown-linux-gnueabi": [
               {"id": "libc 0.2.139", "target": "libc"}
             ],
             "cfg(not(target_os = \"emscripten\"))": [
@@ -304,6 +475,66 @@
             ],
             "cfg(target_os = \"emscripten\")": [
               {"id": "rand_hc 0.2.0", "target": "rand_hc"}
+            ],
+            "i686-apple-darwin": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-unknown-freebsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "loongarch64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "mips-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "powerpc-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "riscv64gc-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "riscv64gc-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "s390x-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-netbsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-openbsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "wasm32-unknown-emscripten": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-darwin": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-ios": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-ios-macabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-unknown-freebsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
             ],
             "x86_64-unknown-linux-gnu": [
               {"id": "libc 0.2.139", "target": "libc"}
@@ -642,11 +873,11 @@
     "cargo_lock": "sha256:cae4df4346b78ca0475a257c0a31349bd907db8b5a3fea6353b84991abcb7ed7",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "manifests": "sha256:eb9b0525b866ce32870c8def393d6917cde2839cfdb1a9ca8a9db9a955c64f2e",
-    "resolution": "sha256:6654ed008de4e7c3abe2c593ddfa70e0dfc9984ac0c4d9ffa101d3d179e0705f",
+    "resolution": "sha256:40f3dc35e22c899e5a5c6813720d6d3541be0efeb69793d80afe3dd00fe91d7c",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
     "rustc_release": "1.100.1",
-    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"num_printer 0.1.0": "num_printer", "printer 0.1.0": "printer", "rng 0.1.0": "rng"}
 }

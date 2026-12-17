@@ -592,7 +592,6 @@ load(
 )
 load("//crate_universe/private:crate.bzl", _crate_universe_crate = "crate")
 load("//crate_universe/private:crate_archive.bzl", "crate_archive")
-load("//crate_universe/private:crates_repository.bzl", "SUPPORTED_PLATFORM_TRIPLES")
 load(
     "//crate_universe/private:crates_vendor.bzl",
     "CRATES_VENDOR_ATTRS",
@@ -617,7 +616,7 @@ load(
 )
 load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_URLS")
 load("//rust/platform:triple.bzl", "get_host_triple")
-load("//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+load("//rust/platform:triple_mappings.bzl", "SUPPORTED_PLATFORM_TRIPLES", "system_to_binary_ext")
 
 # buildifier: disable=bzl-visibility
 load("//rust/private:repositories.bzl", "DEFAULT_TOOLCHAIN_TRIPLES", "RUST_VERSIONS_REPOSITORY_NAME", "host_cargo_repository_name")
