@@ -1,0 +1,63 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load(":multi_config_test.bzl", "multi_config_analysis_test_suite")
+load(":wasm_crate.bzl", "wasm_crate")
+
+# `mylib` is analyzed in two configurations: on the host, where `mylib_test`
+# and `//...` reach it, and for wasm32 behind `wasm_crate`'s transition, as a
+# crate behind `rust_wasm_bindgen` is. Each configuration is a rust-analyzer
+# crate of its own, with the features and dependencies of that configuration.
+rust_library(
+    name = "mylib",
+    srcs = ["mylib.rs"],
+    crate_features = select({
+        "@rules_rust//rust/platform:wasm32-unknown-unknown": ["wasm"],
+        "//conditions:default": ["native"],
+    }),
+    edition = "2021",
+    deps = [":lib_dep"],
+)
+
+rust_library(
+    name = "lib_dep",
+    srcs = ["lib_dep.rs"],
+    edition = "2021",
+)
+
+rust_test(
+    name = "mylib_test",
+    crate = ":mylib",
+    # `rust_test(crate = ...)` recompiles the sources with its own features.
+    crate_features = ["native"],
+    edition = "2021",
+    deps = [":extra_test_dep"],
+)
+
+rust_library(
+    name = "extra_test_dep",
+    srcs = ["extra_test_dep.rs"],
+    edition = "2021",
+)
+
+wasm_crate(
+    name = "mylib_wasm",
+    crate = ":mylib",
+)
+
+rust_test(
+    name = "rust_project_json_test",
+    srcs = ["rust_project_json_test.rs"],
+    data = [":rust-project.json"],
+    edition = "2021",
+    env = {"RUST_PROJECT_JSON": "$(rootpath :rust-project.json)"},
+    # This target is tagged as manual since it's not expected to pass in
+    # contexts outside of `//test/rust_analyzer:rust_analyzer_test`. Run
+    # that target to execute this test.
+    tags = ["manual"],
+    deps = [
+        "//test/rust_analyzer/3rdparty/crates:serde",
+        "//test/rust_analyzer/3rdparty/crates:serde_json",
+    ],
+)
+
+############################ UNIT TESTS #############################
+multi_config_analysis_test_suite(name = "multi_config_analysis_test_suite")

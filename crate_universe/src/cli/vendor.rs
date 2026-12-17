@@ -17,9 +17,11 @@ use crate::context::Context;
 use crate::lockfile::{lock_context, write_lockfile};
 use crate::metadata::CargoUpdateRequest;
 use crate::metadata::{locked_metadata, resolve_tree_metadata};
-use crate::metadata::{Annotations, Cargo, VendorGenerator};
+use crate::metadata::{Annotations, Cargo, Rustc, VendorGenerator};
 use crate::rendering::{render_module_label, write_outputs, Renderer};
-use crate::splicing::{generate_lockfile, Splicer, SplicingManifest, WorkspaceMetadata};
+use crate::splicing::{
+    generate_lockfile, install_lockfile, Splicer, SplicingManifest, WorkspaceMetadata,
+};
 use crate::utils::normalize_cargo_file_paths;
 
 /// Command line options for the `vendor` subcommand
@@ -30,9 +32,18 @@ pub struct VendorOptions {
     #[clap(long, env = "CARGO")]
     pub cargo: PathBuf,
 
-    /// The path to a rustc binary for use with Cargo
-    #[clap(long, env = "RUSTC")]
-    pub rustc: PathBuf,
+    /// The path to a rustc binary for use with Cargo. Without one, cargo-bazel
+    /// stands in for rustc, which is all resolving needs, and `cfg(...)`
+    /// dependencies are evaluated against the `rustc-cfgs` tables; with one,
+    /// that rustc is asked for every platform.
+    #[clap(long)]
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it. Defaults to the
+    /// release of the Cargo in use.
+    #[clap(long, conflicts_with = "rustc")]
+    pub rustc_version: Option<String>,
 
     /// The path to a buildifier binary for formatting generated BUILD files
     #[clap(long)]
@@ -88,6 +99,12 @@ pub struct VendorOptions {
     /// You basically never want to use this value.
     #[clap(long)]
     pub nonhermetic_root_bazel_workspace_dir: Utf8PathBuf,
+
+    /// Use `--cargo-lockfile` as-is and never write it back. The resolution
+    /// must then match it exactly. Set for lockfiles of other repositories,
+    /// which are never modified.
+    #[clap(long)]
+    pub skip_cargo_lockfile_overwrite: bool,
 }
 
 /// Format content via buildifier's stdin/stdout, avoiding the need to write
@@ -243,7 +260,10 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     let splicer = Splicer::new(temp_dir_path, splicing_manifest.clone())
         .context("Failed to create splicer")?;
 
-    let cargo = Cargo::new(opt.cargo, opt.rustc.clone());
+    let cargo = Cargo::new(
+        opt.cargo,
+        Rustc::new(opt.rustc.clone(), opt.rustc_version.clone()),
+    );
 
     // Splice together the manifest
     let manifest_path = splicer
@@ -251,12 +271,20 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
         .context("Failed to splice workspace")?;
 
     // Gather a cargo lockfile
-    let cargo_lockfile = generate_lockfile(
-        &manifest_path,
-        &opt.cargo_lockfile,
-        cargo.clone(),
-        &opt.repin,
-    )?;
+    let cargo_lockfile = if let Some(cargo_lockfile_path) = opt
+        .cargo_lockfile
+        .as_ref()
+        .filter(|_| opt.skip_cargo_lockfile_overwrite)
+    {
+        install_lockfile(&manifest_path, cargo_lockfile_path)?
+    } else {
+        generate_lockfile(
+            &manifest_path,
+            &opt.cargo_lockfile,
+            cargo.clone(),
+            &opt.repin,
+        )?
+    };
 
     // Load the config from disk. `config.label_injection_mapping` is applied
     // to the Context just before render (see near `Renderer::new` below) and
@@ -320,13 +348,17 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
     }
 
     // Store the updated Cargo.lock
-    if let Some(path) = &opt.cargo_lockfile {
+    if let Some(path) = opt
+        .cargo_lockfile
+        .as_ref()
+        .filter(|_| !opt.skip_cargo_lockfile_overwrite)
+    {
         fs::write(path, cargo_lockfile.to_string())
             .context("Failed to write Cargo.lock file back to the workspace.")?;
     }
 
     if matches!(config.rendering.vendor_mode, Some(VendorMode::Local)) {
-        VendorGenerator::new(cargo.clone(), opt.rustc.clone())
+        VendorGenerator::new(cargo.clone())
             .generate(manifest_path.as_path_buf(), &vendor_dir)
             .context("Failed to vendor dependencies")?;
     }
@@ -366,9 +398,10 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
         let lock_content = lock_context(
             context,
             &config.supported_platform_triples,
+            &cargo.cfg_source()?,
             &splicing_manifest,
-            &cargo,
-            &opt.rustc,
+            Some(&cargo_lockfile),
+            config.rendering.package_env,
         )?;
 
         write_lockfile(lock_content, &lockfile, opt.dry_run)?;

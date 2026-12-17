@@ -77,7 +77,7 @@ Re-runnable at any time. Global flags work on any subcommand.
 | `--per-package-workspaces` / `--no-per-package-workspaces` | Opt this developer in/out of per-package workspace splitting (see below). |
 | `--clippy` / `--no-clippy` | Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc's. |
 | `--root-target-query <query>` | Set the `bazel query` expression whole-workspace discovery uses instead of `//...` (see below). Pass `''` to clear it. |
-| `--clean` | Delete `<launcher-dir>/cache/` before running the rest of setup. See Troubleshooting. |
+| `--clean` | Wipe the analyzer's Bazel server before running the rest of setup. See Troubleshooting. |
 
 The `--clippy`, `--per-package-workspaces` and `--root-target-query` settings are **per-user**: they mutate `<launcher-dir>/user_config.json` (gitignored) instead of the shared committed settings file. Two developers on the same workspace can hold different preferences without touching the checked-in configuration. Editing `user_config.json` by hand works too.
 
@@ -97,7 +97,8 @@ The `vscode` subcommand adds:
 - **`▶ Run Tests` / `▶ Run Test`** codelens on every `#[cfg(test)] mod` and
   individual `#[test]`.
 - **On-save squiggles** from rustc diagnostics. Matches `cargo check` —
-  errors anywhere in the dep graph surface at their actual file paths.
+  errors anywhere in the dep graph surface at their actual file paths, and
+  the full compiler diagnostic view keeps rustc's colors.
 - **Format-on-save** via the Bazel-toolchain rustfmt.
 - **Workspace reload** on watched `BUILD` / `MODULE.bazel` changes.
 
@@ -126,12 +127,38 @@ The discovery build lays that sysroot out in the output base it runs in, so a
 `bazel clean` or a different `--output_base` costs a rebuild of a few symlinks
 and no setup step.
 
+## How discovery works
+
+Discovery and flycheck's build on save run against the analyzer's own
+Bazel server, whose output base is the `rules_rust_analyzer` directory
+inside your output base. Your own server is never locked by the IDE, and the
+`json` diagnostics flags the IDE needs never discard its analysis cache. The
+analyzer server keeps a single analysis cache for discovery and flycheck,
+reuses the disk and remote caches your `.bazelrc` configures, and goes away
+with your `bazel clean --expunge`. Nothing is cached anywhere else.
+
+## Multiple configurations
+
+A crate built in several configurations is several rust-analyzer crates, one
+per target. A library behind `rust_wasm_bindgen` which the host also uses, for
+instance, appears once for `wasm32-unknown-unknown` with the `cfg`s and
+dependencies of that build and once for the host. rust-analyzer analyzes a
+file against each crate it belongs to.
+
+A rule of your own which builds a crate in another configuration needs one
+thing for this: `aspects = [rust_analyzer_aspect]` on the attribute naming
+the crate. It does not have to forward any provider or output group.
+
+A `rust_test(crate = ":lib")` and its library share a target and remain one
+crate, with the union of their dependencies and the test's label for the
+codelens runnables.
+
 ## Troubleshooting
 
 ### Symbols / deps look wrong
 
 Restart rust-analyzer (or save a `BUILD` file). If that doesn't fix
-it, re-run setup with `--clean` to nuke the discovery cache:
+it, re-run setup with `--clean` to wipe the analyzer's Bazel server:
 
 ```
 bazel run @rules_rust//tools/rust_analyzer:setup -- --clean vscode
@@ -141,7 +168,10 @@ Works with any subcommand (`vscode` / `neovim` / `helix` / `print`).
 
 ### Diagnostics stopped appearing
 
-Check `<workspace>/.rules_rust_analyzer/flycheck.log`.
+Save a `BUILD` file to trigger a new discovery and look at its progress
+messages in the rust-analyzer output. The warnings of the last discovery
+are kept in `rules_rust_analyzer_warnings.log` in the analyzer's output
+base, the `rules_rust_analyzer` directory inside `bazel info output_base`.
 
 ### After `bazel clean --expunge` or toolchain changes
 

@@ -1,19 +1,9 @@
 {
-  "binary_crates": ["clap 4.6.0", "cxxbridge-cmd 1.0.194"],
-  "checksum": "2fde31077d215deb264a3c774156d434813a16b4faecf799d884f5262fe7f47c",
-  "conditions": {
-    "cfg(any())": [],
-    "cfg(windows)": ["x86_64-pc-windows-msvc"]
-  },
+  "checksum": "f923002614897a26ec9cf823a04e3bdeb28192fd604b66e96ff9d68445aed54d",
   "crates": {
     "anstyle 1.0.14": {
       "common_attrs": {"edition": "2021"},
-      "library_target_name": "anstyle",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "anstyle",
-      "package_url": "https://github.com/rust-cli/anstyle.git",
       "repository": {
         "Http": {
           "sha256": "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000",
@@ -24,8 +14,7 @@
         {
           "Library": {"crate_name": "anstyle", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.14"
+      ]
     },
     "cc 1.2.59": {
       "common_attrs": {
@@ -35,12 +24,7 @@
         ],
         "edition": "2018"
       },
-      "library_target_name": "cc",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "cc",
-      "package_url": "https://github.com/rust-lang/cc-rs",
       "repository": {
         "Http": {
           "sha256": "b7a4d3ec6524d28a329fc53654bbadc9bdd7b0431f5d65f1a56ffb28a1ee5283",
@@ -51,8 +35,7 @@
         {
           "Library": {"crate_name": "cc", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.2.59"
+      ]
     },
     "clap 4.6.0": {
       "common_attrs": {
@@ -61,12 +44,7 @@
         ],
         "edition": "2024"
       },
-      "library_target_name": "clap",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "clap",
-      "package_url": "https://github.com/clap-rs/clap",
       "repository": {
         "Http": {
           "sha256": "b193af5b67834b676abd72466a96c1024e6a6ad978a1f484bd90b85c94041351",
@@ -80,8 +58,7 @@
         {
           "Binary": {"crate_name": "stdio-fixture", "crate_root": "src/bin/stdio-fixture.rs"}
         }
-      ],
-      "version": "4.6.0"
+      ]
     },
     "clap_builder 4.6.0": {
       "common_attrs": {
@@ -91,12 +68,7 @@
         ],
         "edition": "2024"
       },
-      "library_target_name": "clap_builder",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "clap_builder",
-      "package_url": "https://github.com/clap-rs/clap",
       "repository": {
         "Http": {
           "sha256": "714a53001bf66416adb0e2ef5ac857140e7dc3a0c48fb28b2f10762fc4b5069f",
@@ -107,17 +79,11 @@
         {
           "Library": {"crate_name": "clap_builder", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "4.6.0"
+      ]
     },
     "clap_lex 1.1.0": {
       "common_attrs": {"edition": "2024"},
-      "library_target_name": "clap_lex",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "clap_lex",
-      "package_url": "https://github.com/clap-rs/clap",
       "repository": {
         "Http": {
           "sha256": "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9",
@@ -128,8 +94,7 @@
         {
           "Library": {"crate_name": "clap_lex", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.1.0"
+      ]
     },
     "codespan-reporting 0.13.1": {
       "common_attrs": {
@@ -138,12 +103,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "codespan_reporting",
       "license": "Apache-2.0",
-      "license_file": "LICENSE",
-      "license_ids": ["Apache-2.0"],
-      "name": "codespan-reporting",
-      "package_url": "https://github.com/brendanzab/codespan",
       "repository": {
         "Http": {
           "sha256": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
@@ -154,8 +114,7 @@
         {
           "Library": {"crate_name": "codespan_reporting", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.13.1"
+      ]
     },
     "cxx 1.0.194": {
       "build_script_attrs": {
@@ -187,18 +146,13 @@
           {"id": "cxxbridge-macro 1.0.194", "target": "cxxbridge_macro"}
         ]
       },
-      "library_target_name": "cxx",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "cxx",
       "package_metadata": {
         "additive_build_file_content": "load(\"@rules_cc//cc:defs.bzl\", \"cc_library\")\ncc_library(\n    name = \"cxx_cc\",\n    srcs = [\"src/cxx.cc\"],\n    hdrs = [\"include/cxx.h\"],\n    include_prefix = \"rust\",\n    includes = [\"include\"],\n    linkstatic = True,\n    strip_include_prefix = \"include\",\n    visibility = [\"//visibility:public\"],\n)\n",
         "deps": [":cxx_cc"],
         "extra_aliased_targets": {"cxx_cc": "cxx_cc"},
         "gen_build_script": false
       },
-      "package_url": "https://github.com/dtolnay/cxx",
       "repository": {
         "Http": {
           "sha256": "747d8437319e3a2f43d93b341c137927ca70c0f5dabeea7a005a73665e247c7e",
@@ -212,8 +166,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.194"
+      ]
     },
     "cxx-build 1.0.194": {
       "common_attrs": {
@@ -228,12 +181,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "cxx_build",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "cxx-build",
-      "package_url": "https://github.com/dtolnay/cxx",
       "repository": {
         "Http": {
           "sha256": "b0f4697d190a142477b16aef7da8a99bfdc41e7e8b1687583c0d23a79c7afc1e",
@@ -244,8 +192,7 @@
         {
           "Library": {"crate_name": "cxx_build", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.194"
+      ]
     },
     "cxxbridge-cmd 1.0.194": {
       "common_attrs": {
@@ -260,10 +207,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "cxxbridge-cmd",
-      "package_url": "https://github.com/dtolnay/cxx",
       "repository": {
         "Http": {
           "sha256": "d0956799fa8678d4c50eed028f2de1c0552ae183c76e976cf7ca8c4e36a7c328",
@@ -274,20 +217,14 @@
         {
           "Binary": {"crate_name": "cxxbridge", "crate_root": "src/main.rs"}
         }
-      ],
-      "version": "1.0.194"
+      ]
     },
     "cxxbridge-flags 1.0.194": {
       "common_attrs": {
         "crate_features": ["default"],
         "edition": "2021"
       },
-      "library_target_name": "cxxbridge_flags",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "cxxbridge-flags",
-      "package_url": "https://github.com/dtolnay/cxx",
       "repository": {
         "Http": {
           "sha256": "23384a836ab4f0ad98ace7e3955ad2de39de42378ab487dc28d3990392cb283a",
@@ -298,8 +235,7 @@
         {
           "Library": {"crate_name": "cxxbridge_flags", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.194"
+      ]
     },
     "cxxbridge-macro 1.0.194": {
       "common_attrs": {
@@ -311,12 +247,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "cxxbridge_macro",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "cxxbridge-macro",
-      "package_url": "https://github.com/dtolnay/cxx",
       "repository": {
         "Http": {
           "sha256": "e6acc6b5822b9526adfb4fc377b67128fdd60aac757cc4a741a6278603f763cf",
@@ -327,8 +258,7 @@
         {
           "ProcMacro": {"crate_name": "cxxbridge_macro", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.194"
+      ]
     },
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
@@ -337,24 +267,16 @@
         ],
         "edition": "2018"
       },
-      "library_target_name": "direct_cargo_bazel_deps",
-      "name": "direct-cargo-bazel-deps",
       "repository": null,
       "targets": [
         {
           "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
         }
-      ],
-      "version": "0.0.1"
+      ]
     },
     "equivalent 1.0.2": {
       "common_attrs": {"edition": "2015"},
-      "library_target_name": "equivalent",
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "equivalent",
-      "package_url": "https://github.com/indexmap-rs/equivalent",
       "repository": {
         "Http": {
           "sha256": "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f",
@@ -365,17 +287,11 @@
         {
           "Library": {"crate_name": "equivalent", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.2"
+      ]
     },
     "find-msvc-tools 0.1.9": {
       "common_attrs": {"edition": "2018"},
-      "library_target_name": "find_msvc_tools",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "find-msvc-tools",
-      "package_url": "https://github.com/rust-lang/cc-rs",
       "repository": {
         "Http": {
           "sha256": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582",
@@ -386,20 +302,14 @@
         {
           "Library": {"crate_name": "find_msvc_tools", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.1.9"
+      ]
     },
     "foldhash 0.2.0": {
       "common_attrs": {
         "crate_features": ["std"],
         "edition": "2021"
       },
-      "library_target_name": "foldhash",
       "license": "Zlib",
-      "license_file": "LICENSE",
-      "license_ids": ["Zlib"],
-      "name": "foldhash",
-      "package_url": "https://github.com/orlp/foldhash",
       "repository": {
         "Http": {
           "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
@@ -410,17 +320,11 @@
         {
           "Library": {"crate_name": "foldhash", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.2.0"
+      ]
     },
     "hashbrown 0.16.1": {
       "common_attrs": {"edition": "2021"},
-      "library_target_name": "hashbrown",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "hashbrown",
-      "package_url": "https://github.com/rust-lang/hashbrown",
       "repository": {
         "Http": {
           "sha256": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
@@ -431,8 +335,7 @@
         {
           "Library": {"crate_name": "hashbrown", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.16.1"
+      ]
     },
     "indexmap 2.13.1": {
       "common_attrs": {
@@ -443,12 +346,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "indexmap",
       "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "indexmap",
-      "package_url": "https://github.com/indexmap-rs/indexmap",
       "repository": {
         "Http": {
           "sha256": "45a8a2b9cb3e0b0c1803dbb0758ffac5de2f425b23c28f518faabd9d805342ff",
@@ -459,8 +357,7 @@
         {
           "Library": {"crate_name": "indexmap", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "2.13.1"
+      ]
     },
     "link-cplusplus 1.0.12": {
       "build_script_attrs": {
@@ -474,12 +371,7 @@
         "edition": "2018",
         "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "link_cplusplus",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "link-cplusplus",
-      "package_url": "https://github.com/dtolnay/link-cplusplus",
       "repository": {
         "Http": {
           "sha256": "7f78c730aaa7d0b9336a299029ea49f9ee53b0ed06e9202e8cb7db9bae7b8c82",
@@ -493,8 +385,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.12"
+      ]
     },
     "proc-macro2 1.0.106": {
       "build_script_attrs": {},
@@ -506,12 +397,7 @@
         "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "proc_macro2",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "proc-macro2",
-      "package_url": "https://github.com/dtolnay/proc-macro2",
       "repository": {
         "Http": {
           "sha256": "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934",
@@ -525,8 +411,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.106"
+      ]
     },
     "quote 1.0.45": {
       "build_script_attrs": {},
@@ -538,12 +423,7 @@
         "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "quote",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "quote",
-      "package_url": "https://github.com/dtolnay/quote",
       "repository": {
         "Http": {
           "sha256": "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924",
@@ -557,8 +437,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.45"
+      ]
     },
     "scratch 1.0.9": {
       "build_script_attrs": {},
@@ -566,12 +445,7 @@
         "edition": "2015",
         "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "scratch",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "scratch",
-      "package_url": "https://github.com/dtolnay/scratch",
       "repository": {
         "Http": {
           "sha256": "d68f2ec51b097e4c1a75b681a8bec621909b5e91f15bb7b840c4f2f7b01148b2",
@@ -585,8 +459,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.9"
+      ]
     },
     "serde 1.0.228": {
       "build_script_attrs": {},
@@ -597,12 +470,7 @@
         "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "serde",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "serde",
-      "package_url": "https://github.com/serde-rs/serde",
       "repository": {
         "Http": {
           "sha256": "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e",
@@ -616,8 +484,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.228"
+      ]
     },
     "serde_core 1.0.228": {
       "build_script_attrs": {},
@@ -633,12 +500,7 @@
           }
         }
       },
-      "library_target_name": "serde_core",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "serde_core",
-      "package_url": "https://github.com/serde-rs/serde",
       "repository": {
         "Http": {
           "sha256": "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad",
@@ -652,8 +514,7 @@
         {
           "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.228"
+      ]
     },
     "serde_derive 1.0.228": {
       "common_attrs": {
@@ -664,12 +525,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "serde_derive",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "serde_derive",
-      "package_url": "https://github.com/serde-rs/serde",
       "repository": {
         "Http": {
           "sha256": "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79",
@@ -680,20 +536,14 @@
         {
           "ProcMacro": {"crate_name": "serde_derive", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.228"
+      ]
     },
     "shlex 1.3.0": {
       "common_attrs": {
         "crate_features": ["default", "std"],
         "edition": "2015"
       },
-      "library_target_name": "shlex",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "shlex",
-      "package_url": "https://github.com/comex/rust-shlex",
       "repository": {
         "Http": {
           "sha256": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64",
@@ -704,17 +554,11 @@
         {
           "Library": {"crate_name": "shlex", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.3.0"
+      ]
     },
     "strsim 0.11.1": {
       "common_attrs": {"edition": "2015"},
-      "library_target_name": "strsim",
       "license": "MIT",
-      "license_file": "LICENSE",
-      "license_ids": ["MIT"],
-      "name": "strsim",
-      "package_url": "https://github.com/rapidfuzz/strsim-rs",
       "repository": {
         "Http": {
           "sha256": "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f",
@@ -725,8 +569,7 @@
         {
           "Library": {"crate_name": "strsim", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.11.1"
+      ]
     },
     "syn 2.0.117": {
       "common_attrs": {
@@ -738,12 +581,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "syn",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "syn",
-      "package_url": "https://github.com/dtolnay/syn",
       "repository": {
         "Http": {
           "sha256": "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99",
@@ -754,8 +592,7 @@
         {
           "Library": {"crate_name": "syn", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "2.0.117"
+      ]
     },
     "termcolor 1.4.1": {
       "common_attrs": {
@@ -769,12 +606,7 @@
         },
         "edition": "2018"
       },
-      "library_target_name": "termcolor",
       "license": "Unlicense OR MIT",
-      "license_file": "LICENSE-MIT",
-      "license_ids": ["MIT", "Unlicense"],
-      "name": "termcolor",
-      "package_url": "https://github.com/BurntSushi/termcolor",
       "repository": {
         "Http": {
           "sha256": "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755",
@@ -785,17 +617,11 @@
         {
           "Library": {"crate_name": "termcolor", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.4.1"
+      ]
     },
     "unicode-ident 1.0.11": {
       "common_attrs": {"edition": "2018"},
-      "library_target_name": "unicode_ident",
       "license": "(MIT OR Apache-2.0) AND Unicode-DFS-2016",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT", "Unicode-DFS-2016"],
-      "name": "unicode-ident",
-      "package_url": "https://github.com/dtolnay/unicode-ident",
       "repository": {
         "Http": {
           "sha256": "301abaae475aa91687eb82514b328ab47a211a533026cb25fc3e519b86adfc3c",
@@ -806,17 +632,11 @@
         {
           "Library": {"crate_name": "unicode_ident", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.11"
+      ]
     },
     "unicode-width 0.2.2": {
       "common_attrs": {"edition": "2021"},
-      "library_target_name": "unicode_width",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "unicode-width",
-      "package_url": "https://github.com/unicode-rs/unicode-width",
       "repository": {
         "Http": {
           "sha256": "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254",
@@ -827,8 +647,7 @@
         {
           "Library": {"crate_name": "unicode_width", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.2.2"
+      ]
     },
     "winapi-util 0.1.11": {
       "common_attrs": {
@@ -842,12 +661,7 @@
         },
         "edition": "2021"
       },
-      "library_target_name": "winapi_util",
       "license": "Unlicense OR MIT",
-      "license_file": "LICENSE-MIT",
-      "license_ids": ["MIT", "Unlicense"],
-      "name": "winapi-util",
-      "package_url": "https://github.com/BurntSushi/winapi-util",
       "repository": {
         "Http": {
           "sha256": "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22",
@@ -858,17 +672,11 @@
         {
           "Library": {"crate_name": "winapi_util", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.1.11"
+      ]
     },
     "windows-link 0.2.1": {
       "common_attrs": {"edition": "2021"},
-      "library_target_name": "windows_link",
       "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "windows-link",
-      "package_url": "https://github.com/microsoft/windows-rs",
       "repository": {
         "Http": {
           "sha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
@@ -879,8 +687,7 @@
         {
           "Library": {"crate_name": "windows_link", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.2.1"
+      ]
     },
     "windows-sys 0.61.2": {
       "common_attrs": {
@@ -889,12 +696,7 @@
         ],
         "edition": "2021"
       },
-      "library_target_name": "windows_sys",
       "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": ["Apache-2.0", "MIT"],
-      "name": "windows-sys",
-      "package_url": "https://github.com/microsoft/windows-rs",
       "repository": {
         "Http": {
           "sha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
@@ -905,8 +707,7 @@
         {
           "Library": {"crate_name": "windows_sys", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.61.2"
+      ]
     }
   },
   "direct_deps": ["cxx 1.0.194"],
@@ -914,12 +715,13 @@
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "cargo_lock": "sha256:b0413591b9839d429c7d9a5e6452c9612d368ea67996b6e73f77f57c6fc8eb7d",
     "direct_packages": "sha256:52ae2df8be8e32ba965ea112784fb977322c289c18e5901e492f572d7373bcd4",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:40e3f8d2a7d3cf3c907afdc7cfe72f87b1dbc0afeac00333dee6216e12def641",
+    "resolution": "sha256:0131665042489fb0b21995f4b6d65e8e79a535c47ea2d660092514b7949cac53",
     "resolver_version": "2",
-    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "rustc_cfgs": "sha256:e6167e53b4ae00ccc24fcf5c385d42305ef55ba7142dafad039a96d0fb869861",
+    "rustc_release": "1.100.1",
     "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
   },
   "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}

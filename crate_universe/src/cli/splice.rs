@@ -9,9 +9,9 @@ use itertools::Itertools;
 
 use crate::cli::Result;
 use crate::config::Config;
-use crate::metadata::{locked_metadata, resolve_tree_metadata, Cargo, CargoUpdateRequest};
+use crate::metadata::{locked_metadata, resolve_tree_metadata, Cargo, CargoUpdateRequest, Rustc};
 use crate::splicing::{
-    generate_lockfile, Splicer, SplicerKind, SplicingManifest, WorkspaceMetadata,
+    generate_lockfile, install_lockfile, Splicer, SplicerKind, SplicingManifest, WorkspaceMetadata,
 };
 
 /// Command line options for the `splice` subcommand
@@ -55,9 +55,18 @@ pub struct SpliceOptions {
     #[clap(long, env = "CARGO")]
     pub cargo: PathBuf,
 
-    /// The path to a rustc binary for use with Cargo
-    #[clap(long, env = "RUSTC")]
-    pub rustc: PathBuf,
+    /// The path to a rustc binary for use with Cargo. Without one, cargo-bazel
+    /// stands in for rustc, which is all resolving needs, and `cfg(...)`
+    /// dependencies are evaluated against the `rustc-cfgs` tables; with one,
+    /// that rustc is asked for every platform.
+    #[clap(long)]
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it. Defaults to the
+    /// release of the Cargo in use.
+    #[clap(long, conflicts_with = "rustc")]
+    pub rustc_version: Option<String>,
 
     /// The name of the repository being generated.
     #[clap(long)]
@@ -98,23 +107,24 @@ pub fn splice(opt: SpliceOptions) -> Result<()> {
     let splicer = Splicer::new(splicing_dir.clone(), splicing_manifest)?;
     let prepared_splicer = splicer.prepare()?;
 
-    let cargo = Cargo::new(opt.cargo, opt.rustc.clone());
+    let cargo = Cargo::new(
+        opt.cargo,
+        Rustc::new(opt.rustc.clone(), opt.rustc_version.clone()),
+    );
 
     // Splice together the manifest
     let manifest_path = prepared_splicer
         .splice(&splicing_dir, &opt.nonhermetic_root_bazel_workspace_dir)
         .with_context(|| format!("Failed to splice workspace {}", opt.repository_name))?;
 
-    // Use the existing lockfile if possible, otherwise generate a new one.
+    // Use the existing lockfile as-is if it must not change, otherwise
+    // resolve (and possibly update) one.
     let cargo_lockfile = if let Some(cargo_lockfile_path) = opt
         .cargo_lockfile
         .as_ref()
         .filter(|_| opt.skip_cargo_lockfile_overwrite)
     {
-        cargo_lock::Lockfile::load(cargo_lockfile_path).context(format!(
-            "Failed to load lockfile: {}",
-            cargo_lockfile_path.display()
-        ))?
+        install_lockfile(&manifest_path, cargo_lockfile_path)?
     } else {
         generate_lockfile(
             &manifest_path,

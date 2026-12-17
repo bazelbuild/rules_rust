@@ -137,7 +137,19 @@ def _rust_wasm_bindgen_test_binary_impl(ctx):
         skip_expanding_rustc_env = True,
     )
 
-    return crate_providers
+    # The test binary is compiled from the sources of the crate behind `wasm`,
+    # so the runfiles of that crate have to be carried over as well.
+    providers = []
+    for provider in crate_providers:
+        if type(provider) == "DefaultInfo":
+            provider = DefaultInfo(
+                files = provider.files,
+                runfiles = provider.default_runfiles.merge(ctx.attr.wasm[DefaultInfo].default_runfiles),
+                executable = output,
+            )
+        providers.append(provider)
+
+    return providers
 
 rust_wasm_bindgen_test_binary = rule(
     doc = "Rules for running [wasm-bindgen tests](https://rustwasm.github.io/wasm-bindgen/wasm-bindgen-test/index.html).",
@@ -268,6 +280,9 @@ rust_wasm_bindgen_test_binary = rule(
     executable = True,
 )
 
+def _short_path(file):
+    return file.short_path
+
 def _rust_wasm_bindgen_test_impl(ctx):
     wb_toolchain = ctx.toolchains[Label("//:toolchain_type")]
     if not wb_toolchain.webdriver:
@@ -307,10 +322,26 @@ def _rust_wasm_bindgen_test_impl(ctx):
     wasm_file = ctx.executable.wasm
 
     env["TEST_WASM_BINARY"] = _rlocationpath(wasm_file, ctx.workspace_name)
+
+    # A `.wasm` module has no runfiles directory or manifest of its own. The
+    # runner copies the files listed here into the directory which
+    # `wasm-bindgen-test-runner` serves, laid out as a runfiles directory, so
+    # tests can fetch them.
+    wasm_runfiles = ctx.attr.wasm[0][DefaultInfo].default_runfiles
+    wasm_runfiles_args = ctx.actions.args()
+    wasm_runfiles_args.set_param_file_format("multiline")
+    wasm_runfiles_args.add_all(wasm_runfiles.files, map_each = _short_path)
+    wasm_runfiles_file = ctx.actions.declare_file(ctx.label.name + ".wasm_runfiles")
+    ctx.actions.write(
+        output = wasm_runfiles_file,
+        content = wasm_runfiles_args,
+    )
+    env["TEST_WASM_RUNFILES"] = _rlocationpath(wasm_runfiles_file, ctx.workspace_name)
+
     return [
         DefaultInfo(
             files = ctx.attr.wasm[0][DefaultInfo].files,
-            runfiles = ctx.attr.wasm[0][DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [wasm_file], transitive_files = wb_toolchain.all_test_files)),
+            runfiles = wasm_runfiles.merge(ctx.runfiles(files = [wasm_file, wasm_runfiles_file], transitive_files = wb_toolchain.all_test_files)),
             executable = wrapper,
         ),
         RunEnvironmentInfo(
