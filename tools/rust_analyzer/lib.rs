@@ -347,8 +347,10 @@ def format(target):
             lines.append(json.encode({"crate": value.spec}))
         elif key.endswith("%RustAnalyzerGroupInfo"):
             # Crates an aspect compiled have no target for a query to
-            # list, so the rule collecting them returns their entries.
-            lines.extend([json.encode({"crate": info.spec}) for info in value.deps])
+            # list, so the rule collecting them returns their entries. The
+            # infos of a rules_rust predating the entry have none.
+            specs = [getattr(info, "spec", None) for info in value.deps]
+            lines.extend([json.encode({"crate": spec}) for spec in specs if spec])
         elif key.endswith("%RustAnalyzerToolchainInfo"):
             lines.append(json.encode({"toolchain": {
                 "sysroot": value.sysroot,
@@ -356,6 +358,9 @@ def format(target):
                 "version": value.version,
                 "target": getattr(value, "target", ""),
             }}))
+    if target.label.name == "rust_analyzer_detect_sysroot" and not lines:
+        # The toolchain target of a rules_rust predating this query.
+        lines.append(json.encode({"outdated_rules": True}))
     return "\n".join(lines)
 "#;
 
@@ -366,6 +371,10 @@ enum DiscoveryEntry {
     Crate(Box<CrateSpec>),
     #[serde(rename = "toolchain")]
     Toolchain(ToolchainInfo),
+    /// The toolchain target described nothing: the `rules_rust` of the
+    /// checkout predates the query.
+    #[serde(rename = "outdated_rules")]
+    OutdatedRules(bool),
 }
 
 /// `dirname(current_exe())`. Uses `current_exe` not `argv[0]` because
@@ -444,6 +453,16 @@ pub fn generate_rust_project(
             DiscoveryEntry::Toolchain(info) => {
                 if toolchain.is_none() {
                     toolchain = Some(info);
+                }
+            }
+            DiscoveryEntry::OutdatedRules(outdated) => {
+                if outdated {
+                    bail!(
+                        "the `rules_rust` of this checkout predates the installed rust-analyzer \
+                         tools, and does not describe its crates in a way they read. Run \
+                         `bazel run @rules_rust//tools/rust_analyzer:setup -- <editor>` in this \
+                         checkout to install the tools matching it."
+                    )
                 }
             }
         }
@@ -1039,6 +1058,24 @@ mod tests {
     fn discovery_query_needs_a_positive_pattern() {
         assert!(discovery_query("@rules_rust", &["-//a/...".to_owned()]).is_err());
         assert!(discovery_query("@rules_rust", &[]).is_err());
+    }
+
+    #[test]
+    fn discovery_entry_of_an_outdated_rules_rust() {
+        let entry: DiscoveryEntry = serde_json::from_str(r#"{"outdated_rules":true}"#).unwrap();
+        assert!(matches!(entry, DiscoveryEntry::OutdatedRules(true)));
+    }
+
+    #[test]
+    fn crate_entries_accept_fields_added_later() {
+        let entry: DiscoveryEntry = serde_json::from_str(
+            r#"{"crate": {"aliases": {}, "crate_id": "ID-t-lib.rs", "display_name": "lib",
+                "edition": "2021", "root_module": "lib.rs", "is_workspace_member": true,
+                "deps": [], "cfg": [], "env": {}, "target": "t", "crate_type": "rlib",
+                "is_test": false, "added_by_a_later_release": 1}}"#,
+        )
+        .unwrap();
+        assert!(matches!(entry, DiscoveryEntry::Crate(c) if c.display_name == "lib"));
     }
 
     #[test]
