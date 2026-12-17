@@ -228,6 +228,8 @@ def collect_deps(
     direct_metadata_outputs = []
     transitive_metadata_outputs = []
 
+    transitive_srcs = []
+
     crate_deps = []
     for dep in deps + proc_macro_deps:
         crate_group = getattr(dep, "crate_group_info", None)
@@ -274,6 +276,11 @@ def collect_deps(
                 # Track transitive non-macro data in case a proc macro depends on this crate.
                 transitive_data.append(crate_info.data)
                 transitive_data.append(dep_info.transitive_data)
+
+                # rustc reads a dep's sources when `format_args!` expands in its `macro_rules!`, and the spans reach the SVH.
+                if crate_info.exports_macros:
+                    transitive_srcs.append(crate_info.srcs)
+                transitive_srcs.append(dep_info.transitive_srcs)
 
             # If this dependency produces metadata, add it to the metadata outputs.
             # If it doesn't (for example a custom library that exports crate_info),
@@ -356,6 +363,9 @@ def collect_deps(
             link_search_path_files = depset(
                 direct_link_search_paths,
                 transitive = transitive_link_search_paths,
+            ),
+            transitive_srcs = depset(
+                transitive = transitive_srcs,
             ),
             dep_env = build_info.dep_env if build_info else None,
         ),
@@ -921,7 +931,8 @@ def collect_inputs(
         experimental_use_cc_common_link = False,
         include_linker_inputs = False,
         include_link_flags = True,
-        sysroot_files = None):
+        sysroot_files = None,
+        include_transitive_srcs = True):
     """Gather's the inputs and required input information for a rustc action
 
     Args:
@@ -952,6 +963,8 @@ def collect_inputs(
         sysroot_files (depset, optional): The sysroot the action runs from, in place of the `rust_toolchain`'s:
             the `all_files` of a `rustdoc_toolchain` or `clippy_toolchain`, which mirror the `rust_toolchain`'s
             tree. The toolchain's `support_files` are added either way, so the action depends on one sysroot.
+        include_transitive_srcs (bool, optional): Whether `transitive_srcs_in_inputs` adds the sources of
+            transitive dependencies. Pass False for actions that only write diagnostics.
 
     Returns:
         tuple: A tuple: A tuple of the following items:
@@ -1063,7 +1076,7 @@ def collect_inputs(
             transitive_crate_outputs,
             crate_info.compile_data,
             dep_info.transitive_proc_macro_data,
-        ] + toolchain_files + ([] if experimental_use_cc_common_link else [
+        ] + ([dep_info.transitive_srcs] if include_transitive_srcs and toolchain._transitive_srcs_in_inputs else []) + toolchain_files + ([] if experimental_use_cc_common_link else [
             runtime_libs,
             linker_depset,
         ]),
