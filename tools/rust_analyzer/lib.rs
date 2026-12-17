@@ -455,12 +455,16 @@ pub fn generate_rust_project(
                     toolchain = Some(info);
                 }
             }
-            DiscoveryEntry::OutdatedRules(_) => bail!(
-                "the `rules_rust` of this checkout predates the installed rust-analyzer tools, \
-                 and does not describe its crates in a way they read. Run \
-                 `bazel run @rules_rust//tools/rust_analyzer:setup -- <editor>` in this \
-                 checkout to install the tools matching it."
-            ),
+            DiscoveryEntry::OutdatedRules(outdated) => {
+                if outdated {
+                    bail!(
+                        "the `rules_rust` of this checkout predates the installed rust-analyzer \
+                         tools, and does not describe its crates in a way they read. Run \
+                         `bazel run @rules_rust//tools/rust_analyzer:setup -- <editor>` in this \
+                         checkout to install the tools matching it."
+                    )
+                }
+            }
         }
     }
     let Some(toolchain_info) = toolchain else {
