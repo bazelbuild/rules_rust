@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{AliasRule, CrateAnnotations, CrateId, GenBinaries};
 use crate::metadata::{CrateAnnotation, Dependency, SourceAnnotation, TreeResolverMetadata};
+use crate::package_env::PackageEnv;
 use crate::select::Select;
 use crate::utils::sanitize_module_name;
 use crate::utils::starlark::{Glob, Label};
@@ -365,7 +366,8 @@ pub(crate) struct CrateContext {
 
     /// The name of the crate's root library target. This is the target that a dependent
     /// would get if they were to depend on `{crate_name}`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Derived from `targets`, so never written to lockfiles.
+    #[serde(default, skip_serializing)]
     pub(crate) library_target_name: Option<String>,
 
     /// A set of attributes common to most [Rule] types or target types.
@@ -383,12 +385,20 @@ pub(crate) struct CrateContext {
     pub(crate) license: Option<String>,
 
     /// The SPDX licence IDs
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    /// Derived from `license`, so never written to lockfiles.
+    #[serde(default, skip_serializing)]
     pub(crate) license_ids: BTreeSet<String>,
 
     /// The license file
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) license_file: Option<String>,
+
+    /// The manifest values behind Cargo's `CARGO_PKG_*` variables, recorded
+    /// for a crate from git or a path: its manifest may inherit them from a
+    /// workspace its repository does not hold. A registry crate's are read
+    /// from its own manifest when it is fetched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) package_env: Option<PackageEnv>,
 
     /// Additional text to add to the generated BUILD file.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -497,25 +507,7 @@ impl CrateContext {
         // Iterate over each target and produce a Bazel target for all supported "kinds"
         let targets = Self::collect_targets(&annotation.node, packages)?;
 
-        // Parse the library crate name from the set of included targets
-        let library_target_name = {
-            let lib_targets: Vec<&TargetAttributes> = targets
-                .iter()
-                .filter_map(|t| match t {
-                    Rule::ProcMacro(attrs) => Some(attrs),
-                    Rule::Library(attrs) => Some(attrs),
-                    _ => None,
-                })
-                .collect();
-
-            // TODO: There should only be at most 1 library target. This case
-            // should be handled in a more intelligent way.
-            assert!(lib_targets.len() <= 1);
-            lib_targets
-                .iter()
-                .last()
-                .map(|attr| attr.crate_name.clone())
-        };
+        let library_target_name = Self::library_target_name_of(&targets);
 
         // Gather any build-script related attributes
         let build_script_target = targets.iter().find_map(|r| match r {
@@ -552,17 +544,7 @@ impl CrateContext {
         // Save the repository information for the current crate
         let repository = source_annotations.get(&package.id).cloned();
 
-        // Identify the license type
-        let mut license_ids: BTreeSet<String> = BTreeSet::new();
-        if let Some(license) = &package.license {
-            if let Ok(parse_result) = spdx::Expression::parse_mode(license, spdx::ParseMode::LAX) {
-                parse_result.requirements().for_each(|er| {
-                    if let Some(license_id) = er.req.license.id() {
-                        license_ids.insert(license_id.name.to_string());
-                    }
-                });
-            }
-        }
+        let license_ids = Self::license_ids_of(package.license.as_deref());
 
         let license_file = Self::locate_license_file(package);
 
@@ -577,6 +559,13 @@ impl CrateContext {
             .filter(|value| !value.is_null())
             .cloned();
 
+        let package_env = match &repository {
+            Some(SourceAnnotation::Http { .. }) | None => None,
+            Some(SourceAnnotation::Git { .. } | SourceAnnotation::Path { .. }) => {
+                Some(PackageEnv::from_package(package))
+            }
+        };
+
         Ok(CrateContext {
             name: package.name.to_string(),
             version: package.version.clone(),
@@ -589,6 +578,7 @@ impl CrateContext {
             library_target_name,
             common_attrs,
             build_script_attrs,
+            package_env,
             additive_build_file_content: None,
             disable_pipelining: false,
             extra_aliased_targets: BTreeMap::new(),
@@ -895,39 +885,72 @@ impl CrateContext {
         self
     }
 
-    fn locate_license_file(package: &Package) -> Option<String> {
-        if let Some(license_file_path) = &package.license_file {
-            return Some(license_file_path.to_string());
+    /// The name of the library target among `targets`, if any.
+    pub(crate) fn library_target_name_of(targets: &BTreeSet<Rule>) -> Option<String> {
+        let lib_targets: Vec<&TargetAttributes> = targets
+            .iter()
+            .filter_map(|t| match t {
+                Rule::ProcMacro(attrs) => Some(attrs),
+                Rule::Library(attrs) => Some(attrs),
+                _ => None,
+            })
+            .collect();
+
+        // TODO: There should only be at most 1 library target. This case
+        // should be handled in a more intelligent way.
+        assert!(lib_targets.len() <= 1);
+        lib_targets
+            .iter()
+            .last()
+            .map(|attr| attr.crate_name.clone())
+    }
+
+    /// The SPDX identifiers a license expression names.
+    pub(crate) fn license_ids_of(license: Option<&str>) -> BTreeSet<String> {
+        let mut license_ids = BTreeSet::new();
+        if let Some(license) = license {
+            if let Ok(parse_result) = spdx::Expression::parse_mode(license, spdx::ParseMode::LAX) {
+                parse_result.requirements().for_each(|er| {
+                    if let Some(license_id) = er.req.license.id() {
+                        license_ids.insert(license_id.name.to_string());
+                    }
+                });
+            }
         }
+        license_ids
+    }
+
+    /// Fills the fields a lockfile does not record, which follow from the rest
+    /// of the crate alone, so one entry renders on its own: see
+    /// [crate::context::Context::restore_derived].
+    pub(crate) fn restore_derived(&mut self) {
+        self.library_target_name = Self::library_target_name_of(&self.targets);
+        self.license_ids = Self::license_ids_of(self.license.as_deref());
+    }
+
+    /// Drops what the repository of the crate finds again when the crate is
+    /// fetched, see `crate_archive`: a registry crate's license file and
+    /// project URL are in its sources, and a crate whose package values are
+    /// recorded has its URL among them.
+    pub(crate) fn strip_fetched(&mut self) {
+        if matches!(self.repository, Some(SourceAnnotation::Http { .. })) {
+            self.license_file = None;
+            self.package_url = None;
+        } else if self.package_env.is_some() {
+            self.package_url = None;
+        }
+    }
+
+    fn locate_license_file(package: &Package) -> Option<String> {
         let package_root = package
             .manifest_path
             .as_std_path()
             .parent()
             .expect("Every manifest should have a parent directory");
-        if package_root.exists() {
-            let mut paths: Vec<_> = package_root
-                .read_dir()
-                .unwrap()
-                .map(|r| r.unwrap())
-                .collect();
-            paths.sort_by_key(|dir| dir.path());
-            let file_names: Vec<String> = paths
-                .iter()
-                .filter_map(|path| path.file_name().to_str().map(str::to_owned))
-                .collect();
-            // A `LICENSE` file is preferred, as it always has been. Failing one, the other names
-            // crates publish their license under: the British spelling, the GNU convention's
-            // `COPYING`, and the Unlicense's `UNLICENSE`.
-            for prefix in LICENSE_FILE_PREFIXES {
-                if let Some(file_name) = file_names
-                    .iter()
-                    .find(|file_name| file_name.to_uppercase().starts_with(prefix))
-                {
-                    return Some(file_name.clone());
-                }
-            }
-        }
-        None
+        locate_license_file_in(
+            package.license_file.as_ref().map(|path| path.as_str()),
+            package_root,
+        )
     }
 
     /// Determine whether or not a crate __should__ include a build script
@@ -1006,6 +1029,41 @@ impl CrateContext {
             })
             .collect()
     }
+}
+
+/// The license file of a crate: the one its manifest names, else the first
+/// file next to the manifest under a name crates publish their license with.
+pub(crate) fn locate_license_file_in(
+    manifest_license_file: Option<&str>,
+    package_root: &std::path::Path,
+) -> Option<String> {
+    if let Some(license_file_path) = manifest_license_file {
+        return Some(license_file_path.to_owned());
+    }
+    if package_root.exists() {
+        let mut paths: Vec<_> = package_root
+            .read_dir()
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        paths.sort_by_key(|dir| dir.path());
+        let file_names: Vec<String> = paths
+            .iter()
+            .filter_map(|path| path.file_name().to_str().map(str::to_owned))
+            .collect();
+        // A `LICENSE` file is preferred, as it always has been. Failing one, the other names
+        // crates publish their license under: the British spelling, the GNU convention's
+        // `COPYING`, and the Unlicense's `UNLICENSE`.
+        for prefix in LICENSE_FILE_PREFIXES {
+            if let Some(file_name) = file_names
+                .iter()
+                .find(|file_name| file_name.to_uppercase().starts_with(prefix))
+            {
+                return Some(file_name.clone());
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]

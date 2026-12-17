@@ -312,6 +312,20 @@ alias(
 )
 
 alias(
+    name = "rustc-cfgs-0.1.0",
+    actual = "@cui__rustc-cfgs-0.1.0//:rustc_cfgs",
+    deprecation = "root aliases are deprecated, use `@cui//rustc-cfgs-0.1.0` instead.",
+    tags = ["manual"],
+)
+
+alias(
+    name = "rustc-cfgs",
+    actual = "@cui__rustc-cfgs-0.1.0//:rustc_cfgs",
+    deprecation = "root aliases are deprecated, use `@cui//rustc-cfgs` instead.",
+    tags = ["manual"],
+)
+
+alias(
     name = "semver-1.0.28",
     actual = "@cui__semver-1.0.28//:semver",
     deprecation = "root aliases are deprecated, use `@cui//semver-1.0.28` instead.",

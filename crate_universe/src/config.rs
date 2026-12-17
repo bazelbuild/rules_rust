@@ -112,6 +112,11 @@ pub(crate) struct RenderConfig {
     /// This is expected to always be true except for bootstrapping.
     pub(crate) generate_cargo_toml_env_vars: bool,
 
+    /// Where a crate's `CARGO_PKG_*` variables come from when
+    /// `generate_cargo_toml_env_vars` is set.
+    #[serde(default)]
+    pub(crate) package_env: PackageEnvSource,
+
     /// Incompatibility flag. Suppresses the top-level `alias()` rules in the
     /// hub repository's root `BUILD.bazel` (e.g. `@crate_index//:clap`).
     /// Per-alias subpackages (e.g. `@crate_index//clap`) are always emitted,
@@ -149,6 +154,7 @@ impl Default for RenderConfig {
             default_alias_rule: AliasRule::default(),
             default_package_name: Option::default(),
             generate_cargo_toml_env_vars: default_generate_cargo_toml_env_vars(),
+            package_env: PackageEnvSource::default(),
             generate_target_compatible_with: default_generate_target_compatible_with(),
             platforms_template: default_platforms_template(),
             regen_command: String::default(),
@@ -196,6 +202,22 @@ fn default_platforms_template() -> String {
 
 fn default_generate_cargo_toml_env_vars() -> bool {
     true
+}
+
+/// Where the `CARGO_PKG_*` variables Cargo derives from a crate's manifest
+/// come from. See [crate::package_env].
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PackageEnvSource {
+    /// A `cargo_toml_env_vars` target in every crate, whose action reads the
+    /// manifest in each configuration the crate is built in.
+    #[default]
+    Action,
+
+    /// No action. The repository of a registry crate writes them to an env
+    /// file when it is fetched, and a crate from git or a path takes them
+    /// from what the lockfile records.
+    Repository,
 }
 
 fn default_generate_target_compatible_with() -> bool {

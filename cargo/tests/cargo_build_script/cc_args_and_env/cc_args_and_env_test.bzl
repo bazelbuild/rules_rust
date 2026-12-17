@@ -531,6 +531,128 @@ def isystem_after_relative_test(name):
         expected_cflags = ["-isystem-after", "${pwd}/test/relative/path"],
     )
 
+def idirafter_relative_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-idirafter", "test/relative/path", "-idiraftertest/relative/joined"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-idirafter", "${pwd}/test/relative/path", "-idirafter${pwd}/test/relative/joined"],
+    )
+
+def idirafter_absolute_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-idirafter", "/test/absolute/path"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-idirafter", "/test/absolute/path"],
+    )
+
+def include_dirs_relative_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-Itest/relative/include", "-I", "test/relative/include2", "-iquote", "test/relative/quote", "-iquotetest/relative/quote2", "-iframework", "test/relative/frameworks"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-I${pwd}/test/relative/include", "-I", "${pwd}/test/relative/include2", "-iquote", "${pwd}/test/relative/quote", "-iquote${pwd}/test/relative/quote2", "-iframework", "${pwd}/test/relative/frameworks"],
+    )
+
+def include_dirs_absolute_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-I/test/absolute/include", "-I", "/test/absolute/include2", "-iquote", "/test/absolute/quote", "-iframework", "/test/absolute/frameworks"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-I/test/absolute/include", "-I", "/test/absolute/include2", "-iquote", "/test/absolute/quote", "-iframework", "/test/absolute/frameworks"],
+    )
+
+def iframeworkwithsysroot_test(name):
+    """Regression test: `-iframeworkwithsysroot` must not be matched as `-iframework` + `withsysroot`."""
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-iframeworkwithsysroot", "/System/Library/Frameworks", "-iframeworkwithsysroot/System/Library/Frameworks"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-iframeworkwithsysroot", "/System/Library/Frameworks", "-iframeworkwithsysroot/System/Library/Frameworks"],
+    )
+
+def module_map_file_relative_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-fmodule-map-file=test/relative/module.modulemap"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-fmodule-map-file=${pwd}/test/relative/module.modulemap"],
+    )
+
+def module_map_file_absolute_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-fmodule-map-file=/test/absolute/module.modulemap"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-fmodule-map-file=/test/absolute/module.modulemap"],
+    )
+
+def gcc_toolchain_relative_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["--gcc-toolchain=test/relative/gcc", "--gcc-install-dir=test/relative/gcc/lib/gcc/x86_64-linux-gnu/13"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["--gcc-toolchain=${pwd}/test/relative/gcc", "--gcc-install-dir=${pwd}/test/relative/gcc/lib/gcc/x86_64-linux-gnu/13"],
+    )
+
+def gcc_toolchain_absolute_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["--gcc-toolchain=/test/absolute/gcc", "--gcc-install-dir=/test/absolute/gcc/lib/gcc/x86_64-linux-gnu/13"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["--gcc-toolchain=/test/absolute/gcc", "--gcc-install-dir=/test/absolute/gcc/lib/gcc/x86_64-linux-gnu/13"],
+    )
+
+def profile_use_relative_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-fprofile-use=test/relative/default.profdata", "-fprofile-instr-use=test/relative/instr.profdata", "-fprofile-sample-use=test/relative/sample.afdo", "-fprofile-use"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-fprofile-use=${pwd}/test/relative/default.profdata", "-fprofile-instr-use=${pwd}/test/relative/instr.profdata", "-fprofile-sample-use=${pwd}/test/relative/sample.afdo", "-fprofile-use"],
+    )
+
+def profile_use_absolute_test(name):
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_cc_compile_flags = ["-fprofile-use=/test/absolute/default.profdata", "-fprofile-instr-use=/test/absolute/instr.profdata", "-fprofile-sample-use=/test/absolute/sample.afdo"],
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_cflags = ["-fprofile-use=/test/absolute/default.profdata", "-fprofile-instr-use=/test/absolute/instr.profdata", "-fprofile-sample-use=/test/absolute/sample.afdo"],
+    )
+
 def bindir_relative_test(name):
     cargo_build_script_with_extra_cc_compile_flags(
         name = "%s/cargo_build_script" % name,
