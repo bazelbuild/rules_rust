@@ -2,86 +2,139 @@
 #
 # Usage: util/release.sh [version]
 #
-# where version (optional) is the new version of rules_rust.
+# where version (optional) is the new version of rules_rust. It defaults to
+# the next minor version.
+#
+# The version is rewritten in `version.bzl`, in the `module()` declaration of
+# rules_rust and of each extension module, and in every
+# `bazel_dep(name = "rules_rust", ...)` line which names the old version. The
+# changes are left unstaged.
+#
+# Only tools common to Linux and macOS are used (bash 3.2, git, awk).
 set -euo pipefail
-
-if [ "$(uname)" == "Darwin" ]; then
-  SEDOPTS=(-i '' -e)
-else
-  SEDOPTS=(-i)
-fi
 
 # Normalize working directory to root of repository.
 cd "$(dirname "${BASH_SOURCE[0]}")"/..
 
 # Read the old version.
-readonly OLD="$(cat version.bzl | grep VERSION | awk '{print $3}' | tr -d '"')"
+OLD="$(awk -F'"' '/^VERSION = "/ { print $2 }' version.bzl)"
+readonly OLD
+
+if [[ ! "${OLD}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: unable to read the current version from version.bzl" >&2
+  exit 1
+fi
 
 function new_from_old() {
-  local major=$(awk -F. '{print $1}' <<<"$OLD")
-  local minor=$(awk -F. '{print $2}' <<<"$OLD")
-  echo "$major.$((minor + 1)).0"
+  local major minor
+  IFS=. read -r major minor _ <<<"${OLD}"
+  echo "${major}.$((minor + 1)).0"
 }
 
 readonly NEW="${1:-$(new_from_old)}"
 
-# Update matching VERSION constants in version.bzl files.
-function version_pattern() {
-  local version_quoted="\"$1\""
-  echo "VERSION = $version_quoted"
-}
+if [[ ! "${NEW}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: '${NEW}' is not a version of the form x.y.z" >&2
+  exit 1
+fi
 
-grep -rl \
-  --include='version.bzl' \
-  "$(version_pattern $OLD)" \
-  | xargs sed ${SEDOPTS[@]} "s/^$(version_pattern $OLD)$/$(version_pattern $NEW)/g"
+if [[ "${NEW}" == "${OLD}" ]]; then
+  echo "error: version.bzl is already at ${NEW}" >&2
+  exit 1
+fi
 
-# Update matching bazel_dep(name = "rules_rust", version = ...) declarations.
-function bazel_dep_pattern() {
-  local version_quoted="\"$1\""
-  echo "bazel_dep(name = \"rules_rust\", version = $version_quoted)"
-}
+TMP="$(mktemp "${TMPDIR:-/tmp}/rules_rust_release.XXXXXX")"
+readonly TMP
+trap 'rm -f "${TMP}"' EXIT
 
-grep -rl \
-  --include='MODULE.bazel' --include='*.bzl' --include='*.md' \
-  "$(bazel_dep_pattern $OLD)" \
-  | xargs sed ${SEDOPTS[@]} "s/^$(bazel_dep_pattern $OLD)$/$(bazel_dep_pattern $NEW)/"
-
-# Update module() declarations:
-# module(
-#     name = "rules_rust",
-#     version = "...",
-# )
-function update_module_version() {
-  local file=$1
-
-  local out="$(awk -v old=$OLD -v new=$NEW '
+# Writes the updated contents of a file to stdout. Exits with 0 if a line
+# changed and with 10 if none did. Lines are compared as plain strings so the
+# dots of a version are never treated as a regex.
+#
+# The following are updated:
+#
+# - `VERSION = "..."` in the root `version.bzl`.
+#
+# - `bazel_dep(name = "rules_rust", version = "...")` lines.
+#
+# - `module()` declarations in `MODULE.bazel` files:
+#
+#       module(
+#           name = "rules_rust...",
+#           version = "...",
+#       )
+function update_version() {
+  awk -v old="${OLD}" -v new="${NEW}" -v file="$1" '
   BEGIN {
-    VERSION_PATTERN = "version = \"" old "\"";
-    NAME_PATTERN = "name = \"rules_rust.*\"";
-    CLOSING_PAREN_PATTERN = "^)$";
+    is_version_bzl = (file == "version.bzl");
+    is_module = (file ~ /(^|\/)MODULE\.bazel$/);
+
+    version_line = "VERSION = \"" old "\"";
+    bazel_dep_line = "bazel_dep(name = \"rules_rust\", version = \"" old "\")";
+    module_version_line = "    version = \"" old "\",";
 
     inside_module = 0;
     name_matches = 0;
+    changed = 0;
   }
-  /^module\($/ {
+  function replace_version() {
+    $0 = substr($0, 1, index($0, old) - 1) new substr($0, index($0, old) + length(old));
+    changed = 1;
+  }
+  is_version_bzl && $0 == version_line {
+    replace_version();
+  }
+  $0 == bazel_dep_line {
+    replace_version();
+  }
+  is_module && /^module\($/ {
     inside_module = 1;
   }
   inside_module {
-    if ($0 ~ NAME_PATTERN) {
+    if ($0 ~ /^    name = "rules_rust[a-z0-9_]*",$/) {
       name_matches = 1;
-    } else if ($0 ~ VERSION_PATTERN && name_matches) {
-      gsub(old, new);
-    } else if ($0 ~ CLOSING_PAREN_PATTERN) {
+    } else if (name_matches && $0 == module_version_line) {
+      replace_version();
+    } else if ($0 ~ /^\)$/) {
       inside_module = 0;
       name_matches = 0;
     }
   }
   { print }
-  ' "$file")"
-  echo "$out" > "$file"
+  END {
+    exit changed ? 0 : 10;
+  }
+  ' "$1"
 }
 
-find . -name MODULE.bazel -print0 | while IFS= read -r -d $'\0' file; do
-  update_module_version "$file"
-done
+updated=0
+
+# `git grep` lists tracked and untracked files while skipping anything ignored
+# (e.g. the `bazel-*` symlinks), and behaves the same on every platform.
+while IFS= read -r -d '' file; do
+  if [[ ! -f "${file}" || -L "${file}" ]]; then
+    continue
+  fi
+
+  status=0
+  update_version "${file}" >"${TMP}" || status=$?
+
+  case "${status}" in
+    0)
+      # Write through the existing file to keep its permissions.
+      cat "${TMP}" >"${file}"
+      echo "updated ${file}"
+      updated=$((updated + 1))
+      ;;
+    10) ;;
+    *)
+      echo "error: failed to update ${file}" >&2
+      exit 1
+      ;;
+  esac
+done < <(
+  git grep --untracked -l -z -F -e "\"${OLD}\"" -- \
+    'version.bzl' '*MODULE.bazel' '*.bzl' '*.md' || true
+)
+
+echo "rules_rust ${OLD} -> ${NEW} (${updated} files updated)"
