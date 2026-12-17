@@ -140,7 +140,7 @@ def _rust_wasm_bindgen_impl(ctx):
     if OutputGroupInfo in crate:
         output_info = crate[OutputGroupInfo]
         output_groups = {}
-        for group in ["rustfmt_checks", "clippy_checks", "rust_analyzer_crate_spec"]:
+        for group in ["rustfmt_checks", "clippy_checks"]:
             if hasattr(output_info, group):
                 output_groups[group] = getattr(output_info, group)
 

@@ -44,6 +44,7 @@ load(
     "UnstableRustFeaturesInfo",
     _BuildInfo = "BuildInfo",
 )
+load(":rust_analyzer_info.bzl", "rust_analyzer_info")
 load(":rustc_resource_set.bzl", "get_rustc_resource_set", "is_codegen_units_enabled")
 load(":stamp.bzl", "is_stamping_enabled")
 load(
@@ -211,6 +212,8 @@ def collect_deps(
 
     transitive_data = []
     transitive_proc_macro_data = []
+    direct_proc_macro_outputs = []
+    transitive_proc_macro_outputs = []
     transitive_noncrates = []
 
     direct_build_infos = []
@@ -258,6 +261,15 @@ def collect_deps(
             ))
 
             is_proc_macro = _is_proc_macro(crate_info)
+
+            # Followed through proc-macros too: rust-analyzer expands the
+            # macros of every crate of the project, a proc-macro's
+            # dependencies included.
+            if is_proc_macro:
+                direct_proc_macro_outputs.append(crate_info.output)
+            dep_proc_macro_outputs = getattr(dep_info, "transitive_proc_macro_outputs", None)
+            if dep_proc_macro_outputs:
+                transitive_proc_macro_outputs.append(dep_proc_macro_outputs)
 
             direct_crates.append(crate_info)
             if not is_proc_macro:
@@ -336,6 +348,10 @@ def collect_deps(
             ),
             transitive_proc_macro_data = depset(
                 transitive = transitive_proc_macro_data,
+            ),
+            transitive_proc_macro_outputs = depset(
+                direct_proc_macro_outputs,
+                transitive = transitive_proc_macro_outputs,
             ),
             transitive_noncrates = depset(
                 transitive = transitive_noncrates,
@@ -2138,6 +2154,7 @@ def rustc_compile_action(
             - (CrateInfo): info for the crate we just built; same as `crate_info` parameter.
             - (DepInfo): The transitive dependencies of this crate.
             - (DefaultInfo): The output file for this crate, and its runfiles.
+            - (RustAnalyzerInfo): The crate's description for rust-analyzer.
     """
     deps = crate_info_dict.pop("deps")
     proc_macro_deps = crate_info_dict.pop("proc_macro_deps")
@@ -2648,6 +2665,19 @@ def rustc_compile_action(
             **crate_info_dict
         )
 
+    # The crate's entry in `rust-project.json`, read out of the analysis
+    # phase by `@rules_rust//tools/rust_analyzer`. Its dependencies are the
+    # ones this action is given, so a caller has nothing to describe. See
+    # `rust_analyzer_info.bzl`.
+    analyzer_info = rust_analyzer_info(
+        ctx = ctx,
+        attr = attr,
+        toolchain = toolchain,
+        crate_info = crate_info,
+        dep_info = dep_info,
+        build_info = build_info,
+    )
+
     if crate_info.type in ["staticlib", "cdylib"]:
         # These rules are not supposed to be depended on by other rust targets, and
         # as such they shouldn't provide a CrateInfo. However, one may still want to
@@ -2656,6 +2686,7 @@ def rustc_compile_action(
         providers.extend([rust_common.test_crate_info(crate = crate_info), dep_info])
     else:
         providers.extend([crate_info, dep_info])
+    providers.append(analyzer_info)
 
     use_pic = should_use_pic(
         cc_toolchain = cc_toolchain,

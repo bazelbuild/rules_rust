@@ -15,22 +15,22 @@
 """
 Rust Analyzer Bazel rules.
 
-rust_analyzer will generate a rust-project.json file for the
-given targets. This file can be consumed by rust-analyzer as an alternative
-to Cargo.toml files.
+`@rules_rust//tools/rust_analyzer` generates a `rust-project.json` for
+rust-analyzer from the `RustAnalyzerInfo` every crate rule provides (see
+`rust_analyzer_info.bzl`), the `rust_analyzer_toolchain` resolved for the
+host and the artifacts `rust_analyzer_aspect` collects.
 """
 
 load("//rust/platform:triple_mappings.bzl", "system_to_dylib_ext")
 load("//rust/private:common.bzl", "rust_common")
-load("//rust/private:providers.bzl", "RustAnalyzerGroupInfo", "RustAnalyzerInfo")
+load("//rust/private:providers.bzl", "RustAnalyzerInfo", "RustAnalyzerToolchainInfo")
 load(
     "//rust/private:rust_analyzer_info.bzl",
     "EXEC_ROOT_TEMPLATE",
     "OUTPUT_BASE_TEMPLATE",
     "WORKSPACE_TEMPLATE",
-    "crate_id",
     "crate_target",
-    "write_rust_analyzer_spec_file",
+    "rust_analyzer_info",
 )
 load("//rust/private:rustc.bzl", "BuildInfo")
 load(
@@ -42,24 +42,8 @@ load(
 )
 load("//rust/private:utils.bzl", "dedent", "rlocationpath")
 
-def _accumulate_rust_analyzer_info(dep_infos_to_accumulate, label_index_to_accumulate, dep):
-    if dep == None:
-        return
-    if RustAnalyzerInfo in dep:
-        label_index_to_accumulate[dep.label] = dep[RustAnalyzerInfo]
-        dep_infos_to_accumulate.append(dep[RustAnalyzerInfo])
-    if RustAnalyzerGroupInfo in dep:
-        for expanded_dep in dep[RustAnalyzerGroupInfo].deps:
-            label_index_to_accumulate[expanded_dep.crate.owner] = expanded_dep
-            dep_infos_to_accumulate.append(expanded_dep)
-
-def _accumulate_rust_analyzer_infos(dep_infos_to_accumulate, label_index_to_accumulate, deps_attr):
-    for dep in deps_attr:
-        _accumulate_rust_analyzer_info(dep_infos_to_accumulate, label_index_to_accumulate, dep)
-
 # The output groups of `rust_analyzer_aspect`.
 _OUTPUT_GROUPS = [
-    "rust_analyzer_crate_spec",
     "rust_analyzer_proc_macro_dylib",
     "rust_analyzer_src",
     "rust_generated_srcs",
@@ -96,114 +80,114 @@ def _new_output_groups(target, groups):
         }
     return OutputGroupInfo(**groups)
 
-def _output_groups(target, ctx, infos):
-    """The output groups of `target`, whose crates are `infos`."""
+def _crate(crate_info, dep_info, proc_macro_dylib = None):
+    """A crate whose artifacts `_output_groups` collects.
+
+    Args:
+        crate_info (CrateInfo): The crate.
+        dep_info (DepInfo): Its dependencies, or `None`.
+        proc_macro_dylib (File, optional): The dylib of a proc-macro crate,
+            `crate_info.output` of one when unset.
+
+    Returns:
+        struct: The crate.
+    """
+    if proc_macro_dylib == None and crate_info.type == "proc-macro":
+        proc_macro_dylib = crate_info.output
+    return struct(crate_info = crate_info, dep_info = dep_info, proc_macro_dylib = proc_macro_dylib)
+
+def _output_groups(target, ctx, crates):
+    """The output groups of `target`, which compiles or groups `crates`.
+
+    The artifacts of a crate's dependencies come from its `DepInfo`, which
+    the compile action collects from every dependency it is given, so they
+    are complete for any rule.
+    """
 
     # The crate spec can point rust-analyzer at the crate's own generated sources, or
     # at the bazel-out copies rules_rust makes of its other sources when it mixes the
     # two (see `transform_sources`), so build those too.
-    own_generated_srcs = [src for info in infos for src in info.crate.srcs.to_list() if not src.is_source]
+    own_generated_srcs = [src for crate in crates for src in crate.crate_info.srcs.to_list() if not src.is_source]
+
+    proc_macro_dylibs = [crate.proc_macro_dylib for crate in crates if crate.proc_macro_dylib]
+    transitive_proc_macro_dylibs = []
+    out_dirs = []
+    for crate in crates:
+        if not crate.dep_info:
+            continue
+        outputs = getattr(crate.dep_info, "transitive_proc_macro_outputs", None)
+        if outputs:
+            transitive_proc_macro_dylibs.append(outputs)
+
+        # The build scripts of a crate and its dependencies are few.
+        out_dirs.extend([
+            build_info.out_dir
+            for build_info in crate.dep_info.transitive_build_infos.to_list()
+            if build_info.out_dir
+        ])
     return _new_output_groups(target, dict(
-        rust_analyzer_crate_spec = depset(transitive = [info.crate_specs for info in infos]),
-        rust_analyzer_proc_macro_dylib = depset(transitive = [info.proc_macro_dylibs for info in infos]),
-        rust_analyzer_src = depset(transitive = [info.build_info_out_dirs for info in infos]),
+        rust_analyzer_proc_macro_dylib = depset(proc_macro_dylibs, transitive = transitive_proc_macro_dylibs),
+        rust_analyzer_src = depset(out_dirs),
         rust_generated_srcs = depset(own_generated_srcs, transitive = _forwarded(ctx, "rust_generated_srcs")),
     ))
 
 def _rust_analyzer_aspect_impl(target, ctx):
-    # A target which describes its crates itself, as the prost aspect's do.
-    if RustAnalyzerInfo in target:
-        return [_output_groups(target, ctx, [target[RustAnalyzerInfo]])]
-    if RustAnalyzerGroupInfo in target:
-        return [_output_groups(target, ctx, target[RustAnalyzerGroupInfo].deps)]
+    # The rules of `rules_rust` describe their crates themselves; the aspect
+    # only exposes the artifacts rust-analyzer loads as output groups, so
+    # that a build of the targets of interest with the aspect produces them.
+    dep_info = target[rust_common.dep_info] if rust_common.dep_info in target else None
 
-    # Not a crate: what the aspect produced below this target is built through it.
-    if (rust_common.crate_info not in target and
-        rust_common.test_crate_info not in target and
-        rust_common.crate_group_info not in target):
+    # A group of crates, among them the crates an aspect compiled below a
+    # rule such as `rust_prost_library`.
+    if rust_common.crate_group_info in target:
+        return [_output_groups(target, ctx, [
+            _crate(variant.crate_info, variant.dep_info)
+            for variant in target[rust_common.crate_group_info].dep_variant_infos.to_list()
+            if variant.crate_info
+        ])]
+
+    if rust_common.crate_info in target:
+        crate_info = target[rust_common.crate_info]
+    elif rust_common.test_crate_info in target:
+        crate_info = target[rust_common.test_crate_info].crate
+    else:
+        # Not a crate: what the aspect produced below this target is built through it.
         return [_new_output_groups(target, {
             group: depset(transitive = _forwarded(ctx, group))
             for group in _OUTPUT_GROUPS
         })]
 
-    # The aspect is applied to every target a `//...` discovery build reaches,
-    # including targets of platforms with no Rust toolchain. Those are not
-    # Rust crates and are skipped above, but a crate reached in a
-    # configuration without a toolchain cannot be described either.
+    if RustAnalyzerInfo in target:
+        return [_output_groups(target, ctx, [_crate(crate_info, dep_info, target[RustAnalyzerInfo].proc_macro_dylib)])]
+
+    # A rule of another ruleset which provides `CrateInfo` without a
+    # `RustAnalyzerInfo`: describe its crate here.
+    #
+    # The aspect is applied to every target a `//...` build reaches,
+    # including targets of platforms with no Rust toolchain. A crate reached
+    # in a configuration without a toolchain cannot be described.
     toolchain = ctx.toolchains[rust_common.toolchain_type]
     if not toolchain:
         return []
 
-    # Always add `test` & `debug_assertions`. See rust-analyzer source code:
-    # https://github.com/rust-analyzer/rust-analyzer/blob/2021-11-15/crates/project_model/src/workspace.rs#L529-L531
-    cfgs = ["test", "debug_assertions"]
-    if hasattr(ctx.rule.attr, "crate_features"):
-        cfgs += ['feature="{}"'.format(f) for f in ctx.rule.attr.crate_features]
-    if hasattr(ctx.rule.attr, "rustc_flags"):
-        cfgs += [f[6:] for f in ctx.rule.attr.rustc_flags if f.startswith("--cfg ") or f.startswith("--cfg=")]
-
     build_info = None
-    dep_infos = []
-    labels_to_rais = {}
-
     for dep in getattr(ctx.rule.attr, "deps", []):
         # Save BuildInfo if we find any (for build script output)
         if BuildInfo in dep:
             build_info = dep[BuildInfo]
 
-    _accumulate_rust_analyzer_infos(dep_infos, labels_to_rais, getattr(ctx.rule.attr, "deps", []))
-    _accumulate_rust_analyzer_infos(dep_infos, labels_to_rais, getattr(ctx.rule.attr, "proc_macro_deps", []))
-
-    # For `rust_test(crate = X)` we add X to dep_infos. Since X has the same
-    # crate_id as us (same root_module and target), the dep-list filter in
-    # `_create_single_crate` later drops it as a self-reference, and
-    # `consolidate_crate_specs` merges X's spec with ours. End result: one
-    # rust-analyzer crate with the union of deps and the test target's
-    # build label.
-    _accumulate_rust_analyzer_info(dep_infos, labels_to_rais, getattr(ctx.rule.attr, "crate", None))
-    actual = getattr(ctx.rule.attr, "actual", None)
-    if type(actual) == "list":
-        _accumulate_rust_analyzer_infos(dep_infos, labels_to_rais, actual)
-    else:
-        _accumulate_rust_analyzer_info(dep_infos, labels_to_rais, actual)
-
-    if rust_common.crate_group_info in target:
-        return [RustAnalyzerGroupInfo(deps = dep_infos)]
-    elif rust_common.crate_info in target:
-        crate_info = target[rust_common.crate_info]
-    elif rust_common.test_crate_info in target:
-        crate_info = target[rust_common.test_crate_info].crate
-    else:
-        fail("Unexpected target type: {}".format(target))
-
-    # Keyed by crate ID, not by RustAnalyzerInfo: hashing a provider hashes its
-    # fields, including `deps` and every provider below it, with no memoization,
-    # so the cost grows with the number of paths through the dependency graph.
-    aliases = {}
-    for aliased_target, aliased_name in getattr(ctx.rule.attr, "aliases", {}).items():
-        if aliased_target.label in labels_to_rais:
-            aliased = labels_to_rais[aliased_target.label]
-            aliases[crate_id(aliased.crate, aliased.target or crate_target(toolchain))] = aliased_name
-
     proc_macro_dylib = find_proc_macro_dylib(toolchain, target)
-    proc_macro_dylibs = [proc_macro_dylib] if proc_macro_dylib else None
-    build_info_out_dirs = [build_info.out_dir] if build_info != None and build_info.out_dir != None else None
-
-    rust_analyzer_info = write_rust_analyzer_spec_file(ctx, ctx.rule.attr, ctx.label, RustAnalyzerInfo(
-        aliases = aliases,
-        crate = crate_info,
-        cfgs = cfgs,
-        env = crate_info.rustc_env,
-        deps = dep_infos,
-        crate_specs = depset(transitive = [dep.crate_specs for dep in dep_infos]),
-        proc_macro_dylibs = depset(direct = proc_macro_dylibs, transitive = [dep.proc_macro_dylibs for dep in dep_infos]),
-        build_info_out_dirs = depset(direct = build_info_out_dirs, transitive = [dep.build_info_out_dirs for dep in dep_infos]),
-        proc_macro_dylib = proc_macro_dylib,
+    info = rust_analyzer_info(
+        ctx = ctx,
+        attr = ctx.rule.attr,
+        toolchain = toolchain,
+        crate_info = crate_info,
+        dep_info = dep_info,
         build_info = build_info,
-        target = crate_target(toolchain),
-    ))
-
-    return [rust_analyzer_info, _output_groups(target, ctx, [rust_analyzer_info])]
+        proc_macro_dylib = proc_macro_dylib,
+        srcs = getattr(ctx.rule.files, "srcs", []),
+    )
+    return [info, _output_groups(target, ctx, [_crate(crate_info, dep_info, proc_macro_dylib)])]
 
 def find_proc_macro_dylib(toolchain, target):
     """Find the proc_macro_dylib of target. Returns None if target crate is not type proc-macro.
@@ -243,7 +227,18 @@ rust_analyzer_aspect = aspect(
     toolchains = [
         config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
     ],
-    doc = "Annotates rust rules with RustAnalyzerInfo later used to build a rust-project.json",
+    doc = dedent("""\
+        Collects the artifacts rust-analyzer loads for the crates a target depends on.
+
+        `rust_analyzer_proc_macro_dylib` holds the proc-macro dylibs,
+        `rust_analyzer_src` the build script output directories and
+        `rust_generated_srcs` the generated sources of the transitive crates.
+        `@rules_rust//tools/rust_analyzer` builds these groups for the
+        targets of a project after reading the crate graph from the
+        `RustAnalyzerInfo` of each crate. The aspect also describes the
+        crates of rules outside `rules_rust` which provide `CrateInfo` without
+        a `RustAnalyzerInfo` of their own.
+    """),
 )
 
 def _rust_src_library(files):
@@ -498,35 +493,27 @@ def _rust_analyzer_detect_sysroot_impl(ctx):
             "rust-analyzer needs the sources of the standard library, the `rust-src` component of the release."
         ).format(ctx.label))
 
-    toolchain_info = {
-        # The derived sysroot is an output tree: rust-analyzer runs its
-        # `bin/rustc` and finds `libexec/rust-analyzer-proc-macro-srv` there.
-        "sysroot": EXEC_ROOT_TEMPLATE + toolchain.sysroot,
-        "sysroot_src": toolchain.sysroot_src,
-        # The target of this, the host, configuration: the generator
-        # lists its crates ahead of those of other targets.
-        "target": crate_target(rust_toolchain) if rust_toolchain else "",
-        # The release of the `rust_toolchain`, for the generator to gate
-        # the `rust-project.json` features rust-analyzer learned over time.
-        # Empty when the toolchain does not state it; the generator then
-        # assumes the oldest supported rust-analyzer.
-        "version": toolchain.version,
-    }
-
-    output = ctx.actions.declare_file(ctx.label.name + ".rust_analyzer_toolchain.json")
-    ctx.actions.write(
-        output = output,
-        content = json.encode_indent(toolchain_info, indent = " " * 4),
-    )
-
     return [
-        DefaultInfo(files = depset([output])),
-        # The generator builds this group alongside the crate specs, so that
-        # the sysroot the file describes exists in the output base the
-        # discovery build runs in, however many builds and `bazel clean`s
-        # ago rust-analyzer was set up.
+        RustAnalyzerToolchainInfo(
+            # The derived sysroot is an output tree: rust-analyzer runs its
+            # `bin/rustc` and finds `libexec/rust-analyzer-proc-macro-srv` there.
+            sysroot = EXEC_ROOT_TEMPLATE + toolchain.sysroot,
+            sysroot_src = toolchain.sysroot_src,
+            # The target of this, the host, configuration: the generator
+            # lists its crates ahead of those of other targets.
+            target = crate_target(rust_toolchain) if rust_toolchain else "",
+            # The release of the `rust_toolchain`, for the generator to gate
+            # the `rust-project.json` features rust-analyzer learned over time.
+            # Empty when the toolchain does not state it; the generator then
+            # assumes the oldest supported rust-analyzer.
+            version = toolchain.version,
+        ),
+        DefaultInfo(files = toolchain.all_files),
+        # The generator builds this group so that the sysroot exists in the
+        # output base its queries run against, however many builds and
+        # `bazel clean`s ago rust-analyzer was set up.
         OutputGroupInfo(
-            rust_analyzer_toolchain = depset([output], transitive = [toolchain.all_files]),
+            rust_analyzer_toolchain = toolchain.all_files,
         ),
     ]
 
@@ -537,8 +524,8 @@ rust_analyzer_detect_sysroot = rule(
         config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
     ],
     doc = dedent("""\
-        Describe the sysroot of the resolved `rust_analyzer_toolchain` in a
-        file for `@rules_rust//tools/rust_analyzer`, and lay the sysroot out
-        in the `rust_analyzer_toolchain` output group.
+        Describe the sysroot of the resolved `rust_analyzer_toolchain` to
+        `@rules_rust//tools/rust_analyzer` through `RustAnalyzerToolchainInfo`,
+        and lay the sysroot out in the `rust_analyzer_toolchain` output group.
     """),
 )

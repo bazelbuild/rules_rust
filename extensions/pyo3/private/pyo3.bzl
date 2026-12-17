@@ -172,7 +172,7 @@ def _py_pyo3_library_impl(ctx):
     if OutputGroupInfo in ctx.attr.extension:
         output_info = ctx.attr.extension[OutputGroupInfo]
         output_groups = {}
-        for group in ["rustfmt_checks", "clippy_checks", "rust_analyzer_crate_spec"]:
+        for group in ["rustfmt_checks", "clippy_checks"]:
             if hasattr(output_info, group):
                 output_groups[group] = getattr(output_info, group)
 
