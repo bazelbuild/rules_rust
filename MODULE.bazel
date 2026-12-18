@@ -72,6 +72,11 @@ register_toolchains(
     "@rust_toolchains//:all",
 )
 
+register_toolchains(
+    "//test/rust_analyzer/toolchain_dep_test:runtime_toolchain",
+    dev_dependency = True,
+)
+
 rust_host_tools = use_extension("//rust:extensions.bzl", "rust_host_tools")
 rust_host_tools.host_tools(
     name = "rust_host_tools",

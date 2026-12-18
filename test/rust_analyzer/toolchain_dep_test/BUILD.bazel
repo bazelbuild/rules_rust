@@ -1,0 +1,50 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load(":runtime_toolchain.bzl", "runtime_toolchain", "toolchain_runtime")
+
+toolchain_type(name = "toolchain_type")
+
+rust_library(
+    name = "runtime",
+    srcs = ["runtime.rs"],
+    edition = "2021",
+)
+
+runtime_toolchain(
+    name = "runtime_toolchain_impl",
+    runtime = ":runtime",
+)
+
+toolchain(
+    name = "runtime_toolchain",
+    toolchain = ":runtime_toolchain_impl",
+    toolchain_type = ":toolchain_type",
+)
+
+toolchain_runtime(name = "toolchain_runtime")
+
+# `runtime` reaches `mylib` through a toolchain only, the way the pyo3 and
+# prost runtimes reach the crates those rules compile. The project is
+# generated for `//:mylib` alone, so no pattern matches `runtime` itself.
+rust_library(
+    name = "mylib",
+    srcs = ["mylib.rs"],
+    edition = "2021",
+    deps = [":toolchain_runtime"],
+)
+
+rust_test(
+    name = "rust_project_json_test",
+    srcs = ["rust_project_json_test.rs"],
+    data = [":rust-project.json"],
+    edition = "2021",
+    env = {"RUST_PROJECT_JSON": "$(rlocationpath :rust-project.json)"},
+    # This target is tagged as manual since it's not expected to pass in
+    # contexts outside of `//test/rust_analyzer:rust_analyzer_test`. Run
+    # that target to execute this test.
+    tags = ["manual"],
+    deps = [
+        "//test/rust_analyzer/3rdparty/crates:serde",
+        "//test/rust_analyzer/3rdparty/crates:serde_json",
+        "@rules_rust//rust/runfiles",
+    ],
+)
