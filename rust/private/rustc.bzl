@@ -328,7 +328,10 @@ def collect_deps(
                 direct_build_infos.append(build_info)
                 if build_info.link_search_paths:
                     direct_link_search_paths.append(build_info.link_search_paths)
-                transitive_data.append(build_info.compile_data)
+
+                # The build script's `compile_data` stays out of `transitive_data`: it reaches the crate's own
+                # compile and the actions which link it through `transitive_build_infos`. In `transitive_data`
+                # it became proc macro data, an input of every crate which uses a proc macro built on this crate.
         else:
             fail("rust targets can only depend on rust_library, rust_*_library or cc_library " +
                  "targets.")
