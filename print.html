@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9c35c99a.js";
+            window.path_to_searchindex_js = "searchindex-e7d5a589.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -2225,13 +2225,6 @@ as a common attribute to the rust rule set.</p>
 <p>A flag to indicate that a global allocator is in use when using <code>--@rules_rust//rust/settings:experimental_use_cc_common_link</code></p>
 <p>Users need to specify this flag because rustc generates different set of symbols at link time when a global allocator is in use.
 When the linking is not done by rustc, the <code>rust_toolchain</code> itself provides the appropriate set of symbols.</p>
-<p><a id="experimental_use_sh_toolchain_for_bootstrap_process_wrapper"></a></p>
-<h2 id="experimental_use_sh_toolchain_for_bootstrap_process_wrapper-1"><a class="header" href="#experimental_use_sh_toolchain_for_bootstrap_process_wrapper-1">experimental_use_sh_toolchain_for_bootstrap_process_wrapper</a></h2>
-<pre>
---@rules_rust//rust/settings:experimental_use_sh_toolchain_for_bootstrap_process_wrapper
-</pre>
-
-<p>A flag to control whether the shell path from a shell toolchain (<code>@bazel_tools//tools/sh:toolchain_type</code>)     is embedded into the bootstrap process wrapper for the <code>.sh</code> file.</p>
 <p><a id="extra_exec_rustc_env"></a></p>
 <h2 id="extra_exec_rustc_env-1"><a class="header" href="#extra_exec_rustc_env-1">extra_exec_rustc_env</a></h2>
 <pre>
