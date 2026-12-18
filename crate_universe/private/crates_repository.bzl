@@ -326,10 +326,6 @@ What `Cargo.lock`, `cargo-bazel-lock.json` and `MODULE.bazel.lock` are each for 
             ),
             default = True,
         ),
-        "generate_target_compatible_with": attr.bool(
-            doc = "DEPRECATED: Moved to `render_config`.",
-            default = True,
-        ),
         "generator": attr.string(
             doc = (
                 "The absolute label of a generator. Eg. `@cargo_bazel_bootstrap//:cargo-bazel`. " +
