@@ -128,15 +128,20 @@ and no setup step.
 
 ## How discovery works
 
-Discovery reads the crate graph out of Bazel's analysis phase with one
-`bazel cquery`: every crate reachable from the targets of interest, in every
-configuration it is reached in, from the `RustAnalyzerInfo` each crate rule
-provides. No action runs for that, and a crate which does not compile is
-still in the project. A rule which compiles a crate with the `rules_rust`
-compile action has nothing to add for that: the entry and its dependencies
-come from the action itself. Only a crate an aspect compiles needs help,
-since a query sees no provider of an aspect: the rule which collects such
-crates returns their `RustAnalyzerInfo`s in a `RustAnalyzerGroupInfo`, as
+Discovery starts with a loading-phase `bazel query` which picks, among the
+targets of interest, the targets which compile Rust (the ones depending on
+the `rules_rust` process wrapper, whatever their rule is called) and the
+targets depending on one directly (wrappers such as `rust_wasm_bindgen`,
+which compile their crate in a configuration of their own). Nothing else the patterns match is ever
+analyzed. It then reads the crate graph out of Bazel's analysis phase with
+one `bazel cquery`: every crate those targets reach, in every configuration
+it is reached in, from the `RustAnalyzerInfo` each crate rule provides. No
+action runs for that, and a crate which does not compile is still in the
+project. A rule which compiles a crate with the `rules_rust` compile action
+has nothing to add for that: the entry and its dependencies come from the
+action itself. Only a crate an aspect compiles needs help, since a query
+sees no provider of an aspect: the rule which collects such crates returns
+their `RustAnalyzerInfo`s in a `RustAnalyzerGroupInfo`, as
 `rust_prost_library` does. A `bazel build` then fetches only what
 rust-analyzer loads at runtime, the proc-macro dylibs, build script outputs
 and the sysroot, and it is skipped when the project needs none.
@@ -230,9 +235,9 @@ Switch any time by re-running `setup` with or without the flag.
 ## Discovered targets
 
 Discovery resolves the package's targets (`//pkg:all`), or `//...` for
-the whole workspace, with `bazel cquery` and reads the crate graph from
-the result. Targets tagged `manual` are included. Incompatible targets
-are skipped.
+the whole workspace, with `bazel query`, keeps the targets which compile Rust and
+their direct dependents, and reads their crate graph with `bazel cquery`.
+Targets tagged `manual` are included. Incompatible targets are skipped.
 
 In a large or mixed-language workspace, limit whole-workspace discovery
 to the targets you edit:
