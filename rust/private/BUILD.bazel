@@ -21,8 +21,12 @@ bzl_library(
     name = "rules_cc_bzl_lib",
     srcs = ["@rules_cc//cc:bzl_srcs"],
     deps = [
-        "@rules_cc//cc/common",
-        "@rules_cc//cc/common:cc_debug_helper_bzl",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_debug_helper",
+        "@rules_cc//cc/common:cc_helper",
+        "@rules_cc//cc/common:cc_info",
+        "@rules_cc//cc/common:cc_shared_library_hint_info",
+        "@rules_cc//cc/common:debug_package_info",
     ],
 )
 
@@ -34,6 +38,7 @@ bzl_library(
         ":bazel_tools_bzl_lib",
         ":rules_cc_bzl_lib",
         "//rust/platform:bzl_lib",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:structs",
         "@bazel_skylib//rules:common_settings",
