@@ -72,7 +72,9 @@ fn session_buildfiles(
         .truncate(false)
         .open(&path)
         .with_context(|| format!("opening {path}"))?;
-    file.lock().with_context(|| format!("locking {path}"))?;
+    // TODO: Use `File::lock` once the oldest supported Rust release is
+    // 1.89.0, and drop the `fs4` dependency.
+    fs4::FileExt::lock(&file).with_context(|| format!("locking {path}"))?;
 
     let mut content = String::new();
     file.read_to_string(&mut content)?;
@@ -85,10 +87,11 @@ fn session_buildfiles(
     buildfiles.sort();
     buildfiles.dedup();
 
-    let content: String = buildfiles.iter().map(|b| format!("{b}\n")).collect();
     file.set_len(0)?;
     file.seek(SeekFrom::Start(0))?;
-    file.write_all(content.as_bytes())?;
+    for buildfile in &buildfiles {
+        writeln!(file, "{buildfile}")?;
+    }
 
     Ok((file, buildfiles))
 }
