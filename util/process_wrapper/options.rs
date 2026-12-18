@@ -6,7 +6,6 @@ use std::io::{self, Write};
 use std::process::exit;
 
 use crate::flags::{FlagParseError, Flags, ParseOutcome};
-use crate::rustc;
 use crate::util::*;
 
 #[derive(Debug)]
@@ -22,6 +21,14 @@ impl fmt::Display for OptionError {
             Self::Generic(s) => write!(f, "{s}"),
         }
     }
+}
+
+/// The format rustc diagnostics are forwarded in.
+#[derive(Debug, Default, Copy, Clone)]
+pub(crate) enum ErrorFormat {
+    Json,
+    #[default]
+    Rendered,
 }
 
 #[derive(Debug)]
@@ -48,7 +55,7 @@ pub(crate) struct Options {
     // quit.
     pub(crate) rustc_quit_on_rmeta: bool,
     // This controls the output format of rustc messages.
-    pub(crate) rustc_output_format: Option<rustc::ErrorFormat>,
+    pub(crate) rustc_output_format: Option<ErrorFormat>,
 }
 
 pub(crate) fn options() -> Result<Options, OptionError> {
@@ -298,8 +305,8 @@ pub(crate) fn options() -> Result<Options, OptionError> {
     let rustc_quit_on_rmeta = rustc_quit_on_rmeta_raw.is_some_and(|s| s == "true");
     let rustc_output_format = rustc_output_format_raw
         .map(|v| match v.as_str() {
-            "json" => Ok(rustc::ErrorFormat::Json),
-            "rendered" => Ok(rustc::ErrorFormat::Rendered),
+            "json" => Ok(ErrorFormat::Json),
+            "rendered" => Ok(ErrorFormat::Rendered),
             _ => Err(OptionError::Generic(format!(
                 "invalid --rustc-output-format '{v}'",
             ))),
