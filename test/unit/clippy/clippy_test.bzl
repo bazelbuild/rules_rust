@@ -1,7 +1,7 @@
 """Unittest to verify properties of clippy rules"""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//rust:defs.bzl", "rust_clippy_aspect")
+load("//rust:defs.bzl", "rust_clippy_action", "rust_clippy_aspect")
 load("//test/unit:common.bzl", "assert_argv_contains", "assert_argv_contains_prefix_suffix")
 
 def _find_clippy_action(actions):
@@ -119,6 +119,45 @@ def make_clippy_aspect_unittest(impl, **kwargs):
         **kwargs
     )
 
+def _explicit_process_wrapper_aspect_impl(target, ctx):
+    crate_info = rust_clippy_action.get_clippy_ready_crate_info(target, ctx)
+    marker = ctx.actions.declare_file(ctx.label.name + ".custom_clippy.ok", sibling = crate_info.output)
+    rust_clippy_action.action(
+        ctx,
+        process_wrapper = ctx.executable._custom_process_wrapper,
+        crate_info = crate_info,
+        config = ctx.file._config,
+        success_marker = marker,
+        extra_clippy_flags = ["-Dwarnings", "-Aclippy::too_many_arguments"],
+    )
+    return [OutputGroupInfo(clippy_checks = depset([marker]))]
+
+_explicit_process_wrapper_aspect = aspect(
+    implementation = _explicit_process_wrapper_aspect_impl,
+    fragments = ["cpp"],
+    attrs = {
+        "_config": attr.label(
+            default = Label("//test/clippy/too_many_args:clippy.toml"),
+            allow_single_file = True,
+        ),
+        "_custom_process_wrapper": attr.label(
+            default = Label("//util/process_wrapper:process_wrapper"),
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+    toolchains = [
+        Label("//rust:toolchain_type"),
+        config_common.toolchain_type(Label("//rust/clippy:toolchain_type"), mandatory = False),
+        "@bazel_tools//tools/cpp:toolchain_type",
+    ],
+)
+
+clippy_explicit_process_wrapper_test = analysistest.make(
+    _library_clippy_aspect_action_has_warnings_flag_test_impl,
+    extra_target_under_test_aspects = [_explicit_process_wrapper_aspect],
+)
+
 binary_clippy_aspect_action_has_warnings_flag_test = make_clippy_aspect_unittest(_binary_clippy_aspect_action_has_warnings_flag_test_impl)
 library_clippy_aspect_action_has_warnings_flag_test = make_clippy_aspect_unittest(_library_clippy_aspect_action_has_warnings_flag_test_impl)
 test_clippy_aspect_action_has_warnings_flag_test = make_clippy_aspect_unittest(_test_clippy_aspect_action_has_warnings_flag_test_impl)
@@ -224,6 +263,11 @@ def clippy_test_suite(name):
         target_under_test = Label("//test/clippy:ok_binary_with_dep"),
     )
 
+    clippy_explicit_process_wrapper_test(
+        name = "clippy_explicit_process_wrapper_test",
+        target_under_test = Label("//test/clippy:ok_library"),
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -237,5 +281,6 @@ def clippy_test_suite(name):
             ":clippy_aspect_with_clippy_error_format_test",
             ":clippy_aspect_with_output_diagnostics_test",
             ":clippy_aspect_uses_dep_metadata_test",
+            ":clippy_explicit_process_wrapper_test",
         ],
     )

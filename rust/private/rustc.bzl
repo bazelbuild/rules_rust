@@ -1306,11 +1306,15 @@ def construct_arguments(
         error_format = None,
         allowed_unstable_rust_features = None,
         link_std_dylib = False,
-        bin_link_flags = None):
+        bin_link_flags = None,
+        force_param_file = None):
     """Builds an Args object containing common rustc flags
 
     Args:
         ctx (ctx): The rule's context object
+        force_param_file (bool, optional): Whether to always use a rustc parameter file.
+            Defaults to whether the rule declares a process wrapper. Aspects passing
+            their own wrapper can set this explicitly without declaring `_process_wrapper`.
         attr (struct): The attributes for the target. These may be different from ctx.attr in an aspect context.
         file (struct): A struct containing files defined in label type attributes marked as `allow_single_file`.
         toolchain (rust_toolchain): The current target's `rust_toolchain`
@@ -1556,7 +1560,9 @@ def construct_arguments(
     # Rustc arguments
     rustc_flags = ctx.actions.args()
     rustc_flags.set_param_file_format("multiline")
-    rustc_flags.use_param_file("@%s", use_always = bool(ctx.executable._process_wrapper))
+    if force_param_file == None:
+        force_param_file = bool(ctx.executable._process_wrapper)
+    rustc_flags.use_param_file("@%s", use_always = force_param_file)
     rustc_flags.add_all([(crate_info.root, crate_info.root_path)], map_each = _get_crate_root_path)
     rustc_flags.add(crate_info.name, format = "--crate-name=%s")
     rustc_flags.add(crate_info.type, format = "--crate-type=%s")
