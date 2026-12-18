@@ -225,9 +225,9 @@ IDE support on.
 By default the whole project is treated as a single workspace.
 
 For monorepos where indexing the whole graph is too slow, pass
-`--per-package-workspaces`. Discover then scopes to the saved file's
-package + deps; rust-analyzer reloads when you jump to a different
-package. Caveat: _dependents_ of the package you're working on aren't
+`--per-package-workspaces`. Discover then scopes to the packages of the
+files opened so far + deps; opening a file of another package adds it.
+Caveat: _dependents_ of the package you're working on aren't
 indexed, so "find usages" can miss callers in other packages.
 
 Switch any time by re-running `setup` with or without the flag.

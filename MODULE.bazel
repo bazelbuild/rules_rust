@@ -28,6 +28,7 @@ use_repo(
     "rrra__camino-1.2.2",
     "rrra__clap-4.6.0",
     "rrra__env_logger-0.11.10",
+    "rrra__fs4-1.1.1",
     "rrra__itertools-0.14.0",
     "rrra__jsonc-parser-0.26.2",
     "rrra__log-0.4.29",

@@ -4,7 +4,9 @@
 
 use std::{
     env,
-    io::{self, Write},
+    fs::{self, File},
+    io::{self, Read, Seek, SeekFrom, Write},
+    time::Duration,
 };
 
 use anyhow::Context;
@@ -30,6 +32,68 @@ fn find_workspace_root_file(workspace: &Utf8Path) -> anyhow::Result<Utf8PathBuf>
         .map(|file| workspace.join(file))
         .find(|p| p.exists())
         .with_context(|| format!("no root file found for bazel workspace {workspace}"))
+}
+
+/// How long the packages of a rust-analyzer process are remembered.
+const SESSION_LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// The build files this rust-analyzer process has asked about, `buildfile`
+/// included, without the ones deleted since.
+///
+/// The list lives in the analyzer's output base under the id of the calling
+/// process, and the returned file holds its lock: rust-analyzer runs one
+/// discovery per opened file at the same time, and the last reply to arrive
+/// has to be the one that knows every package.
+fn session_buildfiles(
+    output_base: &Utf8Path,
+    buildfile: &Utf8Path,
+) -> anyhow::Result<(File, Vec<Utf8PathBuf>)> {
+    const PREFIX: &str = "rust_analyzer_session.";
+    for entry in fs::read_dir(output_base)?.flatten() {
+        let expired = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age > SESSION_LIFETIME));
+        if expired && entry.file_name().to_string_lossy().starts_with(PREFIX) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+
+    #[cfg(unix)]
+    let session = std::os::unix::process::parent_id();
+    #[cfg(not(unix))]
+    let session = 0;
+
+    let path = output_base.join(format!("{PREFIX}{session}"));
+    let mut file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .with_context(|| format!("opening {path}"))?;
+    // TODO: Use `File::lock` once the oldest supported Rust release is
+    // 1.89.0, and drop the `fs4` dependency.
+    fs4::FileExt::lock(&file).with_context(|| format!("locking {path}"))?;
+
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
+    let mut buildfiles: Vec<Utf8PathBuf> = content
+        .lines()
+        .map(Utf8PathBuf::from)
+        .chain([buildfile.to_owned()])
+        .filter(|buildfile| buildfile.exists())
+        .collect();
+    buildfiles.sort();
+    buildfiles.dedup();
+
+    file.set_len(0)?;
+    file.seek(SeekFrom::Start(0))?;
+    for buildfile in &buildfiles {
+        writeln!(file, "{buildfile}")?;
+    }
+
+    Ok((file, buildfiles))
 }
 
 fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
@@ -101,19 +165,29 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
 
     let (per_call_buildfile, targets) = ra_arg.into_target_details(&workspace)?;
 
-    // RA's `add_discovered_project_from_command` dedupes by
-    // buildfile — a match UPDATES, a new one PUSHES. Always report
-    // the workspace-root buildfile so per-package calls update the
-    // single Bazel-project entry instead of accumulating (each new
-    // workspace costs a proc-macro server, ~200-800 MB).
+    // rust-analyzer keys discovered projects by build file: a reply
+    // for a known one replaces that project, a new one adds a project
+    // with its own proc-macro server. Every reply therefore names the
+    // workspace root and describes every package opened so far, which
+    // keeps one consistent project however many packages are open.
     let buildfile = find_workspace_root_file(&workspace)?;
+    let (_session, targets) = if user.per_package_workspaces {
+        let (session, buildfiles) = session_buildfiles(&server.output_base, &per_call_buildfile)?;
+        let targets = buildfiles
+            .into_iter()
+            .map(|buildfile| RustAnalyzerArg::Buildfile(buildfile).into_target_details(&workspace))
+            .map(|details| details.map(|(_, targets)| targets))
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        (Some(session), targets)
+    } else {
+        (None, vec![targets])
+    };
+    log::debug!("reporting {buildfile} for {targets:?} (asked about {per_call_buildfile})");
 
-    log::debug!(
-        "reporting workspace-root buildfile {buildfile} \
-         (per-call resolved to {per_call_buildfile}, targets {targets})"
-    );
-
-    let targets = apply_root_target_query(&targets, user.root_target_query.as_deref());
+    let targets: Vec<String> = targets
+        .iter()
+        .map(|targets| apply_root_target_query(targets, user.root_target_query.as_deref()))
+        .collect();
 
     let project = generate_rust_project(
         &bazel,
@@ -124,7 +198,7 @@ fn project_discovery() -> anyhow::Result<DiscoverProject<'static>> {
         &bazel_args,
         &build_settings,
         rules_rust_name,
-        &[targets],
+        &targets,
     )?;
 
     Ok(DiscoverProject::Finished { buildfile, project })

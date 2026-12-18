@@ -88,6 +88,20 @@ alias(
 )
 
 alias(
+    name = "fs4-1.1.1",
+    actual = "@rrra__fs4-1.1.1//:fs4",
+    deprecation = "root aliases are deprecated, use `@rrra//fs4-1.1.1` instead.",
+    tags = ["manual"],
+)
+
+alias(
+    name = "fs4",
+    actual = "@rrra__fs4-1.1.1//:fs4",
+    deprecation = "root aliases are deprecated, use `@rrra//fs4` instead.",
+    tags = ["manual"],
+)
+
+alias(
     name = "itertools-0.14.0",
     actual = "@rrra__itertools-0.14.0//:itertools",
     deprecation = "root aliases are deprecated, use `@rrra//itertools-0.14.0` instead.",
