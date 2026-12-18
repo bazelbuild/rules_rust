@@ -264,16 +264,30 @@ impl Renderer {
             ),
         ]);
 
-        // Per-alias subpackage `BUILD.bazel`s let consumers migrate to
-        // `@<repo>//<alias>` independently of the hub owner flipping
-        // `incompatible_no_root_alias_targets`. Skip in local-vendor mode,
-        // where the per-crate paths `<output_pkg>/<name>-<version>/BUILD.bazel`
-        // are already occupied by the vendored `rust_library` `BUILD.bazel`s.
-        if self.config.vendor_mode != Some(VendorMode::Local) {
+        // Aliases are per-alias subpackages, `@<repo>//<alias>`, and, unless
+        // `incompatible_no_root_alias_targets` is set, root targets too. Local
+        // vendoring keeps them in the root package alone, since
+        // `<output_pkg>/<name>-<version>/BUILD.bazel` is the vendored crate's own
+        // BUILD file.
+        if self.alias_subpackages() {
             map.extend(self.render_alias_subpackages(engine, aliases)?);
         }
 
         Ok(map)
+    }
+
+    /// Whether hub aliases are rendered as per-alias subpackages,
+    /// `@<repo>//<alias>`. Local vendoring cannot, as its `<name>-<version>/`
+    /// directories are the vendored crates themselves.
+    fn alias_subpackages(&self) -> bool {
+        self.config.vendor_mode != Some(VendorMode::Local)
+    }
+
+    /// Whether the root package also holds the aliases, `@<repo>//:<alias>`.
+    /// `incompatible_no_root_alias_targets` turns them off; local vendoring
+    /// has nowhere else to put them.
+    fn root_aliases(&self) -> bool {
+        !self.alias_subpackages() || !self.config.incompatible_no_root_alias_targets
     }
 
     /// Render one `<alias>/BUILD.bazel` per hub alias. Each subpackage holds
@@ -335,10 +349,9 @@ impl Renderer {
         starlark.push(Starlark::Verbatim(header));
 
         // Load any `alias_rule`s referenced by the hub aliases. Per-alias
-        // subpackage `BUILD.bazel`s each carry their own scoped load, so when
-        // `incompatible_no_root_alias_targets` is on the root needs no
-        // alias-rule loads.
-        if !self.config.incompatible_no_root_alias_targets {
+        // subpackage `BUILD.bazel`s each carry their own scoped load, so the
+        // root only needs them when it holds the aliases itself.
+        if self.root_aliases() {
             let mut loads: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
             for alias_rule in std::iter::once(&self.config.default_alias_rule).chain(
                 aliases
@@ -383,11 +396,7 @@ impl Renderer {
         };
         starlark.push(Starlark::Filegroup(filegroup));
 
-        // `incompatible_no_root_alias_targets` drops the duplicate root-level
-        // `alias()` rules. Subpackage `BUILD.bazel`s always exist, so consumers
-        // can still use `@<repo>//<name>` — the flag just stops emitting the
-        // parallel `@<repo>//:<name>` form.
-        if !self.config.incompatible_no_root_alias_targets {
+        if self.root_aliases() {
             if !aliases.workspace_member.is_empty() {
                 let comment = "# Workspace Member Dependencies".to_owned();
                 starlark.push(Starlark::Verbatim(comment));
@@ -2301,6 +2310,58 @@ mod test {
         // `defs.bzl` shim is always rendered as a back-compat re-export.
         let defs_module = output.get(&PathBuf::from("defs.bzl")).unwrap();
         assert!(defs_module.contains("_aliases = \"aliases\""));
+    }
+
+    #[test]
+    fn local_vendor_mode_keeps_root_aliases() {
+        let mut context = Context::default();
+        let crate_id = CrateId::new("mock_crate".to_owned(), VERSION_ZERO_ONE_ZERO);
+        context
+            .workspace_members
+            .insert(crate_id.clone(), "mock_crate".into());
+        context.crates.insert(
+            crate_id.clone(),
+            CrateContext {
+                name: crate_id.name.clone(),
+                version: crate_id.version.clone(),
+                package_url: None,
+                repository: None,
+                targets: BTreeSet::from([Rule::Library(mock_target_attributes())]),
+                library_target_name: Some("mock_crate".into()),
+                common_attrs: CommonAttributes {
+                    deps: Select::from_value(BTreeSet::from([CrateDependency {
+                        id: crate_id,
+                        target: "mock_crate".into(),
+                        alias: None,
+                        local_path: None,
+                    }])),
+                    ..CommonAttributes::default()
+                },
+                build_script_attrs: None,
+                license: None,
+                license_ids: BTreeSet::default(),
+                license_file: None,
+                package_env: None,
+                additive_build_file_content: None,
+                disable_pipelining: false,
+                extra_aliased_targets: BTreeMap::default(),
+                alias_rule: None,
+                override_targets: BTreeMap::default(),
+                package_metadata: None,
+            },
+        );
+
+        // The flag moves aliases to subpackages, which local vendoring has
+        // none of, so the root package keeps them.
+        let mut config = mock_render_config(Some(VendorMode::Local));
+        Arc::get_mut(&mut config)
+            .unwrap()
+            .incompatible_no_root_alias_targets = true;
+        let renderer = Renderer::new(config, mock_supported_platform_triples());
+        let output = renderer.render(&context, None).unwrap();
+
+        let build_file = output.get(&PathBuf::from("BUILD.bazel")).unwrap();
+        assert!(build_file.contains("name = \"mock_crate\""), "{build_file}");
     }
 
     #[test]
