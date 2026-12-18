@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-258f844a.js";
+            window.path_to_searchindex_js = "searchindex-70ea2c0e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -360,9 +360,9 @@ IDE support on.</p>
 <h2 id="workspace-splitting"><a class="header" href="#workspace-splitting">Workspace splitting</a></h2>
 <p>By default the whole project is treated as a single workspace.</p>
 <p>For monorepos where indexing the whole graph is too slow, pass
-<code>--per-package-workspaces</code>. Discover then scopes to the saved file’s
-package + deps; rust-analyzer reloads when you jump to a different
-package. Caveat: <em>dependents</em> of the package you’re working on aren’t
+<code>--per-package-workspaces</code>. Discover then scopes to the packages of the
+files opened so far + deps; opening a file of another package adds it.
+Caveat: <em>dependents</em> of the package you’re working on aren’t
 indexed, so “find usages” can miss callers in other packages.</p>
 <p>Switch any time by re-running <code>setup</code> with or without the flag.</p>
 <h2 id="discovered-targets"><a class="header" href="#discovered-targets">Discovered targets</a></h2>
