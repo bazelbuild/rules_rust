@@ -1978,6 +1978,20 @@ def construct_arguments(
         map_each = map_flag,
     )
 
+    # Cargo caps the lints of every package the user cannot edit (registry and
+    # git dependencies) at `allow`, so lint flags only ever report on the
+    # user's own code:
+    # https://github.com/rust-lang/cargo/blob/0.101.0/src/compiler/mod.rs#L1219-L1232
+    # The closest equivalent here is a target outside the main repository.
+    #
+    # `--cap-lints` may be repeated and rustc honors the first one:
+    # https://github.com/rust-lang/rust/blob/1.85.0/compiler/rustc_session/src/config.rs#L1565-L1570
+    # https://github.com/rust-lang/rust/blob/1.85.0/compiler/rustc_session/src/config.rs#L1659
+    # The cap is added last so any flag above takes precedence
+    # (`--cap-lints=warn` is what `cargo -vv` uses).
+    if toolchain._cap_lints_in_external_repositories and ctx.label.repo_name:
+        rustc_flags.add("--cap-lints=allow")
+
     # Needed for bzlmod-aware runfiles resolution.
     env["REPOSITORY_NAME"] = ctx.label.repo_name
 

@@ -676,6 +676,7 @@ def _rust_toolchain_impl(ctx):
         _incompatible_do_not_include_link_inputs_in_rlib_compile_inputs = ctx.attr._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
+        _cap_lints_in_external_repositories = ctx.attr._cap_lints_in_external_repositories[BuildSettingInfo].value,
         _codegen_units = ctx.attr._codegen_units[BuildSettingInfo].value,
         _experimental_use_allocator_libraries_with_mangled_symbols = ctx.attr.experimental_use_allocator_libraries_with_mangled_symbols,
         _experimental_use_allocator_libraries_with_mangled_symbols_setting = ctx.attr._experimental_use_allocator_libraries_with_mangled_symbols_setting[BuildSettingInfo].value,
@@ -950,6 +951,9 @@ rust_toolchain = rule(
                 "Use `@rules_rust//rust/toolchain:current_xcode_config` for the Xcode Bazel selected."
             ),
             providers = [apple_common.XcodeVersionConfig],
+        ),
+        "_cap_lints_in_external_repositories": attr.label(
+            default = Label("//rust/settings:cap_lints_in_external_repositories"),
         ),
         "_codegen_units": attr.label(
             default = Label("//rust/settings:codegen_units"),
