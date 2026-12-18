@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-7ad8cbfd.js";
+            window.path_to_searchindex_js = "searchindex-6b641e19.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -1778,7 +1778,6 @@ same keys via plugin-specific config files.</p>
 <tr><th>Flag</th><th>Effect</th></tr>
 </thead>
 <tbody>
-<tr><td><code>--skip-proc-macro-server</code></td><td>Don’t manage the proc-macro key.</td></tr>
 <tr><td><code>--skip-rustfmt</code></td><td>Don’t manage the formatter key (use host rustfmt).</td></tr>
 <tr><td><code>--per-package-workspaces</code> / <code>--no-per-package-workspaces</code></td><td>Opt this developer in/out of per-package workspace splitting (see below).</td></tr>
 <tr><td><code>--clippy</code> / <code>--no-clippy</code></td><td>Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc’s.</td></tr>
@@ -1835,15 +1834,20 @@ server and the compiler which built the proc-macro crates in step.</p>
 <code>bazel clean</code> or a different <code>--output_base</code> costs a rebuild of a few symlinks
 and no setup step.</p>
 <h2 id="how-discovery-works"><a class="header" href="#how-discovery-works">How discovery works</a></h2>
-<p>Discovery reads the crate graph out of Bazel’s analysis phase with one
-<code>bazel cquery</code>: every crate reachable from the targets of interest, in every
-configuration it is reached in, from the <code>RustAnalyzerInfo</code> each crate rule
-provides. No action runs for that, and a crate which does not compile is
-still in the project. A rule which compiles a crate with the <code>rules_rust</code>
-compile action has nothing to add for that: the entry and its dependencies
-come from the action itself. Only a crate an aspect compiles needs help,
-since a query sees no provider of an aspect: the rule which collects such
-crates returns their <code>RustAnalyzerInfo</code>s in a <code>RustAnalyzerGroupInfo</code>, as
+<p>Discovery starts with a loading-phase <code>bazel query</code> which picks, among the
+targets of interest, the targets which compile Rust (the ones depending on
+the <code>rules_rust</code> process wrapper, whatever their rule is called) and the
+targets depending on one directly (wrappers such as <code>rust_wasm_bindgen</code>,
+which compile their crate in a configuration of their own). Nothing else the patterns match is ever
+analyzed. It then reads the crate graph out of Bazel’s analysis phase with
+one <code>bazel cquery</code>: every crate those targets reach, in every configuration
+it is reached in, from the <code>RustAnalyzerInfo</code> each crate rule provides. No
+action runs for that, and a crate which does not compile is still in the
+project. A rule which compiles a crate with the <code>rules_rust</code> compile action
+has nothing to add for that: the entry and its dependencies come from the
+action itself. Only a crate an aspect compiles needs help, since a query
+sees no provider of an aspect: the rule which collects such crates returns
+their <code>RustAnalyzerInfo</code>s in a <code>RustAnalyzerGroupInfo</code>, as
 <code>rust_prost_library</code> does. A <code>bazel build</code> then fetches only what
 rust-analyzer loads at runtime, the proc-macro dylibs, build script outputs
 and the sysroot, and it is skipped when the project needs none.</p>
@@ -1866,6 +1870,11 @@ the crate. It does not have to forward any provider or output group.</p>
 <p>A <code>rust_test(crate = ":lib")</code> and its library share a target and remain one
 crate, with the union of their dependencies and the test’s label for the
 codelens runnables.</p>
+<h2 id="the-proc-macro-server"><a class="header" href="#the-proc-macro-server">The proc-macro server</a></h2>
+<p>The server is never configured: rust-analyzer finds it in the sysroot
+(<code>libexec/rust-analyzer-proc-macro-srv</code>), where it matches the <code>rustc</code> which
+built the proc macros. <code>setup</code> removes the <code>rust-analyzer.procMacro.server</code>
+key an earlier release wrote.</p>
 <h2 id="troubleshooting"><a class="header" href="#troubleshooting">Troubleshooting</a></h2>
 <h3 id="symbols--deps-look-wrong"><a class="header" href="#symbols--deps-look-wrong">Symbols / deps look wrong</a></h3>
 <p>Restart rust-analyzer (or save a <code>BUILD</code> file). If that doesn’t fix
@@ -1904,9 +1913,9 @@ indexed, so “find usages” can miss callers in other packages.</p>
 <p>Switch any time by re-running <code>setup</code> with or without the flag.</p>
 <h2 id="discovered-targets"><a class="header" href="#discovered-targets">Discovered targets</a></h2>
 <p>Discovery resolves the package’s targets (<code>//pkg:all</code>), or <code>//...</code> for
-the whole workspace, with <code>bazel cquery</code> and reads the crate graph from
-the result. Targets tagged <code>manual</code> are included. Incompatible targets
-are skipped.</p>
+the whole workspace, with <code>bazel query</code>, keeps the targets which compile Rust and
+their direct dependents, and reads their crate graph with <code>bazel cquery</code>.
+Targets tagged <code>manual</code> are included. Incompatible targets are skipped.</p>
 <p>In a large or mixed-language workspace, limit whole-workspace discovery
 to the targets you edit:</p>
 <pre><code>bazel run @rules_rust//tools/rust_analyzer:setup -- --root-target-query='kind("rust_.* rule", //...)' vscode
