@@ -15,6 +15,12 @@ nightly_aspects_flags: &nightly_aspects_flags
   - "--//rust/toolchain/channel=nightly"
   - "--config=rustfmt"
   - "--config=clippy"
+# Pipelined compilation where the metadata action passes `-Zno-codegen`
+# instead of having rustc killed, which only nightly toolchains get.
+nightly_no_codegen_pipelining_flags: &nightly_no_codegen_pipelining_flags
+  - "--//rust/toolchain/channel=nightly"
+  - "--//rust/settings:pipelined_compilation"
+  - "--//rust/settings:experimental_use_no_codegen_for_pipelining"
 single_rust_channel_targets: &single_rust_channel_targets
   - "--"
   - "//..."
@@ -385,6 +391,37 @@ tasks:
     build_targets: *single_rust_channel_targets
     test_flags: *nightly_aspects_flags
     test_targets: *single_rust_channel_targets
+  ubuntu2204_nightly_no_codegen_pipelining:
+    name: "Nightly Pipelined Compilation With -Zno-codegen"
+    platform: ubuntu2204
+    build_flags: *nightly_no_codegen_pipelining_flags
+    build_targets: *default_linux_targets
+    test_flags: *nightly_no_codegen_pipelining_flags
+    test_targets: *default_linux_targets
+  rbe_ubuntu2204_nightly_no_codegen_pipelining:
+    name: "Nightly Pipelined Compilation With -Zno-codegen"
+    platform: rbe_ubuntu2204
+    shell_commands:
+      - sed -i 's/^# load("@bazel_ci_rules/load("@bazel_ci_rules/' WORKSPACE.bazel
+      - sed -i 's/^# rbe_preconfig/rbe_preconfig/' WORKSPACE.bazel
+    build_flags: *nightly_no_codegen_pipelining_flags
+    build_targets: *default_rbe_targets
+    test_flags: *nightly_no_codegen_pipelining_flags
+    test_targets: *default_rbe_targets
+  macos_nightly_no_codegen_pipelining:
+    name: "Nightly Pipelined Compilation With -Zno-codegen"
+    platform: macos_arm64
+    build_flags: *nightly_no_codegen_pipelining_flags
+    build_targets: *default_macos_targets
+    test_flags: *nightly_no_codegen_pipelining_flags
+    test_targets: *default_macos_targets
+  windows_nightly_no_codegen_pipelining:
+    name: "Nightly Pipelined Compilation With -Zno-codegen"
+    platform: windows
+    build_flags: *nightly_no_codegen_pipelining_flags
+    build_targets: *default_windows_targets
+    test_flags: *nightly_no_codegen_pipelining_flags
+    test_targets: *default_windows_targets
   ubuntu2204_rolling_with_aspects:
     name: "Rolling Bazel Version With Aspects"
     bazel: "rolling"

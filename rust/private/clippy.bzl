@@ -210,6 +210,19 @@ def rust_clippy_action(
         crate_info_dict["rustc_output"] = clippy_diagnostics_file
         crate_info = rust_common.create_crate_info(**crate_info_dict)
 
+    # Clippy writes a `.rmeta` to check the crate. Left to `--out-dir` it has the name of
+    # the one the crate's metadata action declares, which without a sandbox (Windows) is
+    # there already and read-only. The path is declared so its directory exists.
+    emit = ["dep-info", "metadata"]
+    clippy_rmeta = None
+    marker = output or success_marker or clippy_diagnostics_file
+    if crate_info.metadata and marker:
+        clippy_rmeta = ctx.actions.declare_file(
+            "_clippy_rmeta/{}/{}".format(marker.basename, crate_info.metadata.basename),
+            sibling = marker,
+        )
+        emit = ["dep-info", ("metadata", clippy_rmeta)]
+
     args, env = construct_arguments(
         depend_on_metadata = True,
         ctx = ctx,
@@ -230,7 +243,7 @@ def rust_clippy_action(
         out_dir = out_dir,
         build_env_files = build_env_files,
         build_flags_files = build_flags_files,
-        emit = ["dep-info", "metadata"],
+        emit = emit,
         skip_expanding_rustc_env = True,
         use_json_output = bool(clippy_diagnostics_file),
         error_format = error_format,
@@ -279,7 +292,7 @@ def rust_clippy_action(
     ctx.actions.run(
         executable = process_wrapper,
         inputs = compile_inputs,
-        outputs = outputs + [x for x in [clippy_diagnostics_file] if x],
+        outputs = outputs + [x for x in [clippy_diagnostics_file, clippy_rmeta] if x],
         env = env,
         tools = [clippy_toolchain.clippy_driver],
         arguments = args.all,

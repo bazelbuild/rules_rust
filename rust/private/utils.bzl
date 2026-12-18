@@ -804,6 +804,43 @@ def can_use_metadata_for_pipelining(toolchain, crate_type):
     return toolchain._pipelined_compilation and \
            crate_type in ("rlib", "lib")
 
+# The oldest release whose nightly toolchain is known to write, with `-Zno-codegen`, the `.rmeta`
+# of a full build. Checked against `1.85.0-nightly (a47555110 2024-11-22)`.
+_NO_CODEGEN_MIN_NIGHTLY_VERSION = (1, 85, 0)
+
+def metadata_uses_no_codegen(toolchain, crate_type):
+    """Does the metadata action of this crate run rustc with `-Zno-codegen`?
+
+    With `-Zno-codegen` rustc writes the same `.rmeta` as a full build and exits, so it does
+    not have to be killed. That needs `experimental_use_no_codegen_for_pipelining` and a
+    toolchain which accepts the flag and is known to behave this way.
+
+    The flag only stops before codegen for `lib` and `rlib` crates: a `dylib` or `proc-macro`
+    still links and a `cdylib` or `staticlib` is still written in full.
+
+    Args:
+        toolchain (toolchain): The rust toolchain
+        crate_type (String): one of lib|rlib|dylib|staticlib|cdylib|proc-macro
+
+    Returns:
+        bool: whether the metadata action passes `-Zno-codegen`.
+    """
+    if not toolchain._experimental_use_no_codegen_for_pipelining:
+        return False
+    if crate_type not in ("rlib", "lib"):
+        return False
+
+    # `-Zno-codegen` is unstable, so only nightly accepts it. Once rustc has a stable
+    # spelling, the release which ships it is the floor for the other channels.
+    if toolchain.channel != "nightly":
+        return False
+
+    # A toolchain which does not say what it is keeps the action which kills rustc.
+    version = toolchain.version_semver
+    if not version:
+        return False
+    return (version.major, version.minor, version.patch) >= _NO_CODEGEN_MIN_NIGHTLY_VERSION
+
 def crate_root_src(name, crate_name, srcs, crate_type):
     """Determines the source file for the crate root, should it not be specified in `attr.crate_root`.
 

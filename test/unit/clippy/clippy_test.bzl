@@ -112,6 +112,25 @@ def _clippy_aspect_uses_dep_metadata_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _clippy_aspect_writes_own_rmeta_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+
+    # Without a sandbox the `.rmeta` of the metadata action is already there, read-only.
+    clippy_action = _find_clippy_action(target.actions)
+    metadata = [a for a in target.actions if a.mnemonic == "RustcMetadata"][0].outputs.to_list()
+    emitted = [a for a in clippy_action.argv if a.startswith("--emit=metadata=")]
+    asserts.equals(env, 1, len(emitted))
+    asserts.true(env, "/_clippy_rmeta/" in emitted[0], "Expected clippy to emit its own .rmeta: {}".format(emitted))
+    asserts.equals(env, [], [f for f in clippy_action.outputs.to_list() if f in metadata])
+    asserts.false(
+        env,
+        any([emitted[0].endswith("=" + f.path) for f in metadata]),
+        "Expected clippy not to write the .rmeta of the metadata action: {}".format(emitted),
+    )
+
+    return analysistest.end(env)
+
 def make_clippy_aspect_unittest(impl, **kwargs):
     return analysistest.make(
         impl,
@@ -132,6 +151,13 @@ clippy_aspect_with_explicit_flags_test = make_clippy_aspect_unittest(
 
 clippy_aspect_uses_dep_metadata_test = make_clippy_aspect_unittest(
     _clippy_aspect_uses_dep_metadata_test_impl,
+    config_settings = {
+        str(Label("//rust/settings:pipelined_compilation")): True,
+    },
+)
+
+clippy_aspect_writes_own_rmeta_test = make_clippy_aspect_unittest(
+    _clippy_aspect_writes_own_rmeta_test_impl,
     config_settings = {
         str(Label("//rust/settings:pipelined_compilation")): True,
     },
@@ -224,6 +250,11 @@ def clippy_test_suite(name):
         target_under_test = Label("//test/clippy:ok_binary_with_dep"),
     )
 
+    clippy_aspect_writes_own_rmeta_test(
+        name = "clippy_aspect_writes_own_rmeta_test",
+        target_under_test = Label("//test/clippy:ok_library"),
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -237,5 +268,6 @@ def clippy_test_suite(name):
             ":clippy_aspect_with_clippy_error_format_test",
             ":clippy_aspect_with_output_diagnostics_test",
             ":clippy_aspect_uses_dep_metadata_test",
+            ":clippy_aspect_writes_own_rmeta_test",
         ],
     )
