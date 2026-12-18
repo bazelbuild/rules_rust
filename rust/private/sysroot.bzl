@@ -108,9 +108,23 @@ symlinks under a nested package root.
 `rust_toolchain` has generated its sysroot this way since #1119, passed it
 as `--sysroot` since #2223 and done so by default since #2277. Companion
 toolchains derive theirs from it with `derive_sysroot`.
+
+One tool is copied into the tree rather than symlinked. On macOS
+`rust-objcopy` loads `libLLVM.dylib` from `lib/rustlib/<host>/lib`, which only
+the `llvm-tools` component fills, while the `rustc` component has the library
+in `lib/`. A copy of the tool has its real file in the generated tree, so the
+library can be placed beside it there. See `install_sysroot_bin`.
 """
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("//rust/private:common.bzl", "rust_common")
+
+# Whether `ctx.actions.expand_template` reproduces a binary file. Bazel 8.0.0
+# began to read and write templates as raw bytes. Before that a template was
+# decoded as UTF-8, which replaces every byte sequence that is not valid UTF-8.
+# `bazel_features` has no flag for this, so this is one for another change in
+# the same release. `//test/unit/sysroot_bin` fails if the two ever disagree.
+EXPAND_TEMPLATE_KEEPS_BYTES = bazel_features.apple.xcode_config_migrated
 
 def companion_rust_toolchain_attrs(tool):
     """The attributes tying a companion toolchain to a `rust_toolchain`.
@@ -278,31 +292,58 @@ def symlink_sysroot_tree(*, ctx, name, target, target_files = None, declared = N
 
     return depset(tree_files)
 
-def symlink_sysroot_bin(*, ctx, name, directory, target):
-    """Create an executable symlink to a target file.
+def install_sysroot_bin(*, ctx, name, directory, target, copy = False, symlink_fallback = False):
+    """Place an executable in a generated sysroot.
+
+    The file is a symlink to `target` unless `copy` is set.
+
+    dyld resolves `@loader_path` from the real location of an executable, so a
+    tool that loads a library relative to itself only finds one placed in the
+    sysroot when the tool is a real file there. Such a tool has to be copied.
 
     Args:
         ctx (ctx): The rule's context object.
         name (str): A common name for the output directory.
         directory (str): The directory under `name` to put the file in.
-        target (File): A File object to symlink to.
+        target (File): A File object to place in the sysroot.
+        copy (bool): Whether the file is to be a copy of `target`.
+        symlink_fallback (bool): What to do when `copy` is set and this Bazel
+            cannot copy a binary: symlink `target` if `True`, fail otherwise.
 
     Returns:
-        File: A newly generated symlink file.
+        File: The newly generated file.
     """
-    symlink = ctx.actions.declare_file("{}/{}/{}".format(
+    output = ctx.actions.declare_file("{}/{}/{}".format(
         name,
         directory,
         target.basename,
     ))
 
-    ctx.actions.symlink(
-        output = symlink,
-        target_file = target,
-        is_executable = True,
-    )
+    if copy and not EXPAND_TEMPLATE_KEEPS_BYTES:
+        if not symlink_fallback:
+            fail("{}: {} has to be copied into the sysroot, which needs Bazel 8 or later.".format(
+                ctx.label,
+                target.short_path,
+            ))
+        copy = False
 
-    return symlink
+    if copy:
+        # A template expansion with nothing to substitute copies the file and
+        # needs no tool on the execution platform.
+        ctx.actions.expand_template(
+            output = output,
+            template = target,
+            substitutions = {},
+            is_executable = True,
+        )
+    else:
+        ctx.actions.symlink(
+            output = output,
+            target_file = target,
+            is_executable = True,
+        )
+
+    return output
 
 def derive_sysroot(*, ctx, name, base_path, base_files, bins):
     """Lay out a sysroot under `name` that mirrors another one and adds tools to its `bin/`.
@@ -334,7 +375,7 @@ def derive_sysroot(*, ctx, name, base_path, base_files, bins):
     prefix = base_path + "/"
     added = {}
     for binary in bins:
-        added[binary.basename] = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = binary)
+        added[binary.basename] = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = binary)
     replaced = {"bin/" + basename: True for basename in added}
 
     files = list(added.values())

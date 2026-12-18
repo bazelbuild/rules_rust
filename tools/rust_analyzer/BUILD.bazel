@@ -129,7 +129,6 @@ rust_binary(
     rustc_env = {
         "LAUNCHER_RLOCATIONPATH": "$(rlocationpath :launcher_opt)",
         "RUSTFMT_RLOCATIONPATH": "$(RUSTFMT_RLOCATIONPATH)",
-        "RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH": "$(RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH)",
         "RUST_ANALYZER_RLOCATIONPATH": "$(RUST_ANALYZER_RLOCATIONPATH)",
     },
     toolchains = [

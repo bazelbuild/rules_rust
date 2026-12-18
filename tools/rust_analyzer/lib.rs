@@ -317,20 +317,65 @@ pub const FLYCHECK_BINARY_FILENAME: &str = "flycheck.exe";
 
 pub const DISCOVER_BINARY_FILENAME: &str = "discover_bazel_rust_project.exe";
 
-/// The target describing the resolved `rust_analyzer_toolchain`'s sysroot,
-/// built along with the crate specs. Its output group lays the sysroot out
-/// in the output base the discovery build runs in, so the paths in the
-/// description are valid there, whatever happened to the output base the
-/// tools were set up from since.
+/// The target describing the resolved `rust_analyzer_toolchain`'s sysroot.
+/// Its `RustAnalyzerToolchainInfo` comes out of the query with the crates,
+/// and its output group lays the sysroot out in the output base the query
+/// ran against, so the paths in the description are valid there, whatever
+/// happened to the output base the tools were set up from since.
 const TOOLCHAIN_TARGET: &str = "//rust/private:rust_analyzer_detect_sysroot";
 
-/// Output group of [`TOOLCHAIN_TARGET`] holding the description and the
-/// sysroot. Must match `rust_analyzer_detect_sysroot` in
-/// `rust/private/rust_analyzer.bzl`.
-const TOOLCHAIN_OUTPUT_GROUP: &str = "rust_analyzer_toolchain";
+/// The output groups of `rust_analyzer_aspect` and [`TOOLCHAIN_TARGET`]
+/// holding what rust-analyzer loads at runtime: proc-macro dylibs, build
+/// script output directories, generated sources and the sysroot. Only
+/// these are built; the crate graph itself needs no build.
+const ARTIFACT_OUTPUT_GROUPS: &str =
+    "rust_analyzer_proc_macro_dylib,rust_analyzer_src,rust_generated_srcs,rust_analyzer_toolchain";
 
-/// Suffix of the description file in [`TOOLCHAIN_OUTPUT_GROUP`].
-const TOOLCHAIN_INFO_SUFFIX: &str = ".rust_analyzer_toolchain.json";
+/// The `--starlark:file` of the discovery query: one JSON line per
+/// configured target carrying a `RustAnalyzerInfo` (its `spec`, the
+/// crate's `rust-project.json` entry) or a `RustAnalyzerToolchainInfo`,
+/// an empty line for anything else. Provider keys are matched by suffix
+/// since their prefix is the canonical repository name of `rules_rust`.
+const CQUERY_FORMAT: &str = r#"
+def format(target):
+    ps = providers(target)
+    if not ps:
+        return ""
+    lines = []
+    for key, value in ps.items():
+        if key.endswith("%RustAnalyzerInfo"):
+            lines.append(json.encode({"crate": value.spec}))
+        elif key.endswith("%RustAnalyzerGroupInfo"):
+            # Crates an aspect compiled have no target for a query to
+            # list, so the rule collecting them returns their entries. The
+            # infos of a rules_rust predating the entry have none.
+            specs = [getattr(info, "spec", None) for info in value.deps]
+            lines.extend([json.encode({"crate": spec}) for spec in specs if spec])
+        elif key.endswith("%RustAnalyzerToolchainInfo"):
+            lines.append(json.encode({"toolchain": {
+                "sysroot": value.sysroot,
+                "sysroot_src": value.sysroot_src,
+                "version": value.version,
+                "target": getattr(value, "target", ""),
+            }}))
+    if target.label.name == "rust_analyzer_detect_sysroot" and not lines:
+        # The toolchain target of a rules_rust predating this query.
+        lines.append(json.encode({"outdated_rules": True}))
+    return "\n".join(lines)
+"#;
+
+/// A line of the discovery query.
+#[derive(Debug, Deserialize)]
+enum DiscoveryEntry {
+    #[serde(rename = "crate")]
+    Crate(Box<CrateSpec>),
+    #[serde(rename = "toolchain")]
+    Toolchain(ToolchainInfo),
+    /// The toolchain target described nothing: the `rules_rust` of the
+    /// checkout predates the query.
+    #[serde(rename = "outdated_rules")]
+    OutdatedRules(bool),
+}
 
 /// `dirname(current_exe())`. Uses `current_exe` not `argv[0]` because
 /// the install is a real `fs::copy` — the runfiles crate's
@@ -344,6 +389,18 @@ pub fn install_dir() -> anyhow::Result<Utf8PathBuf> {
         .map_err(|p| anyhow::anyhow!("install dir is not valid UTF-8: {}", p.display()))
 }
 
+/// Generate the project for `targets`.
+///
+/// A loading-phase `bazel query` first picks the targets compiling Rust among
+/// `targets`, so that nothing else in the patterns is ever analyzed. The
+/// crate graph is then read out of the analysis phase with `bazel cquery`:
+/// every crate those targets reach, in every configuration it is reached
+/// in, including crates which do not compile. A `bazel build` then fetches
+/// only the artifacts rust-analyzer loads at runtime, and a failure there
+/// degrades a crate's analysis instead of dropping it. All run against
+/// `output_base`. `bazel_args` are the user's and go to every command;
+/// `build_settings` are the analyzer server's (see
+/// [`analyzer_build_settings`]) and go to the commands which configure.
 #[allow(clippy::too_many_arguments)]
 pub fn generate_rust_project(
     bazel: &Utf8Path,
@@ -352,64 +409,109 @@ pub fn generate_rust_project(
     execution_root: &Utf8Path,
     bazel_startup_options: &[String],
     bazel_args: &[String],
+    build_settings: &[String],
     rules_rust_name: &str,
     targets: &[String],
 ) -> anyhow::Result<RustProject> {
-    // Discover specs as a build side-effect via BEP. Replaces a
-    // separate `bazel aquery` — the dominant cost in a large monorepo.
-    let bep_file = output_base.join(format!("rules_rust_ra_bep_{}.json", std::process::id()));
-    let _bep_cleanup = RemoveOnDrop(bep_file.clone());
-
-    // The sysroot description joins the targets in a pattern file, which
-    // takes labels and patterns alike, negative ones included, where the
-    // command line refuses a target next to `--target_pattern_file`.
-    let target_file = output_base.join(format!("rules_rust_ra_targets_{}.txt", std::process::id()));
-    let _target_file_cleanup = RemoveOnDrop(target_file.clone());
-    let mut patterns = vec![format!("{rules_rust_name}{TOOLCHAIN_TARGET}")];
-    patterns.extend(targets.iter().cloned());
-    let target_args = write_target_pattern_file(&target_file, &patterns)?;
-
-    let build = generate_crate_info(
+    let configuring_args: Vec<String> = bazel_args.iter().chain(build_settings).cloned().collect();
+    let labels = query_rust_targets(
         bazel,
         output_base,
         workspace,
         bazel_startup_options,
         bazel_args,
         rules_rust_name,
-        &target_args,
-        &bep_file,
+        targets,
+    )?;
+    log::info!("{} Rust targets in {:?}", labels.len(), targets);
+
+    let query = discovery_query(rules_rust_name, &labels);
+    let run = run_cquery(
+        bazel,
+        output_base,
+        workspace,
+        bazel_startup_options,
+        &configuring_args,
+        &query,
     )?;
 
-    let spec_paths = match bep::parse_spec_paths(&bep_file, execution_root) {
-        Ok(paths) => paths,
-        // Missing/partial BEP usually means the build failed; surface
-        // that rather than the parse error.
-        Err(_) if !build.success => {
-            bail!(
-                "bazel build failed and produced no usable output:\n{}",
-                build.stderr
-            )
-        }
-        Err(e) => return Err(e).with_context(|| format!("parsing BEP file {bep_file}")),
-    };
-    if assess_discovery(build.success, spec_paths.len(), &build.stderr)? {
+    // Sorted and deduplicated: a wrapper forwarding its crate's info
+    // prints the same entry twice.
+    let mut lines: Vec<String> = run
+        .stdout
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(str::to_owned)
+        .collect();
+    lines.sort();
+    lines.dedup();
+    if lines.is_empty() && !run.success {
+        bail!(
+            "bazel cquery failed and described no crates:\n{}",
+            run.stderr
+        );
+    }
+    if !run.success {
         log::warn!(
-            "some targets failed to build; the rust-analyzer project may be \
+            "some targets failed to analyze; the rust-analyzer project may be \
              incomplete. Run `bazel build //...` to see the errors."
         );
     }
-    log::info!("discovered {} crate spec files via BEP", spec_paths.len());
 
-    let toolchain_info_raw = read_toolchain_info(&bep_file, execution_root, &build)?;
+    let mut crate_specs = Vec::new();
+    let mut toolchain: Option<ToolchainInfo> = None;
+    for line in &lines {
+        let entry: DiscoveryEntry =
+            deserialize_with_substitution(line, output_base, workspace, execution_root)
+                .with_context(|| format!("deserializing the discovery entry {line}"))?;
+        match entry {
+            DiscoveryEntry::Crate(spec) => crate_specs.push(*spec),
+            DiscoveryEntry::Toolchain(info) => {
+                if toolchain.is_none() {
+                    toolchain = Some(info);
+                }
+            }
+            DiscoveryEntry::OutdatedRules(outdated) => {
+                if outdated {
+                    bail!(
+                        "the `rules_rust` of this checkout predates the installed rust-analyzer \
+                         tools, and does not describe its crates in a way they read. Run \
+                         `bazel run @rules_rust//tools/rust_analyzer:setup -- <editor>` in this \
+                         checkout to install the tools matching it."
+                    )
+                }
+            }
+        }
+    }
+    let Some(toolchain_info) = toolchain else {
+        bail!(
+            "the discovery query described no rust-analyzer toolchain (`{TOOLCHAIN_TARGET}`). \
+             Is a `rust_analyzer_toolchain` registered for the host platform?\n{}",
+            run.stderr
+        )
+    };
+    log::info!("discovered {} crate entries", crate_specs.len());
 
-    let spec_contents = read_specs(&spec_paths)?;
+    let crate_specs = consolidate_crate_specs(crate_specs)?;
 
-    let toolchain_info: ToolchainInfo =
-        deserialize_with_substitution(&toolchain_info_raw, output_base, workspace, execution_root)
-            .context("parsing the toolchain info JSON")?;
-
-    let crate_specs =
-        parse_and_consolidate(&spec_contents, output_base, workspace, execution_root)?;
+    // The artifacts rust-analyzer loads, and the sysroot. Built in the
+    // same server the query ran against, so the analysis is already done;
+    // only the actions still missing run. Runs before the cache is
+    // consulted since a `bazel clean` removes the artifacts, not the cache.
+    let needs_artifacts = crate_specs.iter().any(|spec| {
+        spec.proc_macro_dylib_path.is_some()
+            || spec.env.contains_key("OUT_DIR")
+            || spec.root_module.starts_with(execution_root.as_str())
+    });
+    build_artifacts(
+        bazel,
+        output_base,
+        workspace,
+        bazel_startup_options,
+        &configuring_args,
+        rules_rust_name,
+        if needs_artifacts { &labels } else { &[] },
+    );
 
     let launcher_dir = std::env::var(LAUNCHER_DIR_ENV_VAR).unwrap_or_default();
 
@@ -506,63 +608,129 @@ fn report_diagnostics(output_base: &Utf8Path, crate_specs: &std::collections::BT
     }
 }
 
-/// The description of the `rust_analyzer_toolchain` sysroot the discovery
-/// build wrote, found through the BEP like the crate specs.
-fn read_toolchain_info(
-    bep_file: &Utf8Path,
-    execution_root: &Utf8Path,
-    build: &DiscoveryBuild,
-) -> anyhow::Result<String> {
-    let paths = bep::parse_output_group_paths(bep_file, TOOLCHAIN_OUTPUT_GROUP, execution_root)
-        .with_context(|| format!("parsing BEP file {bep_file}"))?;
-    let Some(path) = paths
+/// The process wrappers every rustc action runs through. A rule which
+/// compiles a crate with `rules_rust` depends on one through an implicit
+/// attribute, which a loading-phase query sees.
+const PROCESS_WRAPPERS: [&str; 2] = [
+    "//util/process_wrapper:process_wrapper",
+    "//util/process_wrapper:bootstrap_process_wrapper",
+];
+
+/// The `bazel query` expression selecting the targets discovery starts
+/// from among `targets`: the targets of the rules which compile a crate,
+/// whatever they are called, and the targets depending on one directly.
+/// The latter are the wrappers which reach their crate in a configuration
+/// of their own, as `rust_wasm_bindgen` does behind its transition; a crate
+/// built for wasm32 alone would otherwise be missing. Everything else a
+/// pattern matches, images, Python, `genquery`s, is never analyzed.
+/// Patterns starting with `-` are excluded, as on a `bazel build` command
+/// line.
+fn targets_query(rules_rust: &str, targets: &[String]) -> anyhow::Result<String> {
+    let (negatives, positives): (Vec<&str>, Vec<&str>) = targets
         .iter()
-        .find(|path| path.as_str().ends_with(TOOLCHAIN_INFO_SUFFIX))
-    else {
-        bail!(
-            "the discovery build produced no rust-analyzer toolchain description \
-             (`{TOOLCHAIN_TARGET}` in output group `{TOOLCHAIN_OUTPUT_GROUP}`). Is a \
-             `rust_analyzer_toolchain` registered for the host platform?\n{}",
-            build.stderr
-        )
-    };
-    fs::read_to_string(path).with_context(|| format!("reading toolchain info {path}"))
+        .map(String::as_str)
+        .partition(|target| target.starts_with('-'));
+    if positives.is_empty() {
+        bail!("no targets to discover (got {targets:?})");
+    }
+    let mut pattern = positives.join(" + ");
+    if !negatives.is_empty() {
+        let excluded = negatives
+            .iter()
+            .map(|target| &target[1..])
+            .collect::<Vec<_>>()
+            .join(" + ");
+        pattern = format!("({pattern}) - ({excluded})");
+    }
+    let process_wrappers = PROCESS_WRAPPERS
+        .iter()
+        .map(|label| format!("{rules_rust}{label}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    // `rdeps` searches the dependencies of the patterns too, so the targets
+    // which compile are narrowed back to the patterns.
+    let compiling = format!("rdeps({pattern}, set({process_wrappers}), 1) intersect ({pattern})");
+    Ok(format!("rdeps({pattern}, {compiling}, 1)"))
 }
 
-fn read_specs(spec_paths: &[Utf8PathBuf]) -> anyhow::Result<Vec<(Utf8PathBuf, String)>> {
-    spec_paths
-        .iter()
-        .map(|p| {
-            let content =
-                fs::read_to_string(p).with_context(|| format!("reading crate spec {p}"))?;
-            Ok((p.clone(), content))
-        })
-        .collect()
+/// The `bazel cquery` expression describing `labels`: their transitive
+/// dependencies, in every configuration, plus the toolchain target.
+fn discovery_query(rules_rust: &str, labels: &[String]) -> String {
+    let toolchain = format!("{rules_rust}{TOOLCHAIN_TARGET}");
+    if labels.is_empty() {
+        return toolchain;
+    }
+    format!("deps(set({})) + {toolchain}", labels.join(" "))
 }
 
-fn parse_and_consolidate(
-    spec_contents: &[(Utf8PathBuf, String)],
+/// The targets compiling Rust among `targets`, from a loading-phase `bazel
+/// query`: no target is configured, so a pattern such as `//...` costs
+/// package loading only, and the targets of other rules are never analyzed
+/// by the commands which follow.
+fn query_rust_targets(
+    bazel: &Utf8Path,
     output_base: &Utf8Path,
     workspace: &Utf8Path,
-    execution_root: &Utf8Path,
-) -> anyhow::Result<std::collections::BTreeSet<CrateSpec>> {
-    let crate_specs = spec_contents
-        .iter()
-        .map(|(path, content)| {
-            deserialize_with_substitution::<CrateSpec>(
-                content,
-                output_base,
-                workspace,
-                execution_root,
-            )
-            .with_context(|| format!("deserializing crate spec {path}"))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    consolidate_crate_specs(crate_specs)
+    bazel_startup_options: &[String],
+    bazel_args: &[String],
+    rules_rust: &str,
+    targets: &[String],
+) -> anyhow::Result<Vec<String>> {
+    let query = targets_query(rules_rust, targets)?;
+    log::info!("running bazel query for the Rust targets...");
+    log::debug!("query: {query}");
+    let mut command = bazel_command(bazel, Some(workspace), Some(output_base));
+    command
+        .args(bazel_startup_options)
+        .arg("query")
+        .args(bazel_args)
+        // The output is captured and only shown with an error, which
+        // progress lines would bury.
+        .arg("--noshow_progress")
+        .arg("--keep_going")
+        .arg("--output=label")
+        .arg("--order_output=no")
+        .arg("--")
+        .arg(&query);
+    let run = run_bazel(command)?;
+    let mut labels: Vec<String> = run
+        .stdout
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("//") || line.starts_with('@'))
+        .map(str::to_owned)
+        .collect();
+    labels.sort();
+    labels.dedup();
+    if labels.is_empty() && !run.success {
+        bail!("bazel query found no Rust targets:\n{}", run.stderr);
+    }
+    if !run.success {
+        log::warn!(
+            "some packages failed to load; the rust-analyzer project may be \
+             incomplete. Run `bazel query //...` to see the errors."
+        );
+    }
+    Ok(labels)
 }
 
-/// Best-effort removal of a temporary file when dropped.
-pub struct RemoveOnDrop(pub Utf8PathBuf);
+/// Write `labels` and the toolchain target one per line for
+/// `--target_pattern_file`.
+fn write_target_pattern_file(
+    path: &Utf8Path,
+    rules_rust: &str,
+    labels: &[String],
+) -> anyhow::Result<()> {
+    let mut content = format!("{rules_rust}{TOOLCHAIN_TARGET}\n");
+    for label in labels {
+        content.push_str(label);
+        content.push('\n');
+    }
+    fs::write(path, content).with_context(|| format!("writing the target pattern file {path}"))
+}
+
+/// Best-effort cleanup of a temporary file.
+struct RemoveOnDrop(Utf8PathBuf);
 impl Drop for RemoveOnDrop {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
@@ -600,150 +768,146 @@ pub fn bazel_info(
     Ok(info_map)
 }
 
-/// The `bazel query` expression that selects the targets discover builds.
+/// The target pattern whole-workspace discovery starts from, unless the
+/// user's `root_target_query` replaces it.
 ///
 /// `root_target_query` replaces [`ROOT_TARGET_PATTERN`] only; package
-/// patterns are queried as-is.
-pub fn discovery_query(pattern: &str, root_target_query: Option<&str>) -> String {
+/// patterns are kept as they are.
+pub fn apply_root_target_query(pattern: &str, root_target_query: Option<&str>) -> String {
     match root_target_query.map(str::trim) {
         Some(query) if pattern == ROOT_TARGET_PATTERN && !query.is_empty() => query.to_owned(),
         _ => pattern.to_owned(),
     }
 }
 
-/// Runs `bazel query` and returns the matched labels.
-///
-/// Unlike a `bazel build` target pattern, a query keeps targets tagged
-/// `manual`. Partial results from `--keep_going` (exit code 3) are kept.
-pub fn query_targets(
-    bazel: &Utf8Path,
-    workspace: &Utf8Path,
-    output_base: &Utf8Path,
-    bazel_startup_options: &[String],
-    query: &str,
-) -> anyhow::Result<Vec<String>> {
-    log::info!("running bazel query {query}");
-    let output = bazel_command(bazel, Some(workspace), Some(output_base))
-        .args(bazel_startup_options)
-        .arg("query")
-        .arg("--keep_going")
-        .arg("--output=label")
-        .arg(query)
-        .output()
-        .context("running bazel query")?;
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let labels = parse_query_labels(&String::from_utf8_lossy(&output.stdout));
-    match output.status.code() {
-        Some(0) | Some(3) if !labels.is_empty() => {
-            if output.status.code() == Some(3) {
-                log::warn!("bazel query `{query}` returned partial results:\n{stderr}");
-            }
-            log::info!("bazel query matched {} targets", labels.len());
-            Ok(labels)
-        }
-        Some(0) => bail!("bazel query `{query}` matched no targets"),
-        _ => bail!(
-            "bazel query `{query}` failed ({:?}):\n{stderr}",
-            output.status
-        ),
-    }
-}
-
-/// Labels from `bazel query --output=label` stdout.
-fn parse_query_labels(stdout: &str) -> Vec<String> {
-    stdout
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Writes `labels` to a `--target_pattern_file` and returns the build
-/// args that read it.
-///
-/// Explicit labels make Bazel fail on incompatible targets, so the args
-/// also skip those, as `//...` does.
-pub fn write_target_pattern_file(
-    path: &Utf8Path,
-    labels: &[String],
-) -> anyhow::Result<Vec<String>> {
-    let mut content = labels.join("\n");
-    content.push('\n');
-    fs::write(path, content).with_context(|| format!("writing target pattern file {path}"))?;
-    Ok(vec![
-        format!("--target_pattern_file={path}"),
-        "--skip_incompatible_explicit_targets".to_owned(),
-    ])
-}
-
-/// Result of the discovery build. With `--keep_going` a non-`success` exit
-/// isn't fatal — the caller proceeds if the BEP still yielded specs.
-struct DiscoveryBuild {
+/// The outcome of a Bazel command. With `--keep_going` a non-`success`
+/// exit isn't fatal — the caller proceeds with whatever was produced.
+struct BazelRun {
     success: bool,
+    stdout: String,
     stderr: String,
 }
 
+fn run_bazel(mut command: Command) -> anyhow::Result<BazelRun> {
+    let output = command
+        .output()
+        .with_context(|| format!("invoking {:?}", command.get_program()))?;
+    Ok(BazelRun {
+        success: output.status.success(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    })
+}
+
+/// Run the discovery query. Analysis only: no action executes, and a crate
+/// whose own compilation would fail is described all the same.
+fn run_cquery(
+    bazel: &Utf8Path,
+    output_base: &Utf8Path,
+    workspace: &Utf8Path,
+    bazel_startup_options: &[String],
+    bazel_args: &[String],
+    query: &str,
+) -> anyhow::Result<BazelRun> {
+    log::info!("running bazel cquery for the crate graph...");
+    log::debug!("query: {query}");
+
+    let format_file = Utf8PathBuf::try_from(std::env::temp_dir())
+        .context("$TMPDIR was not valid UTF-8")?
+        .join(format!("rules_rust_ra_format_{}.bzl", std::process::id()));
+    fs::write(&format_file, CQUERY_FORMAT)
+        .with_context(|| format!("writing the cquery format {format_file}"))?;
+    let _cleanup = RemoveOnDrop(format_file.clone());
+
+    // The expression names every Rust target; a file keeps it off the
+    // command line, whose length Windows limits.
+    let query_file = format_file.with_extension("query");
+    fs::write(&query_file, query).with_context(|| format!("writing the query {query_file}"))?;
+    let _query_cleanup = RemoveOnDrop(query_file.clone());
+
+    let mut command = bazel_command(bazel, Some(workspace), Some(output_base));
+    command
+        .args(bazel_startup_options)
+        .arg("cquery")
+        .args(bazel_args)
+        // The output is captured and only shown with an error, which
+        // progress lines would bury.
+        .arg("--noshow_progress")
+        // Don't let one broken target abort discovery for the whole
+        // workspace; the caller decides if the partial result is usable.
+        .arg("--keep_going")
+        .arg("--output=starlark")
+        .arg(format!("--starlark:file={format_file}"))
+        .arg(format!("--query_file={query_file}"));
+    let run = run_bazel(command)?;
+    if run.success {
+        log::info!("bazel cquery finished");
+    }
+    Ok(run)
+}
+
+/// Build what rust-analyzer loads at runtime, best-effort: the sysroot of
+/// the toolchain target and, when `labels` is not empty, the proc-macro
+/// dylibs, build script outputs and generated sources of `labels`'
+/// crates. Failures leave the affected crates without those artifacts and
+/// are reported, not fatal.
 #[allow(clippy::too_many_arguments)]
-fn generate_crate_info(
+fn build_artifacts(
     bazel: &Utf8Path,
     output_base: &Utf8Path,
     workspace: &Utf8Path,
     bazel_startup_options: &[String],
     bazel_args: &[String],
     rules_rust: &str,
-    target_args: &[String],
-    bep_file: &Utf8Path,
-) -> anyhow::Result<DiscoveryBuild> {
-    log::info!("running bazel build with BEP discovery...");
-    log::debug!(
-        "Building rust_analyzer_crate_spec files with {:?}",
-        target_args
-    );
+    labels: &[String],
+) {
+    log::info!("running bazel build for the artifacts rust-analyzer loads...");
 
-    let output = bazel_command(bazel, Some(workspace), Some(output_base))
+    let Ok(temp_dir) = Utf8PathBuf::try_from(std::env::temp_dir()) else {
+        log::warn!("$TMPDIR was not valid UTF-8; skipping the artifact build");
+        return;
+    };
+    let pattern_file = temp_dir.join(format!("rules_rust_ra_targets_{}.txt", std::process::id()));
+    if let Err(e) = write_target_pattern_file(&pattern_file, rules_rust, labels) {
+        log::warn!("{e:#}; skipping the artifact build");
+        return;
+    }
+    let _cleanup = RemoveOnDrop(pattern_file.clone());
+
+    let mut command = bazel_command(bazel, Some(workspace), Some(output_base));
+    command
         .args(bazel_startup_options)
         .arg("build")
         .args(bazel_args)
         .arg(KEEP_CONVENIENCE_SYMLINKS)
-        // Don't let one broken target abort discovery for the whole
-        // workspace; the caller decides if the partial result is usable.
+        // The output is captured and only shown with an error, which
+        // progress lines would bury.
+        .arg("--noshow_progress")
         .arg("--keep_going")
         .arg("--norun_validations")
         // The requested output groups of the top-level targets are all
         // that has to be on disk; intermediate outputs of a remote build
         // can stay remote.
         .arg("--remote_download_toplevel")
+        // The labels are explicit; the ones incompatible with the host
+        // platform are described in their own configurations, not built.
+        .arg("--skip_incompatible_explicit_targets")
         .arg(format!(
             "--aspects={rules_rust}//rust:defs.bzl%rust_analyzer_aspect"
         ))
-        .arg(format!("--output_groups=rust_analyzer_crate_spec,rust_generated_srcs,rust_analyzer_proc_macro_dylib,rust_analyzer_src,{TOOLCHAIN_OUTPUT_GROUP}"))
-        .arg(format!("--build_event_json_file={bep_file}"))
-        // Make BEP report URIs whether or not the file lives in the local
-        // execution root, so bep.rs has a consistent shape to parse.
-        .arg("--build_event_publish_all_actions")
-        .args(target_args)
-        .output()?;
-
-    let success = output.status.success();
-    if success {
-        log::info!("bazel build finished");
-    }
-
-    Ok(DiscoveryBuild {
-        success,
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    })
-}
-
-/// `Ok(true)` = usable but some targets failed (caller warns); `Ok(false)` =
-/// clean; `Err` = nothing usable was produced.
-fn assess_discovery(success: bool, spec_count: usize, stderr: &str) -> anyhow::Result<bool> {
-    match (success, spec_count) {
-        (true, _) => Ok(false),
-        (false, 0) => bail!("bazel build failed and produced no crate specs:\n{stderr}"),
-        (false, _) => Ok(true),
+        .arg(format!("--output_groups={ARTIFACT_OUTPUT_GROUPS}"))
+        .arg(format!("--target_pattern_file={pattern_file}"));
+    match run_bazel(command) {
+        Ok(run) if run.success => log::info!("bazel build finished"),
+        Ok(run) => {
+            let tail = run.stderr.lines().rev().take(20).collect::<Vec<_>>();
+            log::warn!(
+                "some artifacts failed to build; proc macros or generated code of the affected \
+                 crates will not resolve. Run `bazel build //...` to see the errors.\n{}",
+                tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+            );
+        }
+        Err(e) => log::warn!("could not run the artifact build: {e:#}"),
     }
 }
 
@@ -929,20 +1093,26 @@ mod tests {
     }
 
     #[test]
-    fn discovery_query_uses_root_query_for_whole_workspace_only() {
+    fn root_target_query_replaces_the_whole_workspace_pattern_only() {
         let root = Some(r#"kind("rust_.* rule", //...)"#);
         assert_eq!(
-            discovery_query(ROOT_TARGET_PATTERN, root),
+            apply_root_target_query(ROOT_TARGET_PATTERN, root),
             r#"kind("rust_.* rule", //...)"#
         );
-        assert_eq!(discovery_query("//foo/bar:all", root), "//foo/bar:all");
+        assert_eq!(
+            apply_root_target_query("//foo/bar:all", root),
+            "//foo/bar:all"
+        );
     }
 
     #[test]
-    fn discovery_query_defaults_to_the_pattern() {
-        assert_eq!(discovery_query(ROOT_TARGET_PATTERN, None), "//...");
-        assert_eq!(discovery_query(ROOT_TARGET_PATTERN, Some("  ")), "//...");
-        assert_eq!(discovery_query("//foo:all", None), "//foo:all");
+    fn root_target_query_defaults_to_the_pattern() {
+        assert_eq!(apply_root_target_query(ROOT_TARGET_PATTERN, None), "//...");
+        assert_eq!(
+            apply_root_target_query(ROOT_TARGET_PATTERN, Some("  ")),
+            "//..."
+        );
+        assert_eq!(apply_root_target_query("//foo:all", None), "//foo:all");
     }
 
     #[test]
@@ -988,58 +1158,78 @@ mod tests {
     }
 
     #[test]
-    fn parse_query_labels_skips_blank_lines() {
-        let stdout = "//foo:lib\n\n//foo:manual_test\r\n@@dep+//:dep\n";
+    fn targets_query_selects_compiling_targets_and_their_direct_dependents() {
         assert_eq!(
-            parse_query_labels(stdout),
-            vec!["//foo:lib", "//foo:manual_test", "@@dep+//:dep"]
+            targets_query("@rules_rust", &["//pkg:all".to_owned()]).unwrap(),
+            "rdeps(//pkg:all, rdeps(//pkg:all, set(@rules_rust//util/process_wrapper:process_wrapper @rules_rust//util/process_wrapper:bootstrap_process_wrapper), 1) intersect (//pkg:all), 1)"
         );
-        assert!(parse_query_labels("").is_empty());
     }
 
     #[test]
-    fn write_target_pattern_file_lists_labels_and_skips_incompatible() {
-        let dir = make_workspace("target_pattern_file", &[]);
-        let path = dir.join("targets.txt");
-        let labels = vec!["//foo:lib".to_owned(), "//foo:manual_test".to_owned()];
-
-        let args = write_target_pattern_file(&path, &labels).unwrap();
-
+    fn targets_query_excludes_negative_patterns() {
+        let query = targets_query(
+            "",
+            &[
+                "//...".to_owned(),
+                "-//vendored/...".to_owned(),
+                "//extra:lib".to_owned(),
+            ],
+        )
+        .unwrap();
         assert_eq!(
-            fs::read_to_string(&path).unwrap(),
-            "//foo:lib\n//foo:manual_test\n"
+            query,
+            "rdeps((//... + //extra:lib) - (//vendored/...), rdeps((//... + //extra:lib) - (//vendored/...), set(//util/process_wrapper:process_wrapper //util/process_wrapper:bootstrap_process_wrapper), 1) intersect ((//... + //extra:lib) - (//vendored/...)), 1)"
         );
+    }
+
+    #[test]
+    fn targets_query_needs_a_positive_pattern() {
+        assert!(targets_query("", &["-//a/...".to_owned()]).is_err());
+        assert!(targets_query("", &[]).is_err());
+    }
+
+    #[test]
+    fn discovery_query_covers_deps_and_toolchain() {
         assert_eq!(
-            args,
-            vec![
-                format!("--target_pattern_file={path}"),
-                "--skip_incompatible_explicit_targets".to_owned(),
-            ]
+            discovery_query("@rules_rust", &["//pkg:a".to_owned(), "//pkg:b".to_owned()]),
+            "deps(set(//pkg:a //pkg:b)) + @rules_rust//rust/private:rust_analyzer_detect_sysroot"
         );
-        let _ = fs::remove_dir_all(&dir);
+        // Without a Rust target the toolchain is still described.
+        assert_eq!(
+            discovery_query("", &[]),
+            "//rust/private:rust_analyzer_detect_sysroot"
+        );
     }
 
     #[test]
-    fn assess_discovery_clean_build_is_complete() {
-        // Success → never incomplete, regardless of spec count.
-        assert!(!assess_discovery(true, 0, "").unwrap());
-        assert!(!assess_discovery(true, 42, "").unwrap());
+    fn discovery_entry_of_an_outdated_rules_rust() {
+        let entry: DiscoveryEntry = serde_json::from_str(r#"{"outdated_rules":true}"#).unwrap();
+        assert!(matches!(entry, DiscoveryEntry::OutdatedRules(true)));
     }
 
     #[test]
-    fn assess_discovery_partial_failure_is_usable_but_incomplete() {
-        // Some targets failed but specs were produced (e.g. an unrelated
-        // broken target in a large monorepo) → proceed, but flag incomplete.
-        assert!(assess_discovery(false, 2712, "boom").unwrap());
+    fn crate_entries_accept_fields_added_later() {
+        let entry: DiscoveryEntry = serde_json::from_str(
+            r#"{"crate": {"aliases": {}, "crate_id": "ID-t-lib.rs", "display_name": "lib",
+                "edition": "2021", "root_module": "lib.rs", "is_workspace_member": true,
+                "deps": [], "cfg": [], "env": {}, "target": "t", "crate_type": "rlib",
+                "is_test": false, "added_by_a_later_release": 1}}"#,
+        )
+        .unwrap();
+        assert!(matches!(entry, DiscoveryEntry::Crate(c) if c.display_name == "lib"));
     }
 
     #[test]
-    fn assess_discovery_total_failure_errors() {
-        // Failed build with nothing usable → fatal, and the message carries
-        // the captured stderr so the user sees the real cause.
-        let err = assess_discovery(false, 0, "the real bazel error")
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("the real bazel error"), "got: {}", err);
+    fn discovery_entries_are_tagged() {
+        let toolchain: DiscoveryEntry = serde_json::from_str(
+            r#"{"toolchain":{"sysroot":"/s","sysroot_src":"/s/library","version":"1.99.1"}}"#,
+        )
+        .unwrap();
+        assert!(matches!(toolchain, DiscoveryEntry::Toolchain(t) if t.version == "1.99.1"));
+        let krate: DiscoveryEntry = serde_json::from_str(
+            r#"{"crate":{"aliases":{},"crate_id":"ID-x86_64-unknown-linux-gnu-lib.rs","display_name":"lib","edition":"2021","root_module":"/ws/lib.rs","is_workspace_member":true,"deps":[],"proc_macro_dylib_path":null,"source":null,"cfg":["test"],"env":{},"target":"x86_64-unknown-linux-gnu","crate_type":"rlib","is_test":false,"build":null}}"#,
+        )
+        .unwrap();
+        assert!(matches!(krate, DiscoveryEntry::Crate(c) if c.display_name == "lib"));
     }
 }

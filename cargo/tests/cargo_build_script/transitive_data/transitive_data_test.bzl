@@ -2,14 +2,15 @@
 
 The `data` of a build script acts as compile data of the crate the script
 belongs to, and is an input of every action which links that crate. An rlib
-which only depends on the crate compiles without it.
+which only depends on the crate compiles without it, and so does an rlib which
+uses a proc macro built on the crate.
 
 See https://github.com/bazelbuild/rules_rust/issues/3609 for context."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cargo:defs.bzl", "cargo_build_script")
-load("//rust:defs.bzl", "rust_binary", "rust_library")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro")
 
 def _cbs_data_in_rustc_inputs_impl(ctx):
     env = analysistest.begin(ctx)
@@ -118,6 +119,40 @@ def _define_test_targets():
         edition = "2021",
     )
 
+    write_file(
+        name = "proc_macro_src",
+        out = "proc_macro.rs",
+        content = [
+            "extern crate lib;",
+            "extern crate proc_macro;",
+            "#[proc_macro]",
+            "pub fn noop(_: proc_macro::TokenStream) -> proc_macro::TokenStream { proc_macro::TokenStream::new() }",
+            "",
+        ],
+        newline = "unix",
+    )
+
+    rust_proc_macro(
+        name = "proc_macro",
+        srcs = [":proc_macro.rs"],
+        deps = [":lib"],
+        edition = "2021",
+    )
+
+    write_file(
+        name = "macro_user_src",
+        out = "macro_user.rs",
+        content = ["proc_macro::noop!();", ""],
+        newline = "unix",
+    )
+
+    rust_library(
+        name = "macro_user",
+        srcs = [":macro_user.rs"],
+        proc_macro_deps = [":proc_macro"],
+        edition = "2021",
+    )
+
 def transitive_cbs_data_test_suite(name):
     """Entry-point macro called from the BUILD file.
 
@@ -147,6 +182,12 @@ def transitive_cbs_data_test_suite(name):
         target_under_test = ":bin",
     )
 
+    cbs_data_in_rustc_inputs_test(
+        name = "cbs_data_not_in_proc_macro_user_compile_inputs_test",
+        target_under_test = ":macro_user",
+        expect_data = False,
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -154,5 +195,6 @@ def transitive_cbs_data_test_suite(name):
             ":cbs_data_not_in_dependent_lib_compile_inputs_test",
             ":cbs_data_in_dependent_lib_compile_inputs_legacy_test",
             ":cbs_data_in_bin_compile_inputs_test",
+            ":cbs_data_not_in_proc_macro_user_compile_inputs_test",
         ],
     )

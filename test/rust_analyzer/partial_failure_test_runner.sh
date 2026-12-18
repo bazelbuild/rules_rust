@@ -2,9 +2,11 @@
 
 # End-to-end test that discovery still produces a project when part of
 # the workspace is broken. Stands up a workspace with one good
-# `rust_library` and one target that fails analysis, runs
-# `discover_bazel_rust_project`, and checks the good crate is still
-# discovered. See `--keep_going` in tools/rust_analyzer/lib.rs.
+# `rust_library`, one that fails analysis and one that fails to compile,
+# runs `discover_bazel_rust_project`, and checks that the good crate and
+# the one which does not compile are discovered: the crate graph comes
+# out of the analysis phase, so a compile error does not hide a crate
+# from the IDE. See `--keep_going` in tools/rust_analyzer/lib.rs.
 
 set -euo pipefail
 
@@ -49,7 +51,15 @@ rust_library(
     edition = "2021",
     deps = [":does_not_exist"],
 )
+
+# Analyzes, but does not compile.
+rust_library(
+    name = "broken",
+    srcs = ["broken.rs"],
+    edition = "2021",
+)
 EOF
+echo 'pub fn broken() -> i32 { "not a number" }' >"${workspace}/broken.rs"
 
 cd "${workspace}"
 
@@ -74,8 +84,9 @@ grep -q '"kind":"error"' discovery.json && fail "discovery returned an error ins
 grep -q '"kind":"finished"' discovery.json || fail "discovery did not finish"
 grep -q '"display_name":"good"' discovery.json || fail "the good crate is missing from the project"
 grep -q '"display_name":"bad"' discovery.json && fail "the bad crate should have been skipped but is present"
+grep -q '"display_name":"broken"' discovery.json || fail "the broken crate is missing from the project; a compile error must not hide a crate"
 
-echo "PASS: discovery produced a project with 'good' and without 'bad'"
+echo "PASS: discovery produced a project with 'good' and 'broken' and without 'bad'"
 
 bazel clean --expunge --async >/dev/null 2>&1 || true
 cd /

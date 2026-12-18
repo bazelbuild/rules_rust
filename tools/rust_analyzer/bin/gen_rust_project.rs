@@ -28,6 +28,7 @@ fn write_rust_project() -> anyhow::Result<()> {
         &execution_root,
         &[],
         &bazel_args,
+        &[],
         rules_rust_name,
         &targets,
     )?;

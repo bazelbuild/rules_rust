@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package tonic_runtime_optional_svc;
+
+message Msg {
+    string name = 1;
+}
+
+service Pinger {
+    rpc Ping(Msg) returns (Msg);
+}

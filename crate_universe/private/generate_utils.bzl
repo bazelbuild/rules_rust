@@ -237,6 +237,32 @@ def collect_crate_annotations(annotations, repository_name):
             crate_annotations.update({id: data})
     return crate_annotations
 
+def collect_scoped_annotations(entries, repository_name):
+    """Deserialize annotations which carry the scope they were declared in.
+
+    Args:
+        entries (list): `struct(crate, scope, annotation)` entries, `annotation` a serialized
+            `crate.annotation`.
+        repository_name (str): The name of the repository that owns the annotations
+
+    Returns:
+        list: `cargo_bazel::config::ScopedAnnotations` dicts.
+    """
+    annotations = []
+    for entry in entries:
+        version, data = json.decode(entry.annotation)
+        if entry.crate == "*" and version != "*":
+            fail(
+                "Wildcard crate names must have wildcard crate versions. " +
+                "Please update the annotations of the {} repository".format(repository_name),
+            )
+        annotations.append({
+            "annotations": data,
+            "id": _crate_id(entry.crate, version),
+            "scope": entry.scope,
+        })
+    return annotations
+
 def _read_cargo_config(repository_ctx):
     if repository_ctx.attr.cargo_config:
         config = repository_ctx.path(repository_ctx.attr.cargo_config)
@@ -276,7 +302,6 @@ def compile_config(
         crate_annotations,
         generate_binaries,
         generate_build_scripts,
-        generate_target_compatible_with,
         cargo_config,
         render_config,
         supported_platform_triples,
@@ -289,11 +314,11 @@ def compile_config(
 
     Args:
         crate_annotations (dict): Extra settings to apply to crates. See
-            `crates_repository.annotations` or `crates_vendor.annotations`.
+            `crates_repository.annotations` or `crates_vendor.annotations`, or a list of the
+            scoped entries of `collect_scoped_annotations`.
         generate_binaries (bool): Whether to generate `rust_binary` targets for all bins.
         resolver (str): The resolver computing features and dependencies, `cargo` or `cargo_tree`.
         generate_build_scripts (bool): Whether or not to globally disable build scripts.
-        generate_target_compatible_with (bool): DEPRECATED: Moved to `render_config`.
         cargo_config (str): The optional contents of a [Cargo config][cargo_config].
         render_config (dict): The deserialized dict of the `render_config` function.
         supported_platform_triples (list): A list of platform triples
@@ -304,11 +329,16 @@ def compile_config(
     Returns:
         struct: A struct matching a `cargo_bazel::config::Config`.
     """
-    annotations = collect_crate_annotations(crate_annotations, repository_name)
+    if type(crate_annotations) == "list":
+        annotations = collect_scoped_annotations(crate_annotations, repository_name)
+        annotated = [(entry["id"], entry["annotations"]) for entry in annotations]
+    else:
+        annotations = collect_crate_annotations(crate_annotations, repository_name)
+        annotated = annotations.items()
 
     # Load additive build files if any have been provided.
     unexpected = []
-    for name, data in annotations.items():
+    for name, data in annotated:
         f = data.pop("additive_build_file", None)
         if f and not repository_ctx:
             unexpected.append(name)
@@ -322,12 +352,6 @@ def compile_config(
 
     if unexpected:
         fail("The following annotations use `additive_build_file` which is not supported for {}: {}".format(repository_name, unexpected))
-
-    # Deprecated: Apply `generate_target_compatible_with` to `render_config`.
-    if not generate_target_compatible_with:
-        # buildifier: disable=print
-        print("DEPRECATED: 'generate_target_compatible_with' has been moved to 'render_config'")
-        render_config.update({"generate_target_compatible_with": False})
 
     config = struct(
         generate_binaries = generate_binaries,
@@ -358,7 +382,6 @@ def generate_config(repository_ctx):
         crate_annotations = repository_ctx.attr.annotations,
         generate_binaries = repository_ctx.attr.generate_binaries,
         generate_build_scripts = repository_ctx.attr.generate_build_scripts,
-        generate_target_compatible_with = repository_ctx.attr.generate_target_compatible_with,
         resolver = repository_ctx.attr.resolver,
         cargo_config = _read_cargo_config(repository_ctx),
         render_config = _get_render_config(repository_ctx),
@@ -546,7 +569,8 @@ def execute_generator(
         strip_internal_dependencies_from_cargo_lockfile,
         metadata = None,
         rendered_context_output_file = None,
-        generator_label = None):
+        generator_label = None,
+        unused_annotations_output_file = None):
     """Execute the `cargo-bazel` binary to produce `BUILD` and `.bzl` files.
 
     Args:
@@ -565,6 +589,9 @@ def execute_generator(
             `<name>/BUILD.bazel` files to slurp into the hub repository.
         rendered_context_output_file (path): Path to file where the generator should write the context as
             rendered, with annotations applied, which declares the crates' sources.
+
+        unused_annotations_output_file (path, optional): Path to file where the generator should write the
+            annotations reaching every repository which match no crate of this one.
         skip_cargo_lockfile_overwrite (bool): Whether to skip writing the cargo lockfile back after resolving.
             You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
             But you probably don't want to set this.
@@ -603,6 +630,12 @@ def execute_generator(
         args.extend([
             "--generator",
             generator_label,
+        ])
+
+    if unused_annotations_output_file:
+        args.extend([
+            "--unused-annotations-output-path",
+            unused_annotations_output_file,
         ])
 
     if lockfile_path:

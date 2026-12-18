@@ -911,6 +911,33 @@ tasks:
     working_directory: test/integration/unstable_rust_features
     build_targets:
       - "//..."
+  rustc_dev_ubuntu2204:
+    name: rustc-dev (dev_components) on ubuntu2204
+    platform: ubuntu2204
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
+  rustc_dev_linux_rbe:
+    name: rustc-dev (dev_components) on rbe_ubuntu2204
+    platform: rbe_ubuntu2204
+    working_directory: test/integration/rustc-dev
+    shell_commands:
+      - sed -i 's/^# load("@bazel_ci_rules/load("@bazel_ci_rules/' WORKSPACE.bazel
+      - sed -i 's/^# rbe_preconfig/rbe_preconfig/' WORKSPACE.bazel
+    test_targets:
+      - "//..."
+  rustc_dev_macos_arm64:
+    name: rustc-dev (dev_components) on macos_arm64
+    platform: macos_arm64
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
+  rustc_dev_windows:
+    name: rustc-dev (dev_components) on windows
+    platform: windows
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
   repo_mapping_runfiles:
     name: repo mapping test
     platform: ubuntu2204
@@ -1048,17 +1075,6 @@ tasks:
       - "//..."
     test_targets:
       - "//..."
-  example_runfiles:
-    name: Runfiles example
-    platform: ubuntu2204
-    working_directory: examples/runfiles
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-    run_targets:
-      - "//pkg_a:pkg_a_binary"
-      - "//pkg_b:pkg_b_binary"
   example_hello_world_linux:
     name: Hello World example
     platform: ubuntu2204
@@ -1068,6 +1084,10 @@ tasks:
     run_targets:
       - "//third-party-in-workspace:vendor"
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
+      # Runfiles lookups from `bazel run`, where a `MANIFEST` sits next to the
+      # runfiles tree, differ from those under `bazel test`.
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     test_targets:
       - "//..."
   example_hello_world_linux_minimum_bazel:
@@ -1091,6 +1111,8 @@ tasks:
     run_targets:
       - "//third-party-in-workspace:vendor"
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     test_targets:
       - "//..."
   example_hello_world_windows:
@@ -1101,40 +1123,10 @@ tasks:
       - "--lockfile_mode=error"
     run_targets:
       - "//third-party-in-workspace:vendor"
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     build_targets:
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
-    test_targets:
-      - "//..."
-  example_sys_linux:
-    platform: ubuntu2204
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_sys_linux_rbe:
-    platform: ubuntu2204
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_sys_macos:
-    platform: macos_arm64
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_sys_windows:
-    platform: windows
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
     test_targets:
       - "//..."
   example_no_cargo:

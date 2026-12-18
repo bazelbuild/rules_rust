@@ -1,23 +1,16 @@
-"""Analysis tests for the crate specs `rust_analyzer_aspect` writes in each configuration.
+"""Analysis tests for the `RustAnalyzerInfo` a crate provides in each configuration.
 
-The crate id of a spec carries the target the crate is compiled for, so the
-specs of one crate built for two targets stay two rust-analyzer crates when
+The crate id carries the target the crate is compiled for, so the entries of
+one crate built for two targets stay two rust-analyzer crates when
 `gen_rust_project` consolidates them, each with the `cfg`s of its own build.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect")
+
+# buildifier: disable=bzl-visibility
+load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerInfo")
 
 _WASM_TARGET = "wasm32-unknown-unknown"
-
-def _crate_spec(env):
-    """The decoded crate spec `rust_analyzer_aspect` wrote for the target under test."""
-    target = analysistest.target_under_test(env)
-    for action in target.actions:
-        for output in action.outputs.to_list():
-            if output.basename.endswith(".rust_analyzer_crate_spec.json"):
-                return json.decode(action.content)
-    fail("{} has no rust-analyzer crate spec action".format(target.label))
 
 def _assert_spec_for_target(env, spec, target, feature):
     root = spec["root_module"].removeprefix("__WORKSPACE__/")
@@ -29,31 +22,28 @@ def _assert_spec_for_target(env, spec, target, feature):
 
 def _host_crate_spec_test_impl(ctx):
     env = analysistest.begin(ctx)
-    spec = _crate_spec(env)
+    spec = analysistest.target_under_test(env)[RustAnalyzerInfo].spec
     asserts.true(env, spec["target"] != _WASM_TARGET, "the host build should not target {}".format(_WASM_TARGET))
     _assert_spec_for_target(env, spec, spec["target"], "native")
     return analysistest.end(env)
 
 def _wasm_crate_spec_test_impl(ctx):
     env = analysistest.begin(ctx)
-    _assert_spec_for_target(env, _crate_spec(env), _WASM_TARGET, "wasm")
+    spec = analysistest.target_under_test(env)[RustAnalyzerInfo].spec
+    _assert_spec_for_target(env, spec, _WASM_TARGET, "wasm")
     return analysistest.end(env)
 
-host_crate_spec_test = analysistest.make(
-    _host_crate_spec_test_impl,
-    extra_target_under_test_aspects = [rust_analyzer_aspect],
-)
+host_crate_spec_test = analysistest.make(_host_crate_spec_test_impl)
 
 wasm_crate_spec_test = analysistest.make(
     _wasm_crate_spec_test_impl,
     config_settings = {
         "//command_line_option:platforms": str(Label("@rules_rust//rust/platform:wasm32")),
     },
-    extra_target_under_test_aspects = [rust_analyzer_aspect],
 )
 
 def multi_config_analysis_test_suite(name):
-    """Test suite for the crate specs of one crate in two configurations.
+    """Test suite for the descriptions of one crate in two configurations.
 
     Args:
         name: Name of the test suite.
