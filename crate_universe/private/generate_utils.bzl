@@ -302,7 +302,6 @@ def compile_config(
         crate_annotations,
         generate_binaries,
         generate_build_scripts,
-        generate_target_compatible_with,
         cargo_config,
         render_config,
         supported_platform_triples,
@@ -320,7 +319,6 @@ def compile_config(
         generate_binaries (bool): Whether to generate `rust_binary` targets for all bins.
         resolver (str): The resolver computing features and dependencies, `cargo` or `cargo_tree`.
         generate_build_scripts (bool): Whether or not to globally disable build scripts.
-        generate_target_compatible_with (bool): DEPRECATED: Moved to `render_config`.
         cargo_config (str): The optional contents of a [Cargo config][cargo_config].
         render_config (dict): The deserialized dict of the `render_config` function.
         supported_platform_triples (list): A list of platform triples
@@ -355,12 +353,6 @@ def compile_config(
     if unexpected:
         fail("The following annotations use `additive_build_file` which is not supported for {}: {}".format(repository_name, unexpected))
 
-    # Deprecated: Apply `generate_target_compatible_with` to `render_config`.
-    if not generate_target_compatible_with:
-        # buildifier: disable=print
-        print("DEPRECATED: 'generate_target_compatible_with' has been moved to 'render_config'")
-        render_config.update({"generate_target_compatible_with": False})
-
     config = struct(
         generate_binaries = generate_binaries,
         generate_build_scripts = generate_build_scripts,
@@ -390,7 +382,6 @@ def generate_config(repository_ctx):
         crate_annotations = repository_ctx.attr.annotations,
         generate_binaries = repository_ctx.attr.generate_binaries,
         generate_build_scripts = repository_ctx.attr.generate_build_scripts,
-        generate_target_compatible_with = repository_ctx.attr.generate_target_compatible_with,
         resolver = repository_ctx.attr.resolver,
         cargo_config = _read_cargo_config(repository_ctx),
         render_config = _get_render_config(repository_ctx),
