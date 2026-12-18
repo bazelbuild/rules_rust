@@ -32,6 +32,12 @@ pub fn empty_object(dir: &Path, name: &str) -> PathBuf {
     if let Ok(target) = env::var("TARGET") {
         rustc.arg(format!("--target={target}"));
     }
+    // As Cargo documents for build scripts which invoke `RUSTC`, pass the
+    // flags the crate is compiled with: they carry the `--sysroot` holding the
+    // standard library of `TARGET`, which `rustc`'s own sysroot need not.
+    if let Ok(flags) = env::var("CARGO_ENCODED_RUSTFLAGS") {
+        rustc.args(flags.split('\x1f').filter(|flag| !flag.is_empty()));
+    }
     run(&mut rustc);
     object
 }
