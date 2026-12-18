@@ -228,6 +228,11 @@ An annotation applies when a repository is rendered, not when it is pinned:
 changing one never repins, a lockfile holds none, and a dependency module's
 lockfile serves under any root. The labels an annotation names, in `patches`,
 `deps`, `build_script_data` and the like, resolve in the module declaring it.
+A target which only exists inside the crate's repository, such as one an
+`additive_build_file` declares, goes in the `_str` form of the attribute,
+`deps_str = [":foo"]`. A string references a label by a name given in
+`labels`: with `labels = {"@openssl//:install": "openssl"}`,
+`build_script_env = {"OPENSSL_DIR": "$(execpath @{openssl})"}`.
 
 ### License metadata
 
@@ -1349,6 +1354,12 @@ def _update_annotations(store, crate, version, triples, annotation_select_dict):
 
     filtered_annotation_select_dict = _filter_dict(annotation_select_dict)
 
+    # `labels` names targets for the strings of every triple and is never
+    # selected on, so it merges into the annotation as a whole.
+    version_info.setdefault("labels", {}).update(
+        filtered_annotation_select_dict.pop("labels", {}),
+    )
+
     for triple in triples:
         for field, value in filtered_annotation_select_dict.items():
             _insert_select(
@@ -1369,7 +1380,7 @@ def _annotation_tag_to_dict(annotation_tag):
     Returns:
         tuple: The crate name, version, `repositories` and the annotation dict.
     """
-    annotation_dict = structs.to_dict(annotation_tag)
+    annotation_dict = _resolve_label_attrs(structs.to_dict(annotation_tag))
     if "build_script_data_select" in annotation_dict:
         annotation_dict["build_script_data"] = struct(
             common = annotation_dict["build_script_data"],
@@ -1459,6 +1470,23 @@ def _scope_of(mod, repositories):
     if not repositories:
         return "global" if mod.is_root else "module"
     return "repositories"
+
+def _resolve_label_attrs(annotation_dict):
+    """Stringify the label typed attributes of an annotation tag.
+
+    Labels become their canonical form, which is valid from any repository, and
+    each `<name>_str` list is folded into `<name>`.
+
+    Args:
+        annotation_dict (dict): The attributes of an `annotation` or `annotation_select` tag.
+
+    Returns:
+        dict: The same dict with only string valued label attributes.
+    """
+    for name in _LABEL_LIST_ATTRS:
+        annotation_dict[name] = [str(label) for label in annotation_dict[name]] + annotation_dict.pop(name + "_str")
+    annotation_dict["labels"] = {str(label): name for label, name in annotation_dict["labels"].items()}
+    return annotation_dict
 
 def _insert_annotation(store, crate, version, annotation):
     """Insert `annotation` (dict) into `store[crate][version]`.
@@ -1582,6 +1610,12 @@ def _crate_impl(module_ctx):
         repo_specific_annotations = {}
         for annotation_tag in mod.tags.annotation:
             crate, version, repositories, annotation_dict = _annotation_tag_to_dict(annotation_tag)
+            if mod.is_root and annotation_tag.label_injections:
+                # buildifier: disable=print
+                print((
+                    "DEPRECATED: the `{}` annotation of `{}` sets `label_injections`. Label attributes " +
+                    "resolve in the module declaring them, and strings reference a label through `labels`."
+                ).format(crate, mod.name))
             scope = _scope_of(mod, repositories)
             if scope == "global":
                 _insert_annotation(global_annotations, crate, version, annotation_dict)
@@ -1594,7 +1628,7 @@ def _crate_impl(module_ctx):
                     _insert_annotation(repo_map, crate, version, annotation_dict)
 
         for annotation_select_tag in mod.tags.annotation_select:
-            annotation_select_dict = structs.to_dict(annotation_select_tag)
+            annotation_select_dict = _resolve_label_attrs(structs.to_dict(annotation_select_tag))
             repositories = annotation_select_dict.pop("repositories")
             crate = annotation_select_dict.pop("crate")
             triples = annotation_select_dict.pop("triples")
@@ -1842,6 +1876,16 @@ _ANNOTATION_ATTRS = {
         doc = "The name of the crate the annotation is applied to",
         mandatory = True,
     ),
+    "labels": attr.label_keyed_string_dict(
+        doc = (
+            "Labels which the annotation's strings may reference by name. Every `@{name}` in a string " +
+            "attribute (`build_script_env`, `rustc_env`, `additive_build_file_content`, ...) is replaced " +
+            "with the canonical form of the label mapped to `name`. E.g. `labels = {\"@openssl//:install\": " +
+            "\"openssl\"}` with `build_script_env = {\"OPENSSL_DIR\": \"$(execpath @{openssl})\"}`. This is " +
+            "needed because strings are copied into a generated repository whose repository mapping does not " +
+            "include the calling module's dependencies."
+        ),
+    ),
     "repositories": attr.string_list(
         doc = (
             "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
@@ -1918,6 +1962,7 @@ _ANNOTATION_NORMAL_ATTRS = {
     ),
     "label_injections": attr.label_keyed_string_dict(
         doc = (
+            "DEPRECATED: Label attributes resolve in the module declaring them and need no injection; in strings, use `labels`. " +
             "A mapping of canonical repository labels to the apparent repository prefix used in the annotation's strings. This is necessary for cases where a `build_script_data` " +
             "annotation is given and the new label is used in location expansion via `build_script_env`. E.g. `build_script_data = [\"@xz//:lzma\"]` and `build_script_env = " +
             "{\"LZMA_BIN\": \"$(execpath @xz//:lzma)\"}`. This example would require `label_injections = {\"@xz\": \"@xz\"}` where the key resolves to a canonical repo and the value is " +
@@ -1951,37 +1996,60 @@ _ANNOTATION_NORMAL_ATTRS = {
     ),
 }
 
-# A list of labels which may be relative (and if so, is within the repo the rule is generated in).
-#
-# If I were to write ":foo", with attr.label_list, it would evaluate to
-# "@@//:foo". However, for a tag such as deps, ":foo" should refer to
-# "@@rules_rust~crates~<crate>//:foo".
-_relative_label_list = attr.string_list
+def _label_list_attrs(name, doc):
+    """A label list attribute paired with a `<name>_str` string list.
+
+    `attr.label_list` resolves through the calling module's repository mapping
+    and yields the canonical form, which is valid from any repository. It cannot
+    name a target which only exists inside the generated crate repository, such
+    as one declared by `additive_build_file`, since `":foo"` would resolve
+    against the calling module. The `_str` form is written verbatim for that
+    case.
+
+    Args:
+        name (str): The attribute name.
+        doc (str): The attribute documentation.
+
+    Returns:
+        dict: The two attributes.
+    """
+    return {
+        name: attr.label_list(doc = doc),
+        name + "_str": attr.string_list(
+            doc = (
+                "Like `{}`, but strings written verbatim into the generated BUILD file. For targets " +
+                "which only exist in the generated repository, such as those declared by `additive_build_file`."
+            ).format(name),
+        ),
+    }
+
+# The documentation of every annotation attribute which takes labels. Each is
+# declared through `_label_list_attrs` and so has a `_str` counterpart.
+_LABEL_LIST_ATTR_DOCS = {
+    "build_script_compile_data": "A list of labels to add to a crate's `cargo_build_script::compile_data` attribute.",
+    "build_script_data": "A list of labels to add to a crate's `cargo_build_script::data` attribute.",
+    "build_script_deps": "A list of labels to add to a crate's `cargo_build_script::deps` attribute.",
+    "build_script_env_files": "A list of labels to set on a crate's `cargo_build_script::build_script_env_files` attribute.",
+    "build_script_link_deps": "A list of labels to add to a crate's `cargo_build_script::link_deps` attribute.",
+    "build_script_proc_macro_deps": "A list of labels to add to a crate's `cargo_build_script::proc_macro_deps` attribute.",
+    "build_script_tools": "A list of labels to add to a crate's `cargo_build_script::tools` attribute.",
+    "compile_data": "A list of labels to add to a crate's `rust_library::compile_data` attribute.",
+    "data": "A list of labels to add to a crate's `rust_library::data` attribute.",
+    "deps": "A list of labels to add to a crate's `rust_library::deps` attribute.",
+    "link_deps": "A list of labels to add to a crate's `rust_library::link_deps` attribute.",
+    "proc_macro_deps": "A list of labels to add to a crate's `rust_library::proc_macro_deps` attribute.",
+    "rustc_env_files": "A list of labels to set on a crate's `rust_library::rustc_env_files` attribute.",
+}
+
+# The names of every annotation attribute which takes labels.
+_LABEL_LIST_ATTRS = _LABEL_LIST_ATTR_DOCS.keys()
 
 _ANNOTATION_SELECT_ATTRS = {
-    "build_script_compile_data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::compile_data` attribute.",
-    ),
-    "build_script_data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::data` attribute.",
-    ),
-    "build_script_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::deps` attribute.",
-    ),
     "build_script_env": attr.string_dict(
         doc = "Additional environment variables to set on a crate's `cargo_build_script::env` attribute.",
     ),
-    "build_script_env_files": _relative_label_list(
-        doc = "A list of labels to set on a crate's `cargo_build_script::build_script_env_files` attribute.",
-    ),
     "build_script_exec_properties": attr.string_dict(
         doc = "Execution properties to set on a crate's `cargo_build_script::exec_properties` attribute.",
-    ),
-    "build_script_link_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::link_deps` attribute.",
-    ),
-    "build_script_proc_macro_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::proc_macro_deps` attribute.",
     ),
     "build_script_rundir": attr.string(
         doc = "An override for the build script's rundir attribute.",
@@ -1989,36 +2057,19 @@ _ANNOTATION_SELECT_ATTRS = {
     "build_script_rustc_env": attr.string_dict(
         doc = "Additional environment variables to set on a crate's `cargo_build_script::env` attribute.",
     ),
-    "build_script_tools": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::tools` attribute.",
-    ),
-    "compile_data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::compile_data` attribute.",
-    ),
     "crate_features": attr.string_list(
         doc = "A list of strings to add to a crate's `rust_library::crate_features` attribute.",
-    ),
-    "data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::data` attribute.",
-    ),
-    "deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::deps` attribute.",
-    ),
-    "link_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::link_deps` attribute.",
-    ),
-    "proc_macro_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::proc_macro_deps` attribute.",
     ),
     "rustc_env": attr.string_dict(
         doc = "Additional variables to set on a crate's `rust_library::rustc_env` attribute.",
     ),
-    "rustc_env_files": _relative_label_list(
-        doc = "A list of labels to set on a crate's `rust_library::rustc_env_files` attribute.",
-    ),
     "rustc_flags": attr.string_list(
         doc = "A list of strings to set on a crate's `rust_library::rustc_flags` attribute.",
     ),
+} | {
+    attr_name: attr_def
+    for name, doc in _LABEL_LIST_ATTR_DOCS.items()
+    for attr_name, attr_def in _label_list_attrs(name, doc).items()
 }
 
 _annotation = tag_class(
