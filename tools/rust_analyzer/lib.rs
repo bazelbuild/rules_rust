@@ -714,9 +714,6 @@ fn run_cquery(
         // Don't let one broken target abort discovery for the whole
         // workspace; the caller decides if the partial result is usable.
         .arg("--keep_going")
-        // Tools of the rules (process wrappers, runners) are not part of
-        // the project; proc-macro dependencies are explicit and stay.
-        .arg("--noimplicit_deps")
         .arg("--output=starlark")
         .arg(format!("--starlark:file={format_file}"))
         .arg("--")
