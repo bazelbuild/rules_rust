@@ -1,0 +1,4 @@
+load(":private_out_dir_test.bzl", "private_out_dir_test_suite")
+
+############################ UNIT TESTS #############################
+private_out_dir_test_suite(name = "private_out_dir_test_suite")
