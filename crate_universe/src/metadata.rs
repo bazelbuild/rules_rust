@@ -1,9 +1,14 @@
 //! Tools for gathering various kinds of metadata (Cargo.lock, Cargo metadata, Crate Index info).
 
+mod binary_only;
 mod cargo_bin;
+mod cargo_resolver;
 mod cargo_tree_resolver;
 mod dependency;
 mod metadata_annotation;
+pub(crate) mod rustc_cfgs;
+pub(crate) mod rustc_shim;
+mod tree_resolver_metadata;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,10 +18,32 @@ use anyhow::{bail, Context, Result};
 use camino::Utf8Path;
 use tracing::debug;
 
+pub(crate) use self::binary_only::locked_metadata;
 pub(crate) use self::cargo_bin::*;
-pub(crate) use self::cargo_tree_resolver::*;
+pub(crate) use self::cargo_resolver::*;
 pub(crate) use self::dependency::*;
 pub(crate) use self::metadata_annotation::*;
+pub(crate) use self::tree_resolver_metadata::*;
+
+use crate::config::Resolver;
+use crate::utils::target_triple::TargetTriple;
+
+use std::collections::BTreeSet;
+
+/// Computes feature and dependency metadata for a spliced workspace with the
+/// resolver the config names.
+pub(crate) fn resolve_tree_metadata(
+    cargo_bin: Cargo,
+    manifest_path: &Utf8Path,
+    target_triples: &BTreeSet<TargetTriple>,
+    resolver: Resolver,
+) -> Result<TreeResolverMetadata> {
+    match resolver {
+        Resolver::Cargo => CargoResolver::new(cargo_bin).generate(manifest_path, target_triples),
+        Resolver::CargoTree => cargo_tree_resolver::TreeResolver::new(cargo_bin)
+            .generate(manifest_path, target_triples),
+    }
+}
 
 /// A configuration describing how to invoke [cargo update](https://doc.rust-lang.org/cargo/commands/cargo-update.html).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -225,17 +252,11 @@ impl LockGenerator {
 pub(crate) struct VendorGenerator {
     /// The path to a `cargo` binary
     cargo_bin: Cargo,
-
-    /// The path to a `rustc` binary
-    rustc_bin: PathBuf,
 }
 
 impl VendorGenerator {
-    pub(crate) fn new(cargo_bin: Cargo, rustc_bin: PathBuf) -> Self {
-        Self {
-            cargo_bin,
-            rustc_bin,
-        }
+    pub(crate) fn new(cargo_bin: Cargo) -> Self {
+        Self { cargo_bin }
     }
     #[tracing::instrument(name = "VendorGenerator::generate", skip_all)]
     pub(crate) fn generate(&self, manifest_path: &Utf8Path, output_dir: &Path) -> Result<()> {
@@ -256,7 +277,6 @@ impl VendorGenerator {
             .arg("--locked")
             .arg("--versioned-dirs")
             .arg(output_dir)
-            .env("RUSTC", &self.rustc_bin)
             .output()
             .with_context(|| {
                 format!(

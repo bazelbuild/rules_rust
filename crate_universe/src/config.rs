@@ -112,6 +112,11 @@ pub(crate) struct RenderConfig {
     /// This is expected to always be true except for bootstrapping.
     pub(crate) generate_cargo_toml_env_vars: bool,
 
+    /// Where a crate's `CARGO_PKG_*` variables come from when
+    /// `generate_cargo_toml_env_vars` is set.
+    #[serde(default)]
+    pub(crate) package_env: PackageEnvSource,
+
     /// Incompatibility flag. Suppresses the top-level `alias()` rules in the
     /// hub repository's root `BUILD.bazel` (e.g. `@crate_index//:clap`).
     /// Per-alias subpackages (e.g. `@crate_index//clap`) are always emitted,
@@ -149,6 +154,7 @@ impl Default for RenderConfig {
             default_alias_rule: AliasRule::default(),
             default_package_name: Option::default(),
             generate_cargo_toml_env_vars: default_generate_cargo_toml_env_vars(),
+            package_env: PackageEnvSource::default(),
             generate_target_compatible_with: default_generate_target_compatible_with(),
             platforms_template: default_platforms_template(),
             regen_command: String::default(),
@@ -196,6 +202,22 @@ fn default_platforms_template() -> String {
 
 fn default_generate_cargo_toml_env_vars() -> bool {
     true
+}
+
+/// Where the `CARGO_PKG_*` variables Cargo derives from a crate's manifest
+/// come from. See [crate::package_env].
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PackageEnvSource {
+    /// A `cargo_toml_env_vars` target in every crate, whose action reads the
+    /// manifest in each configuration the crate is built in.
+    #[default]
+    Action,
+
+    /// No action. The repository of a registry crate writes them to an env
+    /// file when it is fetched, and a crate from git or a path takes them
+    /// from what the lockfile records.
+    Repository,
 }
 
 fn default_generate_target_compatible_with() -> bool {
@@ -455,8 +477,8 @@ impl Add for CrateAnnotations {
 
         #[rustfmt::skip]
         let output = CrateAnnotations {
-            gen_binaries: self.gen_binaries.or(rhs.gen_binaries),
-            gen_build_script: self.gen_build_script.or(rhs.gen_build_script),
+            gen_binaries: rhs.gen_binaries.or(self.gen_binaries),
+            gen_build_script: rhs.gen_build_script.or(self.gen_build_script),
             deps: select_merge(self.deps, rhs.deps),
             proc_macro_deps: select_merge(self.proc_macro_deps, rhs.proc_macro_deps),
             link_deps: select_merge(self.link_deps, rhs.link_deps),
@@ -482,17 +504,17 @@ impl Add for CrateAnnotations {
             build_script_rustc_env: select_merge(self.build_script_rustc_env, rhs.build_script_rustc_env),
             build_script_exec_properties: select_merge(self.build_script_exec_properties, rhs.build_script_exec_properties),
             build_script_toolchains: joined_extra_member!(self.build_script_toolchains, rhs.build_script_toolchains, BTreeSet::new, BTreeSet::extend),
-            build_script_use_default_shell_env: self.build_script_use_default_shell_env.or(rhs.build_script_use_default_shell_env),
-            build_script_use_cc_toolchain: self.build_script_use_cc_toolchain.or(rhs.build_script_use_cc_toolchain),
-            build_script_rundir: self.build_script_rundir.or(rhs.build_script_rundir),
+            build_script_use_default_shell_env: rhs.build_script_use_default_shell_env.or(self.build_script_use_default_shell_env),
+            build_script_use_cc_toolchain: rhs.build_script_use_cc_toolchain.or(self.build_script_use_cc_toolchain),
+            build_script_rundir: rhs.build_script_rundir.or(self.build_script_rundir),
             additive_build_file_content: joined_extra_member!(self.additive_build_file_content, rhs.additive_build_file_content, String::new, concat_string),
-            shallow_since: self.shallow_since.or(rhs.shallow_since),
+            shallow_since: rhs.shallow_since.or(self.shallow_since),
             patch_args: joined_extra_member!(self.patch_args, rhs.patch_args, Vec::new, Vec::extend),
-            patch_tool: self.patch_tool.or(rhs.patch_tool),
+            patch_tool: rhs.patch_tool.or(self.patch_tool),
             patches: joined_extra_member!(self.patches, rhs.patches, BTreeSet::new, BTreeSet::extend),
             extra_aliased_targets: joined_extra_member!(self.extra_aliased_targets, rhs.extra_aliased_targets, BTreeMap::new, BTreeMap::extend),
-            alias_rule: self.alias_rule.or(rhs.alias_rule),
-            override_targets: self.override_targets.or(rhs.override_targets),
+            alias_rule: rhs.alias_rule.or(self.alias_rule),
+            override_targets: rhs.override_targets.or(self.override_targets),
         };
 
         output
@@ -542,10 +564,9 @@ pub(crate) struct AnnotationsProvidedByPackage {
 }
 
 impl CrateAnnotations {
-    pub(crate) fn apply_defaults_from_package_metadata(
-        &mut self,
-        pkg_metadata: &serde_json::Value,
-    ) {
+    /// Fills in whatever this annotation leaves unset from `bazel`, the
+    /// `[package.metadata.bazel]` table of the crate's own manifest.
+    pub(crate) fn apply_defaults_from_package_metadata(&mut self, bazel: &serde_json::Value) {
         #[deny(unused_variables)]
         let AnnotationsProvidedByPackage {
             gen_build_script,
@@ -564,7 +585,7 @@ impl CrateAnnotations {
             build_script_rundir,
             additive_build_file_content,
             extra_aliased_targets,
-        } = match AnnotationsProvidedByPackage::deserialize(&pkg_metadata["bazel"]) {
+        } = match AnnotationsProvidedByPackage::deserialize(bazel) {
             Ok(annotations) => annotations,
             // Ignore bad annotations. The set of supported annotations evolves
             // over time across different versions of crate_universe, and we
@@ -626,7 +647,7 @@ impl CrateId {
 impl From<&Package> for CrateId {
     fn from(package: &Package) -> Self {
         Self {
-            name: package.name.clone(),
+            name: package.name.to_string(),
             version: package.version.clone(),
         }
     }
@@ -743,6 +764,107 @@ impl<'de> Visitor<'de> for GenBinariesVisitor {
     }
 }
 
+/// The resolver computing each crate's features and dependencies per platform.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Resolver {
+    /// Cargo's own feature resolver, run in-process.
+    #[default]
+    Cargo,
+
+    /// `cargo tree` output parsed through a rustc wrapper, as before the
+    /// in-process resolver. An opt-out for one release in case of a defect.
+    CargoTree,
+}
+
+impl Resolver {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Where an annotation was declared, in order of precedence: a field set in
+/// an earlier scope wins over the same field set in a later one, see
+/// [merge_annotations].
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AnnotationScope {
+    /// The root module's annotation without `repositories`, applied to a
+    /// repository of another module. The root decides how a crate is built
+    /// wherever a dependency resolved it.
+    Override,
+    /// Names the repository with `repositories = [...]`.
+    Repository,
+    /// The root module's annotation without `repositories`, applied to one of
+    /// its own repositories.
+    Root,
+    /// Declared without `repositories` by the repository's own module, or by
+    /// `crates_vendor` and `crates_repository`.
+    #[default]
+    Module,
+}
+
+/// An annotation and where it was declared.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct ScopedAnnotations {
+    /// The crate and the versions of it the annotation applies to.
+    pub(crate) id: CrateNameAndVersionReq,
+
+    #[serde(default)]
+    pub(crate) scope: AnnotationScope,
+
+    pub(crate) annotations: CrateAnnotations,
+}
+
+impl ScopedAnnotations {
+    /// A module scope annotation, as `crates_vendor` and `crates_repository` declare.
+    pub(crate) fn module(id: CrateNameAndVersionReq, annotations: CrateAnnotations) -> Self {
+        Self {
+            id,
+            scope: AnnotationScope::Module,
+            annotations,
+        }
+    }
+}
+
+fn deserialize_annotations<'de, D>(deserializer: D) -> Result<Vec<ScopedAnnotations>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Annotations {
+        Scoped(Vec<ScopedAnnotations>),
+        Module(BTreeMap<CrateNameAndVersionReq, CrateAnnotations>),
+    }
+
+    Ok(match Annotations::deserialize(deserializer)? {
+        Annotations::Scoped(annotations) => annotations,
+        Annotations::Module(annotations) => annotations
+            .into_iter()
+            .map(|(id, annotations)| ScopedAnnotations::module(id, annotations))
+            .collect(),
+    })
+}
+
+/// Merges the annotations which match one crate: lists union, and a field set
+/// in an earlier scope wins, so the last scope is applied first.
+pub(crate) fn merge_annotations(scoped: &[&ScopedAnnotations]) -> CrateAnnotations {
+    let mut by_scope: BTreeMap<AnnotationScope, Vec<&ScopedAnnotations>> = BTreeMap::new();
+    for annotation in scoped {
+        by_scope
+            .entry(annotation.scope)
+            .or_default()
+            .push(annotation);
+    }
+    by_scope
+        .into_iter()
+        .rev()
+        .flat_map(|(_, annotations)| annotations)
+        .map(|annotation| annotation.annotations.clone())
+        .sum()
+}
+
 /// Workspace specific settings to control how targets are generated
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -750,12 +872,23 @@ pub(crate) struct Config {
     /// Whether to generate `rust_binary` targets for all bins by default
     pub(crate) generate_binaries: bool,
 
+    /// The resolver computing features and dependencies. The default is left
+    /// out of the serialized form so it does not enter the lockfile digest.
+    #[serde(default, skip_serializing_if = "Resolver::is_default")]
+    pub(crate) resolver: Resolver,
+
     /// Whether or not to generate Cargo build scripts by default
     pub(crate) generate_build_scripts: bool,
 
-    /// Additional settings to apply to generated crates
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) annotations: BTreeMap<CrateNameAndVersionReq, CrateAnnotations>,
+    /// Additional settings to apply to generated crates, each with the scope it
+    /// was declared in. A map keyed by `{name} {version}` is accepted as well,
+    /// as `crates_vendor` and `crates_repository` write, and means module scope.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "deserialize_annotations"
+    )]
+    pub(crate) annotations: Vec<ScopedAnnotations>,
 
     /// Settings used to determine various render info
     pub(crate) rendering: RenderConfig,
@@ -980,15 +1113,16 @@ impl CrateNameAndVersionReq {
     }
 
     /// Compares a [CrateNameAndVersionReq] against a [cargo_metadata::Package].
-    pub fn matches(&self, package: &Package) -> bool {
+    /// Whether the annotation applies to the crate `name` at `version`.
+    pub fn matches_crate(&self, name: &str, version: &semver::Version) -> bool {
         // If the package name does not match, it's obviously
         // not the right package
-        if self.name != "*" && self.name != package.name {
+        if self.name != "*" && self.name != name {
             return false;
         }
 
         // First see if the package version matches exactly
-        if package.version.to_string() == self.version_req_string.original {
+        if version.to_string() == self.version_req_string.original {
             return true;
         }
 
@@ -1004,7 +1138,7 @@ impl CrateNameAndVersionReq {
 
         // Next, check to see if the version provided is a semver req and
         // check if the package matches the condition
-        self.version_req_string.parsed.matches(&package.version)
+        self.version_req_string.parsed.matches(version)
     }
 }
 
@@ -1030,10 +1164,10 @@ mod test {
         let id = CrateNameAndVersionReq::new("mock-pkg".to_owned(), "0.1.0".parse().unwrap());
 
         package.version = cargo_metadata::semver::Version::new(0, 1, 0);
-        assert!(id.matches(&package));
+        assert!(id.matches_crate(&package.name, &package.version));
 
         package.version = cargo_metadata::semver::Version::new(1, 0, 0);
-        assert!(!id.matches(&package));
+        assert!(!id.matches_crate(&package.name, &package.version));
     }
 
     #[test]
@@ -1067,19 +1201,19 @@ mod test {
         let mut package = mock_cargo_metadata_package();
         package.version = cargo_metadata::semver::Version::new(1, 0, 0);
         let id = CrateNameAndVersionReq::new("mock-pkg".to_owned(), "*".parse().unwrap());
-        assert!(id.matches(&package));
+        assert!(id.matches_crate(&package.name, &package.version));
 
         let mut prerelease = mock_cargo_metadata_package();
         prerelease.version = cargo_metadata::semver::Version::parse("1.0.0-pre.0").unwrap();
-        assert!(id.matches(&prerelease));
+        assert!(id.matches_crate(&prerelease.name, &prerelease.version));
 
         let id = CrateNameAndVersionReq::new("mock-pkg".to_owned(), "<1".parse().unwrap());
-        assert!(!id.matches(&package));
+        assert!(!id.matches_crate(&package.name, &package.version));
     }
 
     #[test]
     fn deserialize_config() {
-        let runfiles = runfiles::Runfiles::create().unwrap();
+        let runfiles = runfiles::Runfiles::current().unwrap();
         let path = runfiles::rlocation!(
             runfiles,
             "rules_rust/crate_universe/test_data/serialized_configs/config.json"
@@ -1090,16 +1224,16 @@ mod test {
 
         let config: Config = serde_json::from_str(&content).unwrap();
 
-        // Annotations
+        // Annotations: the map form means module scope.
+        let rand = CrateNameAndVersionReq::new("rand".to_owned(), "0.8.5".parse().unwrap());
         let annotation = config
             .annotations
-            .get(&CrateNameAndVersionReq::new(
-                "rand".to_owned(),
-                "0.8.5".parse().unwrap(),
-            ))
+            .iter()
+            .find(|annotation| annotation.id == rand)
             .unwrap();
+        assert_eq!(annotation.scope, AnnotationScope::Module);
         assert_eq!(
-            annotation.crate_features,
+            annotation.annotations.crate_features,
             Some(Select::from_value(BTreeSet::from(["small_rng".to_owned()])))
         );
 

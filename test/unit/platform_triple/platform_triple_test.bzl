@@ -1,124 +1,65 @@
 """Tests for the platform triple constructor"""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("@rules_testing//lib:analysis_test.bzl", "test_suite")
+load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("//rust/platform:triple.bzl", "triple")
 load("//rust/platform:triple_mappings.bzl", "SUPPORTED_PLATFORM_TRIPLES", "system_to_staticlib_ext")
 
-def _construct_platform_triple_test_impl(ctx):
-    env = unittest.begin(ctx)
-
+def _construct_platform_triple_test_impl(env):
     imaginary_triple = triple("arch-vendor-system-abi")
 
-    asserts.equals(
-        env,
-        "arch",
-        imaginary_triple.arch,
+    env.expect.that_str(imaginary_triple.arch).equals("arch")
+    env.expect.that_str(imaginary_triple.vendor).equals("vendor")
+    env.expect.that_str(imaginary_triple.system).equals("system")
+    env.expect.that_str(imaginary_triple.abi).equals("abi")
+    env.expect.that_str(imaginary_triple.str).equals("arch-vendor-system-abi")
+
+def _construct_platform_triple_test(name):
+    unit_test(
+        name = name,
+        impl = _construct_platform_triple_test_impl,
     )
 
-    asserts.equals(
-        env,
-        "vendor",
-        imaginary_triple.vendor,
-    )
-
-    asserts.equals(
-        env,
-        "system",
-        imaginary_triple.system,
-    )
-
-    asserts.equals(
-        env,
-        "abi",
-        imaginary_triple.abi,
-    )
-
-    asserts.equals(
-        env,
-        "arch-vendor-system-abi",
-        imaginary_triple.str,
-    )
-
-    return unittest.end(env)
-
-def _construct_minimal_platform_triple_test_impl(ctx):
-    env = unittest.begin(ctx)
-
+def _construct_minimal_platform_triple_test_impl(env):
     imaginary_triple = triple("arch-vendor-system")
 
-    asserts.equals(
-        env,
-        "arch",
-        imaginary_triple.arch,
+    env.expect.that_str(imaginary_triple.arch).equals("arch")
+    env.expect.that_str(imaginary_triple.vendor).equals("vendor")
+    env.expect.that_str(imaginary_triple.system).equals("system")
+    env.expect.that_str(imaginary_triple.abi).equals(None)
+    env.expect.that_str(imaginary_triple.str).equals("arch-vendor-system")
+
+def _construct_minimal_platform_triple_test(name):
+    unit_test(
+        name = name,
+        impl = _construct_minimal_platform_triple_test_impl,
     )
 
-    asserts.equals(
-        env,
-        "vendor",
-        imaginary_triple.vendor,
-    )
-
-    asserts.equals(
-        env,
-        "system",
-        imaginary_triple.system,
-    )
-
-    asserts.equals(
-        env,
-        None,
-        imaginary_triple.abi,
-    )
-
-    asserts.equals(
-        env,
-        "arch-vendor-system",
-        imaginary_triple.str,
-    )
-
-    return unittest.end(env)
-
-def _supported_platform_triples_test_impl(ctx):
-    env = unittest.begin(ctx)
-
+def _supported_platform_triples_test_impl(env):
     for supported_triple in SUPPORTED_PLATFORM_TRIPLES:
-        asserts.equals(
-            env,
-            supported_triple,
-            triple(supported_triple).str,
-        )
+        env.expect.that_str(triple(supported_triple).str).equals(supported_triple)
 
-    return unittest.end(env)
-
-def _assert_parts(env, triple, arch, vendor, system, abi):
-    asserts.equals(
-        env,
-        arch,
-        triple.arch,
-        "{} did not parse {} correctly".format(triple.str, "arch"),
-    )
-    asserts.equals(
-        env,
-        vendor,
-        triple.vendor,
-        "{} did not parse {} correctly".format(triple.str, "vendor"),
-    )
-    asserts.equals(
-        env,
-        system,
-        triple.system,
-        "{} did not parse {} correctly".format(triple.str, "system"),
-    )
-    asserts.equals(
-        env,
-        abi,
-        triple.abi,
-        "{} did not parse {} correctly".format(triple.str, "abi"),
+def _supported_platform_triples_test(name):
+    unit_test(
+        name = name,
+        impl = _supported_platform_triples_test_impl,
     )
 
-def _construct_known_triples_test_impl(ctx):
-    env = unittest.begin(ctx)
+def _assert_parts(env, parsed_triple, arch, vendor, system, abi):
+    env.expect.where(
+        detail = "{} did not parse arch correctly".format(parsed_triple.str),
+    ).that_str(parsed_triple.arch).equals(arch)
+    env.expect.where(
+        detail = "{} did not parse vendor correctly".format(parsed_triple.str),
+    ).that_str(parsed_triple.vendor).equals(vendor)
+    env.expect.where(
+        detail = "{} did not parse system correctly".format(parsed_triple.str),
+    ).that_str(parsed_triple.system).equals(system)
+    env.expect.where(
+        detail = "{} did not parse abi correctly".format(parsed_triple.str),
+    ).that_str(parsed_triple.abi).equals(abi)
 
+def _construct_known_triples_test_impl(env):
     _assert_parts(env, triple("aarch64-apple-darwin"), "aarch64", "apple", "macos", None)
     _assert_parts(env, triple("aarch64-apple-ios-macabi"), "aarch64", "apple", "ios", "macabi")
     _assert_parts(env, triple("aarch64-fuchsia"), "aarch64", "unknown", "fuchsia", None)
@@ -154,37 +95,35 @@ def _construct_known_triples_test_impl(ctx):
     _assert_parts(env, triple("x86_64-fuchsia"), "x86_64", "unknown", "fuchsia", None)
     _assert_parts(env, triple("x86_64-apple-ios-macabi"), "x86_64", "apple", "ios", "macabi")
 
-    return unittest.end(env)
+def _construct_known_triples_test(name):
+    unit_test(
+        name = name,
+        impl = _construct_known_triples_test_impl,
+    )
 
-def _wasm_staticlib_ext_test_impl(ctx):
-    env = unittest.begin(ctx)
-
+def _wasm_staticlib_ext_test_impl(env):
     for system in ["threads", "unknown", "wasi", "wasip1", "wasip2"]:
-        asserts.equals(
-            env,
-            ".a",
-            system_to_staticlib_ext(system),
-            "{} should use a static archive extension".format(system),
-        )
+        env.expect.where(
+            detail = "{} should use a static archive extension".format(system),
+        ).that_str(system_to_staticlib_ext(system)).equals(".a")
 
-    return unittest.end(env)
+def _wasm_staticlib_ext_test(name):
+    unit_test(
+        name = name,
+        impl = _wasm_staticlib_ext_test_impl,
+    )
 
-def _windows_staticlib_ext_test_impl(ctx):
-    env = unittest.begin(ctx)
+def _windows_staticlib_ext_test_impl(env):
+    env.expect.that_str(system_to_staticlib_ext("windows", "gnu")).equals(".a")
+    env.expect.that_str(system_to_staticlib_ext("windows", "gnullvm")).equals(".a")
+    env.expect.that_str(system_to_staticlib_ext("windows", "msvc")).equals(".lib")
+    env.expect.that_str(system_to_staticlib_ext("windows")).equals(".lib")
 
-    asserts.equals(env, ".a", system_to_staticlib_ext("windows", "gnu"))
-    asserts.equals(env, ".a", system_to_staticlib_ext("windows", "gnullvm"))
-    asserts.equals(env, ".lib", system_to_staticlib_ext("windows", "msvc"))
-    asserts.equals(env, ".lib", system_to_staticlib_ext("windows"))
-
-    return unittest.end(env)
-
-construct_platform_triple_test = unittest.make(_construct_platform_triple_test_impl)
-construct_minimal_platform_triple_test = unittest.make(_construct_minimal_platform_triple_test_impl)
-supported_platform_triples_test = unittest.make(_supported_platform_triples_test_impl)
-construct_known_triples_test = unittest.make(_construct_known_triples_test_impl)
-wasm_staticlib_ext_test = unittest.make(_wasm_staticlib_ext_test_impl)
-windows_staticlib_ext_test = unittest.make(_windows_staticlib_ext_test_impl)
+def _windows_staticlib_ext_test(name):
+    unit_test(
+        name = name,
+        impl = _windows_staticlib_ext_test_impl,
+    )
 
 def platform_triple_test_suite(name, **kwargs):
     """Define a test suite for testing the `triple` constructor
@@ -193,34 +132,15 @@ def platform_triple_test_suite(name, **kwargs):
         name (str): The name of the test suite.
         **kwargs (dict): Additional keyword arguments for the test_suite.
     """
-    construct_platform_triple_test(
-        name = "construct_platform_triple_test",
-    )
-    construct_minimal_platform_triple_test(
-        name = "construct_minimal_platform_triple_test",
-    )
-    supported_platform_triples_test(
-        name = "supported_platform_triples_test",
-    )
-    construct_known_triples_test(
-        name = "construct_known_triples_test",
-    )
-    wasm_staticlib_ext_test(
-        name = "wasm_staticlib_ext_test",
-    )
-    windows_staticlib_ext_test(
-        name = "windows_staticlib_ext_test",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":construct_platform_triple_test",
-            ":construct_minimal_platform_triple_test",
-            ":supported_platform_triples_test",
-            ":construct_known_triples_test",
-            ":wasm_staticlib_ext_test",
-            ":windows_staticlib_ext_test",
+            _construct_platform_triple_test,
+            _construct_minimal_platform_triple_test,
+            _supported_platform_triples_test,
+            _construct_known_triples_test,
+            _wasm_staticlib_ext_test,
+            _windows_staticlib_ext_test,
         ],
         **kwargs
     )

@@ -29,6 +29,10 @@ single_rust_channel_min_version_targets: &single_rust_channel_min_version_target
   # TODO: Figure out how to do proper list inheritance.
   - "--"
   - "//..."
+  # `cargo-bazel` builds against `cargo-ext-resolver`, whose floor is the Rust of
+  # the Cargo it was extracted from (1.98.0), newer than the oldest toolchain the
+  # rules support. Releases ship the binary prebuilt.
+  - "-//crate_universe/..."
   # TODO: Remove this and replace `cargo_bootstrap_repository` with a
   # http_archive for a release: https://github.com/cross-rs/cross/issues/1356
   - "-//crate_universe/tools/cross_installer/..."
@@ -420,6 +424,7 @@ tasks:
       - "//tools/rust_analyzer:discover_bazel_rust_project"
       - "//test/rust_analyzer:rust_analyzer_test"
       - "//test/rust_analyzer:partial_failure_test"
+      - "//test/rust_analyzer:target_query_test"
       - "//test/rust_analyzer:flycheck_clippy_test"
   ide_integration_tests_macos:
     name: IDE VSCode Tests
@@ -431,6 +436,7 @@ tasks:
       - "//tools/rust_analyzer:discover_bazel_rust_project"
       - "//test/rust_analyzer:rust_analyzer_test"
       - "//test/rust_analyzer:partial_failure_test"
+      - "//test/rust_analyzer:target_query_test"
       - "//test/rust_analyzer:flycheck_clippy_test"
   ide_integration_tests_windows:
     name: IDE VSCode Tests
@@ -551,7 +557,7 @@ tasks:
     test_targets:
       - "//..."
 
-  # --- cargo_bindeps (linux only, requires nightly) ---
+  # --- cargo_bindeps (linux only) ---
   cu_integ_cargo_bindeps_ubuntu2204:
     name: Crate Universe - cargo_bindeps
     platform: ubuntu2204
@@ -598,10 +604,15 @@ tasks:
       - "//..."
 
   # --- cargo_workspace ---
+  # Each host platform repins and must reproduce the checked-in lockfile byte
+  # for byte: resolution must not depend on the machine it runs on.
   cu_integ_cargo_workspace_ubuntu2204:
     name: Crate Universe - cargo_workspace
     platform: ubuntu2204
     working_directory: crate_universe/tests/integration/cargo_workspace
+    shell_commands:
+      - CARGO_BAZEL_REPIN=true bazel build --nobuild //...
+      - git diff --exit-code -- cargo-bazel-lock.json
     build_targets:
       - "//..."
     test_targets:
@@ -610,6 +621,9 @@ tasks:
     name: Crate Universe - cargo_workspace
     platform: macos_arm64
     working_directory: crate_universe/tests/integration/cargo_workspace
+    shell_commands:
+      - CARGO_BAZEL_REPIN=true bazel build --nobuild //...
+      - git diff --exit-code -- cargo-bazel-lock.json
     build_targets:
       - "//..."
     test_targets:
@@ -618,6 +632,9 @@ tasks:
     name: Crate Universe - cargo_workspace
     platform: windows
     working_directory: crate_universe/tests/integration/cargo_workspace
+    shell_commands:
+      - CARGO_BAZEL_REPIN=true bazel build --nobuild //...
+      - git diff --exit-code -- cargo-bazel-lock.json
     build_targets:
       - "//..."
     test_targets:
@@ -795,6 +812,35 @@ tasks:
     run_targets:
       - "//:vendor_edit_test_in_tree"
 
+  cu_integ_transitive_module_ubuntu2204:
+    name: Crate Universe - transitive_module
+    platform: ubuntu2204
+    working_directory: crate_universe/tests/integration/transitive_module
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+    shell_commands:
+      # A dependency whose repository is declared by specs alone is resolved without
+      # fetching its archive, which here does not exist anyway.
+      - test ! -e "$(bazel info output_base)/external/dep_specs_only+"
+  cu_integ_transitive_module_macos:
+    name: Crate Universe - transitive_module
+    platform: macos_arm64
+    working_directory: crate_universe/tests/integration/transitive_module
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+  cu_integ_transitive_module_windows:
+    name: Crate Universe - transitive_module
+    platform: windows
+    working_directory: crate_universe/tests/integration/transitive_module
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+
   example_bindgen_toolchain:
     name: Example custom bindgen toolchain registration
     platform: ubuntu2204
@@ -865,6 +911,33 @@ tasks:
     working_directory: test/integration/unstable_rust_features
     build_targets:
       - "//..."
+  rustc_dev_ubuntu2204:
+    name: rustc-dev (dev_components) on ubuntu2204
+    platform: ubuntu2204
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
+  rustc_dev_linux_rbe:
+    name: rustc-dev (dev_components) on rbe_ubuntu2204
+    platform: rbe_ubuntu2204
+    working_directory: test/integration/rustc-dev
+    shell_commands:
+      - sed -i 's/^# load("@bazel_ci_rules/load("@bazel_ci_rules/' WORKSPACE.bazel
+      - sed -i 's/^# rbe_preconfig/rbe_preconfig/' WORKSPACE.bazel
+    test_targets:
+      - "//..."
+  rustc_dev_macos_arm64:
+    name: rustc-dev (dev_components) on macos_arm64
+    platform: macos_arm64
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
+  rustc_dev_windows:
+    name: rustc-dev (dev_components) on windows
+    platform: windows
+    working_directory: test/integration/rustc-dev
+    test_targets:
+      - "//..."
   repo_mapping_runfiles:
     name: repo mapping test
     platform: ubuntu2204
@@ -892,26 +965,6 @@ tasks:
       - "--cpu=ios_x86_64"
       - "--apple_platform_type=ios"
     test_targets:
-      - "//..."
-  example_all_crate_deps:
-    name: Cargo dependencies
-    platform: ubuntu2204
-    working_directory: examples/all_crate_deps
-    build_targets:
-      - "//..."
-  example_all_deps_vendor:
-    name: Vendored dependencies
-    platform: ubuntu2204
-    working_directory: examples/all_deps_vendor
-    run_targets:
-      - "//basic/3rdparty:crates_vendor"
-    build_targets:
-      - "//..."
-  example_compile_opt:
-    name: Compiler optimization
-    platform: ubuntu2204
-    working_directory: examples/compile_opt
-    build_targets:
       - "//..."
   # TODO: This test requires musl or for rustc to provide necessary gnu libraries for
   # linking gnu libraries.
@@ -989,13 +1042,6 @@ tasks:
       - "//:all"
     test_targets:
       - "//..."
-  # TODO: https://github.com/bazelbuild/rules_rust/issues/2075
-  # cross_compile_zig:
-  #   name: Cross compile example with Zig
-  #   platform: ubuntu2204
-  #   working_directory: examples/cross_compile_zig
-  #   build_targets:
-  #     - "//..."
   example_ffi_linux:
     platform: ubuntu2204
     working_directory: examples/ffi
@@ -1029,17 +1075,6 @@ tasks:
       - "//..."
     test_targets:
       - "//..."
-  example_runfiles:
-    name: Runfiles example
-    platform: ubuntu2204
-    working_directory: examples/runfiles
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-    run_targets:
-      - "//pkg_a:pkg_a_binary"
-      - "//pkg_b:pkg_b_binary"
   example_hello_world_linux:
     name: Hello World example
     platform: ubuntu2204
@@ -1049,6 +1084,10 @@ tasks:
     run_targets:
       - "//third-party-in-workspace:vendor"
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
+      # Runfiles lookups from `bazel run`, where a `MANIFEST` sits next to the
+      # runfiles tree, differ from those under `bazel test`.
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     test_targets:
       - "//..."
   example_hello_world_linux_minimum_bazel:
@@ -1072,6 +1111,8 @@ tasks:
     run_targets:
       - "//third-party-in-workspace:vendor"
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     test_targets:
       - "//..."
   example_hello_world_windows:
@@ -1082,60 +1123,16 @@ tasks:
       - "--lockfile_mode=error"
     run_targets:
       - "//third-party-in-workspace:vendor"
+      - "//runfiles/pkg_a:pkg_a_binary"
+      - "//runfiles/pkg_b:pkg_b_binary"
     build_targets:
       - "@rules_rust//tools/rust_analyzer:gen_rust_project"
-    test_targets:
-      - "//..."
-  example_sys_linux:
-    platform: ubuntu2204
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_sys_linux_rbe:
-    platform: ubuntu2204
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_sys_macos:
-    platform: macos_arm64
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_sys_windows:
-    platform: windows
-    working_directory: examples/sys
-    name: Sys Example
-    build_targets:
-      - "//..."
     test_targets:
       - "//..."
   example_no_cargo:
     name: Cargo-less example
     platform: ubuntu2204
     working_directory: examples/hello_world_no_cargo
-    build_targets:
-      - "//..."
-  example_override_targets:
-    name: Override Targets
-    platform: ubuntu2204
-    working_directory: examples/override_target
-    build_targets:
-      - "//..."
-    test_targets:
-      - "//..."
-  example_proto:
-    name: Proto and Prost
-    platform: ubuntu2204
-    working_directory: examples/proto
     build_targets:
       - "//..."
   compile_one_dependency:

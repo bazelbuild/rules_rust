@@ -10,10 +10,11 @@ use camino::Utf8PathBuf;
 use cargo_lock::Lockfile;
 use clap::Parser;
 
-use crate::config::Config;
+use crate::config::{Config, CrateNameAndVersionReq};
 use crate::context::Context;
 use crate::lockfile::{lock_context, write_lockfile};
-use crate::metadata::{load_metadata, Annotations, Cargo, SourceAnnotation};
+use crate::metadata::rustc_cfgs::RustcCfgSource;
+use crate::metadata::{load_metadata, Annotations, SourceAnnotation};
 use crate::rendering::{write_outputs, Renderer};
 use crate::splicing::SplicingManifest;
 use crate::utils::normalize_cargo_file_paths;
@@ -23,14 +24,6 @@ use crate::utils::starlark::Label;
 #[derive(Parser, Debug)]
 #[clap(about = "Command line options for the `generate` subcommand", version)]
 pub struct GenerateOptions {
-    /// The path to a Cargo binary to use for gathering metadata
-    #[clap(long, env = "CARGO")]
-    pub cargo: Option<PathBuf>,
-
-    /// The path to a rustc binary for use with Cargo
-    #[clap(long, env = "RUSTC")]
-    pub rustc: Option<PathBuf>,
-
     /// The config file with information about the Bazel and Cargo workspace
     #[clap(long)]
     pub config: PathBuf,
@@ -43,9 +36,10 @@ pub struct GenerateOptions {
     #[clap(long)]
     pub lockfile: Option<PathBuf>,
 
-    /// The path to a [Cargo.lock](https://doc.rust-lang.org/cargo/guide/cargo-toml-vs-cargo-lock.html) file.
+    /// The path to a `Cargo.lock` file. Required when repinning; when
+    /// rendering from a lockfile it is not read.
     #[clap(long)]
-    pub cargo_lockfile: PathBuf,
+    pub cargo_lockfile: Option<PathBuf>,
 
     /// The directory of the current repository rule
     #[clap(long)]
@@ -59,6 +53,18 @@ pub struct GenerateOptions {
     /// Whether or not to ignore the provided lockfile and re-generate one
     #[clap(long)]
     pub repin: bool,
+
+    /// A rustc to ask for the `rustc --print=cfg` values of the platforms, in
+    /// place of the `rustc-cfgs` tables. Only a repin reads them.
+    #[clap(long)]
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it; the lockfile
+    /// records it and the digest of the values. Required to repin unless
+    /// `--rustc` is given.
+    #[clap(long, conflicts_with = "rustc")]
+    pub rustc_version: Option<String>,
 
     /// The path to a Cargo metadata `json` file. This file must be next to a `Cargo.toml` and `Cargo.lock` file.
     #[clap(long)]
@@ -105,6 +111,19 @@ pub struct GenerateOptions {
     #[clap(long)]
     pub hub_packages_output_path: PathBuf,
 
+    /// Path to write the context as rendered, with the workspace's annotations
+    /// applied, as JSON. The lockfile holds the context before they are, so a
+    /// repository rule declaring the crates' sources, or rendering a path
+    /// crate from its entry, reads this instead.
+    #[clap(long)]
+    pub rendered_context_output_path: Option<PathBuf>,
+
+    /// Path to write a JSON list of the annotations reaching every repository
+    /// which match no crate of this one. The bzlmod extension reports those
+    /// matching no crate of any repository.
+    #[clap(long)]
+    pub unused_annotations_output_path: Option<PathBuf>,
+
     /// Whether to skip writing the cargo lockfile back after resolving.
     /// You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
     /// But you probably don't want to set this.
@@ -121,13 +140,6 @@ pub struct GenerateOptions {
 }
 
 pub fn generate(opt: GenerateOptions) -> Result<()> {
-    // Load the config. `config.label_injection_mapping` is the per-session
-    // apparent -> canonical map reflecting the root module's current
-    // `single_version_override` / `multiple_version_override` choices. It is
-    // applied to the Context just before rendering and is sanitized out of
-    // the digest hash in `Digest::new`, so consumer-side overrides don't
-    // force a producer-side repin (the producer's lockfile may live in a
-    // read-only bzlmod cache).
     let config = Config::try_from_path(&opt.config)?;
 
     // Go straight to rendering if there is no need to repin
@@ -135,7 +147,12 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
         if let Some(lockfile) = &opt.lockfile {
             // Lockfile stores apparent labels; rewrite to canonical here.
             let context = Context::try_from_path(lockfile)?
+                .for_rendering(&config)?
                 .apply_label_injection_mapping(&config.label_injection_mapping)?;
+            write_unused_annotations(
+                opt.unused_annotations_output_path.as_deref(),
+                &context.unused_annotations(&config),
+            )?;
 
             // Render build files
             let renderer = Renderer::new(
@@ -148,6 +165,7 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
                 opt.generator.clone(),
                 &opt.repository_dir,
                 &opt.hub_packages_output_path,
+                opt.rendered_context_output_path.as_deref(),
                 opt.dry_run,
             )?;
 
@@ -169,24 +187,17 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
         }
     }
 
-    // Ensure Cargo and Rustc are available for use during generation.
-    let rustc_bin = match &opt.rustc {
-        Some(bin) => bin,
-        None => bail!("The `--rustc` argument is required when generating unpinned content"),
-    };
-
-    let cargo_bin = Cargo::new(
-        match opt.cargo {
-            Some(bin) => bin,
-            None => bail!("The `--cargo` argument is required when generating unpinned content"),
-        },
-        rustc_bin.clone(),
-    );
-
     // Ensure a path to a metadata file was provided
     let metadata_path = match &opt.metadata {
         Some(path) => path,
         None => bail!("The `--metadata` argument is required when generating unpinned content"),
+    };
+
+    let cargo_lockfile_path = match &opt.cargo_lockfile {
+        Some(path) => path,
+        None => {
+            bail!("The `--cargo-lockfile` argument is required when generating unpinned content")
+        }
     };
 
     // Load Metadata and Lockfile
@@ -207,7 +218,6 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
         cargo_metadata,
         &Some(lockfile_path),
         cargo_lockfile.clone(),
-        config.clone(),
         &opt.nonhermetic_root_bazel_workspace_dir,
     )?;
 
@@ -222,18 +232,19 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
         &opt.nonhermetic_root_bazel_workspace_dir,
     )?;
 
-    // Generate renderable contexts for each package. The Context here holds
-    // the user's APPARENT labels (e.g. `@openssl//:install`) because the
-    // label_injection mapping was detached at config load.
-    let context = Context::new(annotations, config.rendering.are_sources_present())?;
-
-    // Render build files. Apply the apparent -> canonical mapping just for
-    // rendering — the lockfile written below uses the original apparent
-    // Context, so consumer-side overrides stay sound without producer-side
-    // repin.
+    // The context of the resolution, which the lockfile records, and the one
+    // rendered from it with this workspace's configuration applied.
+    let context = Context::new(annotations, &config.supported_platform_triples)?;
+    write_unused_annotations(
+        opt.unused_annotations_output_path.as_deref(),
+        &context.unused_annotations(&config),
+    )?;
     let render_context = context
         .clone()
+        .for_rendering(&config)?
         .apply_label_injection_mapping(&config.label_injection_mapping)?;
+
+    // Render build files
     let renderer = Renderer::new(
         Arc::new(config.rendering.clone()),
         Arc::new(config.supported_platform_triples.clone()),
@@ -244,24 +255,37 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
         opt.generator.clone(),
         &opt.repository_dir,
         &opt.hub_packages_output_path,
+        opt.rendered_context_output_path.as_deref(),
         opt.dry_run,
     )?;
 
+    // The `Cargo.lock` as it will be on disk after this run is what the digest
+    // covers, so the next check reads back what is recorded here. A lockfile
+    // which is not written back is read from disk instead.
+    let cargo_lockfile_to_write = if opt.strip_internal_dependencies_from_cargo_lockfile {
+        remove_internal_dependencies_from_cargo_lockfile(cargo_lockfile)
+    } else {
+        cargo_lockfile
+    };
+
     // Ensure Bazel lockfiles are written to disk so future generations can be short-circuited.
     if let Some(lockfile) = opt.lockfile {
-        let lock_content =
-            lock_context(context, &config, &splicing_manifest, &cargo_bin, rustc_bin)?;
+        let rustc_cfgs = RustcCfgSource::new(opt.rustc.clone(), opt.rustc_version.as_deref())?
+            .ok_or_else(|| anyhow::anyhow!("Repinning needs `--rustc-version` or `--rustc`"))?;
+        let lock_content = lock_context(
+            context,
+            &config.supported_platform_triples,
+            &rustc_cfgs,
+            &splicing_manifest,
+            (!opt.skip_cargo_lockfile_overwrite).then_some(&cargo_lockfile_to_write),
+            config.rendering.package_env,
+        )?;
 
         write_lockfile(lock_content, &lockfile, opt.dry_run)?;
     }
 
     if !opt.skip_cargo_lockfile_overwrite {
-        let cargo_lockfile_to_write = if opt.strip_internal_dependencies_from_cargo_lockfile {
-            remove_internal_dependencies_from_cargo_lockfile(cargo_lockfile)
-        } else {
-            cargo_lockfile
-        };
-        update_cargo_lockfile(&opt.cargo_lockfile, cargo_lockfile_to_write)?;
+        update_cargo_lockfile(cargo_lockfile_path, cargo_lockfile_to_write)?;
     }
 
     Ok(())
@@ -302,12 +326,38 @@ fn render_and_write_outputs(
     generator: Option<Label>,
     repository_dir: &Path,
     hub_packages_output_path: &Path,
+    rendered_context_output_path: Option<&Path>,
     dry_run: bool,
 ) -> Result<()> {
     let rendered = renderer.render_hub(context, generator)?;
     let normalized_outputs = normalize_cargo_file_paths(rendered.files, repository_dir);
     write_outputs(normalized_outputs, dry_run)?;
     write_hub_packages(hub_packages_output_path, &rendered.hub_packages)?;
+    if let Some(path) = rendered_context_output_path {
+        fs::write(path, serde_json::to_string(context)?)
+            .with_context(|| format!("Failed to write rendered context to {}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// Writes the annotations matching no crate of this repository for the caller
+/// to judge across repositories, or fails on them when no file is asked for,
+/// as `crates_repository` has the one repository.
+fn write_unused_annotations(
+    output_file: Option<&Path>,
+    unused: &BTreeSet<CrateNameAndVersionReq>,
+) -> Result<()> {
+    let Some(output_file) = output_file else {
+        if !unused.is_empty() {
+            bail!("Unused annotations were provided. Please remove them: {unused:?}");
+        }
+        return Ok(());
+    };
+    std::fs::write(
+        output_file,
+        serde_json::to_string(unused).context("Failed to serialize unused annotations")?,
+    )
+    .context("Failed to write unused annotations file")?;
     Ok(())
 }
 

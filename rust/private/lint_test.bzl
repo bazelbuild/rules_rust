@@ -6,25 +6,13 @@ produced by the underlying real aspect (`rust_clippy_aspect` /
 `rustfmt_aspect`), plus a rule impl that symlinks a shared runner binary
 and hands it the collected marker rlocationpaths via `RUST_LINT_TEST_MARKERS`.
 
-The pieces exposed here — `rlocationpath`, `platform_transition`,
-`LINT_TEST_COMMON_ATTRS`, `lint_test_aspect_impl`, `lint_test_rule_impl` —
-let each rule file supply only what actually differs (the provider type
-and the output-group names it collects).
+The pieces exposed here — `platform_transition`, `LINT_TEST_COMMON_ATTRS`,
+`lint_test_aspect_impl`, `lint_test_rule_impl` — let each rule file supply
+only what actually differs (the provider type and the output-group names it
+collects).
 """
 
-def rlocationpath(file, workspace_name):
-    """Compute the runfile rlocationpath for a `File`.
-
-    Args:
-        file (File): The file to compute the rlocationpath for.
-        workspace_name (str): The name of the current workspace.
-
-    Returns:
-        str: The rlocationpath the runner should look up for `file`.
-    """
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return "{}/{}".format(workspace_name, file.short_path)
+load("//rust/private:utils.bzl", "rlocationpath")
 
 def _platform_transition_impl(_settings, attr):
     if not attr.platform:

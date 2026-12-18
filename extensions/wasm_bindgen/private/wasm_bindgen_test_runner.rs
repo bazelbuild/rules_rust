@@ -86,6 +86,43 @@ fn write_webdriver_for_browser(
     });
 }
 
+/// Copy the runfiles of the wasm target into a directory of real files.
+///
+/// `wasm-bindgen-test-runner` serves its working directory but refuses to
+/// follow symlinks out of it, which is all a runfiles directory contains (when
+/// there is one at all). The directory is laid out as a runfiles directory so
+/// `fetch("/<rlocationpath>")` finds each file, which is also what
+/// `Runfiles::builder().directory("/")` resolves to.
+fn stage_wasm_runfiles(runfiles: &Runfiles, manifest: &Path, output: &Path) {
+    let workspace = env::var("TEST_WORKSPACE").expect("Failed to find TEST_WORKSPACE env var");
+
+    let content = fs::read_to_string(manifest)
+        .unwrap_or_else(|e| panic!("Failed to read {}\n{:?}", manifest.display(), e));
+
+    fs::create_dir_all(output)
+        .unwrap_or_else(|e| panic!("Failed to create directory: {}\n{:?}", output.display(), e));
+
+    for short_path in content.lines().filter(|line| !line.is_empty()) {
+        let rlocationpath = match short_path.strip_prefix("../") {
+            Some(path) => path.to_string(),
+            None => format!("{}/{}", workspace, short_path),
+        };
+        let src = rlocation!(runfiles, &rlocationpath)
+            .unwrap_or_else(|| panic!("Failed to locate runfile: {}", rlocationpath));
+        let dest = output.join(&rlocationpath);
+        fs::create_dir_all(dest.parent().unwrap())
+            .unwrap_or_else(|e| panic!("Failed to create parent of {}\n{:?}", dest.display(), e));
+        fs::copy(&src, &dest).unwrap_or_else(|e| {
+            panic!(
+                "Failed to copy runfile: {} -> {}\n{:?}",
+                src.display(),
+                dest.display(),
+                e
+            )
+        });
+    }
+}
+
 fn main() {
     let runfiles = Runfiles::create().expect("Failed to locate runfiles");
 
@@ -116,6 +153,13 @@ fn main() {
         env::var("WEBDRIVER_JSON").expect("Failed to find WEBDRIVER_JSON env var.")
     )
     .expect("Failed to locate webdriver");
+
+    // The test runs from a different working directory so nothing may stay
+    // relative to the current one.
+    let test_runner = std::path::absolute(test_runner).expect("Failed to resolve test runner");
+    let test_bin = std::path::absolute(test_bin).expect("Failed to resolve test binary");
+    let browser = browser.map(|path| std::path::absolute(path).expect("Failed to resolve browser"));
+    let webdriver = std::path::absolute(webdriver).expect("Failed to resolve webdriver");
 
     // Update any existing environment variables.
     let mut env = env::vars().collect::<BTreeMap<_, _>>();
@@ -225,9 +269,21 @@ fn main() {
         }
     }
 
+    let wasm_runfiles = rlocation!(
+        runfiles,
+        env::var("TEST_WASM_RUNFILES").expect("Failed to find TEST_WASM_RUNFILES env var.")
+    )
+    .expect("Failed to locate wasm runfiles");
+    let server_root = PathBuf::from(&env["TEST_TMPDIR"]).join("wasm_runfiles");
+    stage_wasm_runfiles(&runfiles, &wasm_runfiles, &server_root);
+
     // Run the test
     let mut command = Command::new(test_runner);
-    command.envs(env).arg(test_bin).args(env::args().skip(1));
+    command
+        .envs(env)
+        .current_dir(server_root)
+        .arg(test_bin)
+        .args(env::args().skip(1));
     let result = command
         .status()
         .unwrap_or_else(|_| panic!("Failed to spawn command: {:#?}", command));

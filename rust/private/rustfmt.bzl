@@ -7,8 +7,8 @@ load(
     "lint_test_aspect_impl",
     "lint_test_rule_impl",
     "platform_transition",
-    "rlocationpath",
 )
+load(":utils.bzl", "rlocationpath")
 
 def _get_rustfmt_ready_crate_info(target):
     """Check that a target is suitable for rustfmt and extract the `CrateInfo` provider from it.
@@ -21,7 +21,7 @@ def _get_rustfmt_ready_crate_info(target):
     """
 
     # Ignore external targets
-    if target.label.workspace_name:
+    if target.label.repo_name:
         return None
 
     # Obviously ignore any targets that don't contain `CrateInfo`
@@ -87,7 +87,7 @@ def _perform_check(edition, srcs, ctx):
         tools = [rustfmt_toolchain.all_files],
         arguments = [args],
         mnemonic = "Rustfmt",
-        progress_message = "Rustfmt %{label}",
+        progress_message = "Checking Rustfmt for %{label}",
         toolchain = Label("//rust/rustfmt:toolchain_type"),
     )
 
@@ -287,6 +287,7 @@ def _rustfmt_toolchain_impl(ctx):
     if ctx.attr.rustc:
         make_variables.update({
             "RUSTC": ctx.file.rustc.path,
+            "RUSTC_RLOCATIONPATH": rlocationpath(ctx.file.rustc, ctx.workspace_name),
         })
 
     make_variable_info = platform_common.TemplateVariableInfo(make_variables)
@@ -328,9 +329,6 @@ rustfmt_toolchain = rule(
             mandatory = True,
         ),
     },
-    toolchains = [
-        str(Label("@rules_rust//rust:toolchain_type")),
-    ],
 )
 
 def _rustfmt_toolchain_alias_impl(ctx):

@@ -1,0 +1,5 @@
+load(":std_repository_test.bzl", "std_repository_test_suite")
+
+std_repository_test_suite(
+    name = "std_repository_test_suite",
+)

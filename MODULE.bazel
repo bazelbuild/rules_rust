@@ -12,10 +12,13 @@ module(
 bazel_dep(name = "bazel_features", version = "1.50.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "rules_cc", version = "0.2.9")
-bazel_dep(name = "rules_license", version = "1.0.0")
-bazel_dep(name = "rules_shell", version = "0.6.1")
+
+# `apple_support` must come before `rules_cc` so its Xcode C++ toolchain is
+# registered first and wins on macOS.
 bazel_dep(name = "apple_support", version = "1.24.1")
+bazel_dep(name = "rules_cc", version = "0.2.9")
+bazel_dep(name = "package_metadata", version = "0.0.15")
+bazel_dep(name = "rules_shell", version = "0.6.1")
 
 internal_deps = use_extension("//rust/private:internal_extensions.bzl", "i")
 use_repo(
@@ -46,10 +49,32 @@ use_repo(
 
 rust = use_extension("//rust:extensions.bzl", "rust")
 rust.toolchain(edition = "2021")
-use_repo(rust, "rust_toolchains")
+use_repo(
+    rust,
+    # The Rust version crate_universe resolves against, and the stable Cargo
+    # of each host platform it resolves with.
+    "rules_rust_versions",
+    "rust_freebsd_x86_64__stable__cargo",
+    "rust_linux_aarch64__stable__cargo",
+    "rust_linux_loongarch64__stable__cargo",
+    "rust_linux_powerpc64le__stable__cargo",
+    "rust_linux_riscv64__stable__cargo",
+    "rust_linux_s390x__stable__cargo",
+    "rust_linux_x86_64__stable__cargo",
+    "rust_macos_aarch64__stable__cargo",
+    "rust_macos_x86_64__stable__cargo",
+    "rust_toolchains",
+    "rust_windows_aarch64__stable__cargo",
+    "rust_windows_x86_64__stable__cargo",
+)
 
 register_toolchains(
     "@rust_toolchains//:all",
+)
+
+register_toolchains(
+    "//test/rust_analyzer/toolchain_dep_test:runtime_toolchain",
+    dev_dependency = True,
 )
 
 rust_host_tools = use_extension("//rust:extensions.bzl", "rust_host_tools")
@@ -64,9 +89,14 @@ use_repo(
 rust_test = use_extension("//test:test_extensions.bzl", "rust_test", dev_dependency = True)
 use_repo(
     rust_test,
+    "basic_sys",
+    "basic_sys__bzip2-0.3.3",
     "buildkite_config",
+    "complex_sys",
+    "complex_sys__git2-0.14.4",
     "generated_inputs_in_external_repo",
     "libc",
+    "libgit2",
     "rrtd",
     "rrtd__anyhow-1.0.100",
     "rrtd__blake3-1.8.2",
@@ -79,17 +109,19 @@ use_repo(
     "rrtd__tracing-subscriber-0.3.20",
     "rrtd__walkdir-2.5.0",
     "rtra",
-    "rtra__serde-1.0.229",
-    "rtra__serde_json-1.0.154",
+    "rtra__serde-1.0.230",
+    "rtra__serde_json-1.0.157",
     "rtvsc",
-    "rtvsc__serde-1.0.229",
-    "rtvsc__serde_json-1.0.154",
+    "rtvsc__serde-1.0.230",
+    "rtvsc__serde_json-1.0.157",
+    "rules_rust_test_symlinked_rust",
     "rules_rust_toolchain_test_target_json",
 )
 
 bazel_dep(name = "rules_python", version = "1.5.1", dev_dependency = True)
 bazel_dep(name = "rules_testing", version = "0.7.0", dev_dependency = True)
 bazel_dep(name = "bazel_ci_rules", version = "1.0.0", dev_dependency = True)
+bazel_dep(name = "zlib", version = "1.3.1.bcr.5", dev_dependency = True)
 
 ###############################################################################
 ## Crate Universe
@@ -106,12 +138,24 @@ use_repo(
     "cargo_bazel.buildifier-linux-amd64",
     "cargo_bazel.buildifier-linux-arm64",
     "cargo_bazel.buildifier-windows-amd64.exe",
+    "cargo_bazel_aarch64-apple-darwin",
+    "cargo_bazel_aarch64-pc-windows-msvc",
+    "cargo_bazel_aarch64-unknown-linux-gnu",
+    "cargo_bazel_aarch64-unknown-linux-musl",
+    "cargo_bazel_s390x-unknown-linux-gnu",
+    "cargo_bazel_x86_64-apple-darwin",
+    "cargo_bazel_x86_64-pc-windows-gnu",
+    "cargo_bazel_x86_64-pc-windows-msvc",
+    "cargo_bazel_x86_64-unknown-linux-gnu",
+    "cargo_bazel_x86_64-unknown-linux-musl",
     "cui",
-    "cui__anyhow-1.0.98",
-    "cui__camino-1.1.9",
+    "cui__anyhow-1.0.104",
+    "cui__camino-1.2.6",
+    "cui__cargo-ext-resolver-0.101.0",
     "cui__cargo-lock-11.1.0",
-    "cui__cargo-platform-0.1.9",
-    "cui__cargo_metadata-0.19.2",
+    "cui__cargo-platform-0.3.3",
+    "cui__cargo-util-schemas-0.15.0",
+    "cui__cargo_metadata-0.23.1",
     "cui__cargo_toml-0.22.3",
     "cui__cfg-expr-0.18.0",
     "cui__clap-4.5.37",
@@ -125,9 +169,10 @@ use_repo(
     "cui__once_cell-1.21.3",
     "cui__pathdiff-0.2.3",
     "cui__regex-1.11.1",
-    "cui__semver-1.0.26",
+    "cui__rustc-cfgs-0.1.0",
+    "cui__semver-1.0.28",
     "cui__serde-1.0.229",
-    "cui__serde_json-1.0.140",
+    "cui__serde_json-1.0.154",
     "cui__serde_starlark-0.1.17",
     "cui__sha2-0.10.8",
     "cui__spdx-0.10.8",
@@ -135,9 +180,9 @@ use_repo(
     "cui__tera-1.20.0",
     "cui__textwrap-0.16.2",
     "cui__toml-0.9.5",
-    "cui__tracing-0.1.41",
+    "cui__tracing-0.1.44",
     "cui__tracing-subscriber-0.3.19",
-    "cui__url-2.5.4",
+    "cui__url-2.5.8",
     "cui__walkdir-2.5.0",
 )
 
@@ -159,6 +204,7 @@ use_repo(
     crate_universe_internal_dev_deps,
     "cross_rs",
     "cross_rs_host_bin",
+    "spdx_license_kinds",
 )
 
 llvm_tools_fixtures = use_extension("//test/unit/repository_utils:llvm_tools_fixtures.bzl", "fixtures", dev_dependency = True)

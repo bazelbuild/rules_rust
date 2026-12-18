@@ -28,8 +28,8 @@ use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
 use clap::Parser;
 use gen_rust_project_lib::{
-    bazel_command, bazel_info, bep, flycheck_output_base, install_dir, user_config, BazelInfo,
-    ToolchainInfoSidecar, TOOLCHAIN_INFO_SIDECAR,
+    analyzer_build_settings, analyzer_server, bazel_command, bep, install_dir, user_config,
+    ToolchainInfoSidecar, KEEP_CONVENIENCE_SYMLINKS, TOOLCHAIN_INFO_SIDECAR,
 };
 use serde_json::Value;
 
@@ -63,6 +63,10 @@ struct Args {
     /// default derivation (see [`derive_output_base`]).
     #[clap(long)]
     output_base: Option<Utf8PathBuf>,
+
+    /// Emit ANSI-colored `rendered` text, for clients that render it.
+    #[clap(long)]
+    color_diagnostics: bool,
 }
 
 fn main() -> ExitCode {
@@ -101,48 +105,39 @@ fn run() -> Result<u8> {
 
     let user = user_config::load(&launcher_dir);
 
-    // Dedicated `--output_base` for the inner `bazel build` so its
-    // `--error_format=json` doesn't thrash the primary Bazel server's
-    // analysis cache. Precedence: CLI > user_config > sidecar `_rra`
-    // > setup-populated `BazelInfo` cache > slow `bazel info` fallback
-    // against the outer server.
-    let output_base = match args.output_base.or(user.output_base) {
-        Some(p) => p,
-        None => derive_output_base(&launcher_dir, &args.bazel, &workspace, sidecar.as_ref())?,
-    };
-    std::fs::create_dir_all(&output_base)
-        .with_context(|| format!("creating output_base {output_base}"))?;
+    // The analyzer's own server, shared with discovery and carrying the
+    // same build settings, so neither the user's server nor the shared
+    // analysis cache is disturbed by a save. Precedence for its
+    // `output_base`: CLI > user_config > cached `bazel_info.json` >
+    // sidecar > slow `bazel info` fallback against the user's server.
+    let server = analyzer_server(
+        &args.bazel,
+        &workspace,
+        &launcher_dir,
+        &user,
+        args.output_base.clone(),
+        &[],
+        &[],
+    )?;
+    let output_base = server.output_base.clone();
 
     let mut cmd = bazel_command(&args.bazel, Some(&workspace), Some(&output_base));
     cmd.arg("build")
         .arg(&label)
-        // Flags below use the apparent `@rules_rust` name (not a
-        // compile-time `ASPECT_REPOSITORY`) — `ASPECT_REPOSITORY`
-        // resolves to empty when built inside rules_rust, which
-        // produces bare `--//rust/settings:...` and only works when
-        // the outer bazel invocation is IN rules_rust.
-        //
+        .arg(KEEP_CONVENIENCE_SYMLINKS)
         // `error_format=json` makes rustc emit machine-readable
         // diagnostics; without it the `.rustc-output` files are
-        // pre-rendered ANSI strings that RA can't parse.
-        .arg("--@rules_rust//rust/settings:error_format=json")
-        .arg("--@rules_rust//rust/settings:rustc_output_diagnostics=true")
+        // pre-rendered ANSI strings that RA can't parse. With clippy on,
+        // `clippy_error_format=json` does the same for the aspect (which
+        // `error_format` does not cover) and `clippy_output_diagnostics`
+        // has it write the declared `.clippy.diagnostics` file (vs a
+        // marker), exposed via the `clippy_output` group.
+        .args(analyzer_build_settings(&user, args.color_diagnostics))
         .arg(format!("--output_groups=+{}", bep::RUSTC_OUTPUT_GROUP))
         .arg("--keep_going")
         .arg(format!("--build_event_json_file={bep_path}"));
     if user.clippy {
-        // `clippy_error_format=json` is separate from `error_format`
-        // (which only covers rustc). Without it the aspect writes
-        // rendered ANSI to `.clippy.diagnostics`, our JSON parser
-        // skips every line, and RA sees zero diagnostics for
-        // clippy-flagged bugs.
-        //
-        // `clippy_output_diagnostics=true` gates the aspect writing
-        // to the declared `.clippy.diagnostics` file (vs a marker),
-        // exposed via the `clippy_output` group.
         cmd.arg("--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect")
-            .arg("--@rules_rust//rust/settings:clippy_error_format=json")
-            .arg("--@rules_rust//rust/settings:clippy_output_diagnostics=true")
             .arg(format!("--output_groups=+{}", bep::CLIPPY_OUTPUT_GROUP));
     }
     let status = cmd
@@ -161,14 +156,14 @@ fn run() -> Result<u8> {
         // `.clippy.diagnostics` file (exposed via `clippy_output`),
         // not stderr, when `clippy_output_diagnostics=true`.
         //
-        // `parse_output_group_paths` needs flycheck's OWN Bazel exec
-        // root to resolve BEP-relative paths (rules_rust#4130). Setup
-        // pre-populates the cache, so steady-state saves incur zero
-        // extra bazel calls; only a stale/missing cache pays the
-        // `bazel info` cost.
-        match cached_execution_root(&launcher_dir, &args.bazel, &workspace, &output_base)
-            .and_then(|er| bep::parse_output_group_paths(&bep_path, bep::CLIPPY_OUTPUT_GROUP, &er))
-        {
+        // `parse_output_group_paths` needs the analyzer server's exec
+        // root to resolve BEP-relative paths (rules_rust#4130), which
+        // `analyzer_server` read from the setup-populated cache.
+        match bep::parse_output_group_paths(
+            &bep_path,
+            bep::CLIPPY_OUTPUT_GROUP,
+            &server.execution_root,
+        ) {
             Ok(paths) => diagnostic_files.extend(paths),
             Err(e) => eprintln!("flycheck: parsing clippy_output group failed: {e:#}"),
         }
@@ -243,7 +238,7 @@ fn emit_diagnostics(
             if !is_actionable_diagnostic(&value) {
                 continue;
             }
-            rewrite_file_names(&mut value, workspace, sysroot_src);
+            rewrite_diagnostic_paths(&mut value, workspace, sysroot_src);
             serde_json::to_writer(&mut out, &value)
                 .context("writing rewritten rustc JSON to stdout")?;
             out.write_all(b"\n").context("writing newline to stdout")?;
@@ -314,16 +309,33 @@ fn substitute_rustc_stdlib(input: &str, sysroot_src: &Utf8Path) -> Option<String
 }
 
 /// Rewrite rustc-diagnostic paths in place:
-///  * Relative `file_name` → absolute under `workspace`.
+///  * Relative `file_name` → absolute under `workspace`. Bazel output
+///    symlinks to workspace sources are resolved back to source paths.
 ///  * `/rustc/<sha>/library/…` → `<sysroot_src>/…` in `file_name`,
 ///    `rendered`, and `explanation` strings. RA extracts paths from
 ///    `rendered` for VFS lookup, so rewriting only `file_name` isn't
 ///    enough.
-fn rewrite_file_names(value: &mut Value, workspace: &Utf8Path, sysroot_src: Option<&Utf8Path>) {
+fn rewrite_diagnostic_paths(
+    value: &mut Value,
+    workspace: &Utf8Path,
+    sysroot_src: Option<&Utf8Path>,
+) {
+    let mut source_paths = Vec::new();
+    rewrite_path_fields(value, workspace, sysroot_src, &mut source_paths);
+    rewrite_rendered_paths(value, &source_paths);
+}
+
+/// Rewrite JSON path fields and collect Bazel source links for the rendered-text pass.
+fn rewrite_path_fields(
+    value: &mut Value,
+    workspace: &Utf8Path,
+    sysroot_src: Option<&Utf8Path>,
+    source_paths: &mut Vec<(String, String)>,
+) {
     let Value::Object(map) = value else {
         if let Value::Array(items) = value {
             for item in items.iter_mut() {
-                rewrite_file_names(item, workspace, sysroot_src);
+                rewrite_path_fields(item, workspace, sysroot_src, source_paths);
             }
         }
         return;
@@ -332,8 +344,13 @@ fn rewrite_file_names(value: &mut Value, workspace: &Utf8Path, sysroot_src: Opti
         match key.as_str() {
             "file_name" => {
                 if let Value::String(s) = child {
+                    let original = s.clone();
                     if !s.is_empty() && !std::path::Path::new(s).is_absolute() {
                         *s = workspace.join(&*s).to_string();
+                    }
+                    if let Some(source) = bazel_output_source(Utf8Path::new(s), workspace) {
+                        *s = source.to_string();
+                        source_paths.push((original, s.clone()));
                     }
                     if let (Some(sr), Value::String(s)) = (sysroot_src, &mut *child) {
                         if let Some(replaced) = substitute_rustc_stdlib(s, sr) {
@@ -349,8 +366,65 @@ fn rewrite_file_names(value: &mut Value, workspace: &Utf8Path, sysroot_src: Opti
                     }
                 }
             }
-            _ => rewrite_file_names(child, workspace, sysroot_src),
+            _ => rewrite_path_fields(child, workspace, sysroot_src, source_paths),
         }
+    }
+}
+
+/// A rustc span can point at a symlink in bazel-out even though the editor
+/// opened the corresponding source under the workspace. Keep generated
+/// outputs and missing files unchanged; only remap paths that resolve to a
+/// workspace source outside bazel-out.
+fn bazel_output_source(path: &Utf8Path, workspace: &Utf8Path) -> Option<Utf8PathBuf> {
+    let bazel_out = workspace.join("bazel-out");
+    if !path.starts_with(&bazel_out) {
+        return None;
+    }
+    let canonical = fs::canonicalize(path).ok()?;
+    let canonical_workspace = fs::canonicalize(workspace).ok()?;
+    let relative = canonical.strip_prefix(canonical_workspace).ok()?;
+    let relative = Utf8Path::from_path(relative)?;
+    let source = workspace.join(relative);
+    (!source.starts_with(bazel_out)).then_some(source)
+}
+
+/// Apply Bazel source-path remaps to rustc's human-readable `rendered` text.
+/// This runs after the JSON `file_name` pass because the source mappings are
+/// collected from spans there; rust-analyzer also reads locations from this text.
+fn rewrite_rendered_paths(value: &mut Value, source_paths: &[(String, String)]) {
+    if source_paths.is_empty() {
+        return;
+    }
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                rewrite_rendered_paths(item, source_paths);
+            }
+        }
+        Value::Object(map) => {
+            for (key, child) in map {
+                if key == "rendered" {
+                    if let Value::String(rendered) = child {
+                        for (original, source) in source_paths {
+                            // Only change rustc's file-location lines. A
+                            // relative path can also be a suffix of an
+                            // absolute path elsewhere in the message.
+                            // Colored output resets the style between the
+                            // marker and the path.
+                            for marker in ["--> ", "::: ", "--> \x1b[0m", "::: \x1b[0m"] {
+                                *rendered = rendered.replace(
+                                    &format!("{marker}{original}:"),
+                                    &format!("{marker}{source}:"),
+                                );
+                            }
+                        }
+                    }
+                } else {
+                    rewrite_rendered_paths(child, source_paths);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -367,77 +441,6 @@ fn workspace_dir(sidecar_workspace: Option<&Utf8Path>) -> Result<Utf8PathBuf> {
     }
     let cwd = env::current_dir().context("current_dir")?;
     Utf8PathBuf::try_from(cwd).context("current_dir was not valid UTF-8")
-}
-
-/// Default `--output_base` for flycheck's dedicated server: the
-/// outer server's `output_base` with an `_rra` suffix
-/// ([`flycheck_output_base`]). Both bases therefore live under the
-/// same `output_user_root` and share its `install/` extraction
-/// (~200 MB of JVM + Bazel binaries) while still holding distinct
-/// server locks.
-///
-/// Resolution order (each step avoids a `bazel info` on the outer
-/// server):
-///   1. Sidecar — written by discover on every RA discovery pass.
-///   2. Setup-populated `BazelInfo` cache — stores flycheck's own
-///      `output_base` directly, so a fresh checkout that ran setup
-///      but hasn't triggered discover yet still skips the fallback.
-///   3. `bazel info output_base` against the outer server — starts
-///      the outer server if it isn't already running.
-fn derive_output_base(
-    launcher_dir: &Utf8Path,
-    bazel: &Utf8Path,
-    workspace: &Utf8Path,
-    sidecar: Option<&ToolchainInfoSidecar>,
-) -> Result<Utf8PathBuf> {
-    if let Some(p) = sidecar.and_then(|s| s.output_base.as_deref()) {
-        return Ok(flycheck_output_base(p));
-    }
-    if let Some(cached) = BazelInfo::load(launcher_dir) {
-        return Ok(cached.output_base);
-    }
-    let outer = bazel_info_path(bazel, workspace, None, "output_base")
-        .context("deriving flycheck output_base from outer `bazel info output_base`")?;
-    Ok(flycheck_output_base(&outer))
-}
-
-/// One-key `bazel info` lookup returned as a path. `output_base =
-/// None` targets the outer server; `Some(_)` targets flycheck's own
-/// server. Routes through the shared `bazel_info` helper so the
-/// env-scrub triple stays consolidated in `lib.rs`.
-fn bazel_info_path(
-    bazel: &Utf8Path,
-    workspace: &Utf8Path,
-    output_base: Option<&Utf8Path>,
-    key: &str,
-) -> Result<Utf8PathBuf> {
-    let value = bazel_info(bazel, Some(workspace), output_base, &[], &[])?
-        .remove(key)
-        .with_context(|| format!("`bazel info` returned no `{key}` line"))?;
-    Ok(Utf8PathBuf::from(value))
-}
-
-/// Return flycheck's server `execution_root`, hitting the
-/// setup-populated `BazelInfo` cache when its `output_base` still
-/// matches the current one and refreshing (one `bazel info` call,
-/// persisted for next time) otherwise. This keeps the steady-state
-/// clippy path off `bazel info` — critical because rust-analyzer
-/// spawns flycheck on every save.
-fn cached_execution_root(
-    launcher_dir: &Utf8Path,
-    bazel: &Utf8Path,
-    workspace: &Utf8Path,
-    output_base: &Utf8Path,
-) -> Result<Utf8PathBuf> {
-    if let Some(cached) = BazelInfo::load(launcher_dir) {
-        if cached.output_base == output_base {
-            return Ok(cached.execution_root);
-        }
-    }
-    let info = BazelInfo::try_new(bazel, workspace, output_base)?;
-    let er = info.execution_root.clone();
-    info.save(launcher_dir);
-    Ok(er)
 }
 
 /// Derive the Bazel label for a saved file (override mode). Fast
@@ -592,7 +595,7 @@ mod tests {
                 {"spans": [{"file_name": "src/inner.rs"}]}
             ]
         });
-        rewrite_file_names(&mut v, workspace, None);
+        rewrite_diagnostic_paths(&mut v, workspace, None);
         // Join via Utf8Path so the test passes on Windows too.
         let expect = |rel: &str| Value::String(workspace.join(rel).to_string());
         let spans = v["spans"].as_array().unwrap();
@@ -609,11 +612,103 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn bazel_output_symlink_points_diagnostics_at_workspace_source() {
+        use std::os::unix::fs::symlink;
+
+        let workspace = make_workspace(
+            "flycheck_source_path",
+            &[("src/workspace.rs", "struct Example;")],
+        );
+        let output_dir = workspace.join("bazel-out/k8-fastbuild/bin/src");
+        fs::create_dir_all(&output_dir).unwrap();
+        symlink(
+            workspace.join("src/workspace.rs"),
+            output_dir.join("workspace.rs"),
+        )
+        .unwrap();
+
+        let output_path = "bazel-out/k8-fastbuild/bin/src/workspace.rs";
+        let source_path = workspace.join("src/workspace.rs");
+        let mut diagnostic = json!({
+            "spans": [{"file_name": output_path, "is_primary": true}],
+            "rendered": format!("error: example\n --> {output_path}:1:1\n"),
+        });
+        rewrite_diagnostic_paths(&mut diagnostic, &workspace, None);
+
+        assert_eq!(diagnostic["spans"][0]["file_name"], json!(source_path));
+        assert_eq!(
+            diagnostic["rendered"],
+            json!(format!("error: example\n --> {source_path}:1:1\n")),
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bazel_output_symlink_rewritten_in_colored_rendered_text() {
+        use std::os::unix::fs::symlink;
+
+        let workspace = make_workspace(
+            "flycheck_colored_source_path",
+            &[("src/workspace.rs", "struct Example;")],
+        );
+        let output_dir = workspace.join("bazel-out/k8-fastbuild/bin/src");
+        fs::create_dir_all(&output_dir).unwrap();
+        symlink(
+            workspace.join("src/workspace.rs"),
+            output_dir.join("workspace.rs"),
+        )
+        .unwrap();
+
+        let output_path = "bazel-out/k8-fastbuild/bin/src/workspace.rs";
+        let source_path = workspace.join("src/workspace.rs");
+        // As rustc renders it with `--json=diagnostic-rendered-ansi`.
+        let arrow = "\x1b[1m\x1b[94m--> \x1b[0m";
+        let mut diagnostic = json!({
+            "spans": [{"file_name": output_path, "is_primary": true}],
+            "rendered": format!("error: example\n {arrow}{output_path}:1:1\n"),
+        });
+        rewrite_diagnostic_paths(&mut diagnostic, &workspace, None);
+
+        assert_eq!(
+            diagnostic["rendered"],
+            json!(format!("error: example\n {arrow}{source_path}:1:1\n")),
+        );
+    }
+
+    #[test]
+    fn color_diagnostics_is_opt_in() {
+        let args = Args::try_parse_from(["flycheck", "--saved-file", "src/lib.rs"]).unwrap();
+        assert!(!args.color_diagnostics);
+        let args = Args::try_parse_from([
+            "flycheck",
+            "--saved-file",
+            "src/lib.rs",
+            "--color-diagnostics",
+        ])
+        .unwrap();
+        assert!(args.color_diagnostics);
+    }
+
+    #[test]
+    fn missing_bazel_output_path_becomes_absolute_without_source_remap() {
+        let workspace = Utf8Path::new("/abs/ws");
+        let mut diagnostic = json!({
+            "spans": [{"file_name": "bazel-out/k8-fastbuild/bin/generated.rs"}],
+        });
+        rewrite_diagnostic_paths(&mut diagnostic, workspace, None);
+        assert_eq!(
+            diagnostic["spans"][0]["file_name"],
+            json!(workspace.join("bazel-out/k8-fastbuild/bin/generated.rs")),
+        );
+    }
+
     #[test]
     fn empty_file_name_is_left_alone() {
         let workspace = Utf8Path::new("/ws");
         let mut v = json!({"spans": [{"file_name": ""}]});
-        rewrite_file_names(&mut v, workspace, None);
+        rewrite_diagnostic_paths(&mut v, workspace, None);
         assert_eq!(v["spans"][0]["file_name"], json!(""));
     }
 
@@ -667,7 +762,7 @@ mod tests {
                 {"file_name": "/rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/bin/rustc.rs"},
             ]
         });
-        rewrite_file_names(&mut v, workspace, Some(sysroot_src));
+        rewrite_diagnostic_paths(&mut v, workspace, Some(sysroot_src));
         let spans = v["spans"].as_array().unwrap();
         // Impl always emits forward slashes at the substitution boundary
         // (rustc's stdlib remap is `/`-separated on every platform).
@@ -689,7 +784,7 @@ mod tests {
         let mut v = json!({
             "spans": [{"file_name": "/rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library/core/src/result.rs"}]
         });
-        rewrite_file_names(&mut v, workspace, None);
+        rewrite_diagnostic_paths(&mut v, workspace, None);
         assert_eq!(
             v["spans"][0]["file_name"],
             json!("/rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library/core/src/result.rs"),
@@ -705,7 +800,7 @@ mod tests {
         let mut v = json!({
             "rendered": "note: tuple variant defined here\n  --> /rustc/59807616e1fa2540724bfbac14d7976d7e4a3860/library/core/src/result.rs:561:4\n\n"
         });
-        rewrite_file_names(&mut v, workspace, Some(sysroot_src));
+        rewrite_diagnostic_paths(&mut v, workspace, Some(sysroot_src));
         assert_eq!(
             v["rendered"],
             json!("note: tuple variant defined here\n  --> /toolchain/lib/rustlib/src/library/core/src/result.rs:561:4\n\n"),

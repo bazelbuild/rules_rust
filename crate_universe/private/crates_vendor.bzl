@@ -145,8 +145,7 @@ def _expand_env(value, is_windows):
     return "\"${{{}}}\"".format(value)
 
 def _is_windows(ctx):
-    toolchain = ctx.toolchains[Label("@rules_rust//rust:toolchain_type")]
-    return toolchain.target_os == "windows"
+    return ctx.target_platform_has_constraint(ctx.attr._windows_constraint[platform_common.ConstraintValueInfo])
 
 def _get_output_package(ctx):
     # Determine output directory
@@ -217,6 +216,7 @@ def _write_splicing_manifest(ctx):
             cargo_config = ctx.attr.cargo_config,
             manifests = manifests,
             manifest_to_path = _prepare_manifest_path,
+            cargo_lockfile = ctx.attr.cargo_lockfile,
         ),
     )
 
@@ -227,7 +227,7 @@ def _write_splicing_manifest(ctx):
     runfiles = [manifest] + ctx.files.manifests + ([ctx.file.cargo_config] if ctx.attr.cargo_config else [])
     return args, env, runfiles
 
-def generate_splicing_manifest(*, packages, splicing_config, cargo_config, manifests, manifest_to_path):
+def generate_splicing_manifest(*, packages, splicing_config, cargo_config, manifests, manifest_to_path, cargo_lockfile = None):
     # Deserialize information about direct packages
     direct_packages_info = {
         # Ensure the data is using kebab-case as that's what `cargo_toml::DependencyDetail` expects.
@@ -237,6 +237,7 @@ def generate_splicing_manifest(*, packages, splicing_config, cargo_config, manif
 
     splicing_manifest_content = {
         "cargo_config": str(manifest_to_path(cargo_config)) if cargo_config else None,
+        "cargo_lockfile": str(manifest_to_path(cargo_lockfile)) if cargo_lockfile else None,
         "direct_packages": direct_packages_info,
         "manifests": manifests,
     }
@@ -259,8 +260,8 @@ def _write_config_file(ctx):
             mode = ctx.attr.mode,
             annotations = ctx.attr.annotations,
             generate_binaries = ctx.attr.generate_binaries,
+            resolver = ctx.attr.resolver,
             generate_build_scripts = ctx.attr.generate_build_scripts,
-            generate_target_compatible_with = ctx.attr.generate_target_compatible_with,
             supported_platform_triples = ctx.attr.supported_platform_triples,
             repository_name = ctx.attr.repository_name,
             output_pkg = _get_output_package(ctx),
@@ -281,13 +282,13 @@ def generate_config_file(
         annotations,
         generate_binaries,
         generate_build_scripts,
-        generate_target_compatible_with,
         supported_platform_triples,
         repository_name,
         output_pkg,
         workspace_name,
         render_config,
-        repository_ctx = None):
+        repository_ctx = None,
+        resolver = "cargo"):
     """Writes the rendering config to cargo-bazel-config.json.
 
     Args:
@@ -295,8 +296,8 @@ def generate_config_file(
         mode (str): The vendoring mode.
         annotations: Any annotations provided.
         generate_binaries (bool): Whether to generate binaries for the crates.
+        resolver (str): The resolver computing features and dependencies, `cargo` or `cargo_tree`.
         generate_build_scripts (bool): Whether to generate `cargo_build_script` targets for crates that have build scripts.
-        generate_target_compatible_with (bool): DEPRECATED: Moved to `render_config`.
         supported_platform_triples (str): The platform triples to support in
             the generated BUILD.bazel files.
         repository_name (str): The name of the repository to generate.
@@ -375,7 +376,7 @@ def generate_config_file(
         crate_annotations = annotations,
         generate_binaries = generate_binaries,
         generate_build_scripts = generate_build_scripts,
-        generate_target_compatible_with = generate_target_compatible_with,
+        resolver = resolver,
         cargo_config = None,
         render_config = render_config,
         supported_platform_triples = supported_platform_triples,
@@ -389,18 +390,20 @@ def generate_config_file(
     )
 
 def _crates_vendor_impl(ctx):
-    toolchain = ctx.toolchains[Label("@rules_rust//rust:toolchain_type")]
-    cargo = find_cargo(ctx, toolchain)
+    # Vendoring needs only Cargo, as cargo-bazel stands in for rustc and reads
+    # the `rustc --print=cfg` tables of Cargo's release. The `rust_toolchain`
+    # is only a fallback source of `cargo`.
+    rust_toolchain = ctx.toolchains[rust_common.toolchain_type]
+    cargo = find_cargo(ctx, rust_toolchain)
     if not cargo.cargo:
         fail("{}: no `cargo_toolchain` is registered for the current platform and the `rust_toolchain` has no `cargo`".format(ctx.label))
-    mismatch = cargo_version_mismatch(cargo.toolchain, toolchain)
+    mismatch = cargo_version_mismatch(cargo.toolchain, rust_toolchain)
     if mismatch:
         fail("{}: {}".format(ctx.label, mismatch))
     is_windows = _is_windows(ctx)
 
     environ = [
         _sys_runfile_env(ctx, "CARGO", cargo.cargo, is_windows),
-        _sys_runfile_env(ctx, "RUSTC", toolchain.rustc, is_windows),
     ]
 
     args = ["vendor"]
@@ -436,6 +439,11 @@ def _crates_vendor_impl(ctx):
         environ.append(_sys_runfile_env(ctx, "CARGO_LOCK", ctx.file.cargo_lockfile, is_windows))
         args.extend(["--cargo-lockfile", _expand_env("CARGO_LOCK", is_windows)])
         cargo_bazel_runfiles.extend([ctx.file.cargo_lockfile])
+
+        # Files of other repositories are never modified: the lockfile is
+        # used as-is and the resolution must hold to it exactly.
+        if ctx.attr.cargo_lockfile.label.repo_name:
+            args.append("--skip-cargo-lockfile-overwrite")
 
     # Optionally include buildifier
     if ctx.attr.buildifier:
@@ -477,7 +485,7 @@ def _crates_vendor_impl(ctx):
 
     runfiles = ctx.runfiles(
         files = cargo_bazel_runfiles,
-        transitive_files = depset(transitive = [toolchain.all_files, cargo.files]),
+        transitive_files = cargo.files,
     )
     if runner.basename.endswith(".sh"):
         runfiles = runfiles.merge(ctx.attr._bash_runfiles[DefaultInfo].default_runfiles)
@@ -499,7 +507,7 @@ CRATES_VENDOR_ATTRS = {
         allow_files = True,
     ),
     "buildifier": attr.label(
-        doc = "The path to a [buildifier](https://github.com/bazelbuild/buildtools/blob/5.0.1/buildifier/README.md) binary used to format generated BUILD files.",
+        doc = "The path to a [buildifier](https://github.com/bazel-contrib/buildtools/blob/v10.2.0/buildifier/README.md) binary used to format generated BUILD files.",
         cfg = "exec",
         executable = True,
         allow_files = True,
@@ -520,7 +528,11 @@ CRATES_VENDOR_ATTRS = {
         allow_single_file = True,
     ),
     "cargo_lockfile": attr.label(
-        doc = "The path to an existing `Cargo.lock` file",
+        doc = (
+            "The path to an existing `Cargo.lock` file. A lockfile in this workspace is updated " +
+            "when dependencies are resolved; one from another repository is read-only and the " +
+            "resolution must match it exactly."
+        ),
         allow_single_file = True,
     ),
     "generate_binaries": attr.bool(
@@ -539,10 +551,6 @@ CRATES_VENDOR_ATTRS = {
     ),
     "generate_cargo_toml_env_vars": attr.bool(
         doc = "Whether to generate cargo_toml_env_vars targets.",
-        default = True,
-    ),
-    "generate_target_compatible_with": attr.bool(
-        doc = "DEPRECATED: Moved to `render_config`.",
         default = True,
     ),
     "lockfile": attr.label(
@@ -581,6 +589,16 @@ CRATES_VENDOR_ATTRS = {
     "repository_name": attr.string(
         doc = "The name of the repository to generate for `remote` vendor modes. If unset, the label name will be used",
     ),
+    "resolver": attr.string(
+        doc = (
+            "The resolver computing each crate's features and dependencies per platform. " +
+            "`cargo` runs Cargo's own feature resolver in-process. `cargo_tree` parses `cargo tree` " +
+            "output through a rustc wrapper, as releases before the in-process resolver did; it is " +
+            "an opt-out kept for one release in case the new resolver has a defect, and changing it repins."
+        ),
+        default = "cargo",
+        values = ["cargo", "cargo_tree"],
+    ),
     "splicing_config": attr.string(
         doc = (
             "The configuration flags to use for splicing Cargo manifests. Use `//crate_universe:defs.bzl\\%splicing_config` to " +
@@ -599,6 +617,9 @@ CRATES_VENDOR_ATTRS = {
         doc = "The runfiles library for bash.",
         cfg = "target",
         default = Label("@bazel_tools//tools/bash/runfiles"),
+    ),
+    "_windows_constraint": attr.label(
+        default = Label("@platforms//os:windows"),
     ),
 }
 
@@ -679,7 +700,7 @@ call against the generated workspace. The following table describes how to contr
     attrs = CRATES_VENDOR_ATTRS,
     executable = True,
     toolchains = [
-        "@rules_rust//rust:toolchain_type",
+        config_common.toolchain_type(rust_common.toolchain_type, mandatory = False),
         config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
     ],
 )

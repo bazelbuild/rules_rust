@@ -266,12 +266,17 @@ def _rust_library_common(ctx, crate_type):
     else:
         output_hash = determine_output_hash(crate_root, ctx.label)
 
-    rust_lib_name = determine_lib_name(
+    crate_lib_name = determine_lib_name(
         crate_name,
         crate_type,
         toolchain,
         output_hash,
     )
+    lib_name = getattr(ctx.attr, "lib_name", "")
+    if lib_name:
+        rust_lib_name = determine_lib_name(lib_name, crate_type, toolchain)
+    else:
+        rust_lib_name = crate_lib_name
     rust_lib = ctx.actions.declare_file(rust_lib_name)
     rust_metadata = None
     rustc_rmeta_output = None
@@ -283,7 +288,7 @@ def _rust_library_common(ctx, crate_type):
         disable_pipelining = getattr(ctx.attr, "disable_pipelining", False),
     ):
         rust_metadata = ctx.actions.declare_file(
-            paths.replace_extension(rust_lib_name, ".rmeta"),
+            paths.replace_extension(crate_lib_name, ".rmeta"),
             sibling = rust_lib,
         )
         rustc_rmeta_output = generate_output_diagnostics(ctx, rust_metadata)
@@ -394,6 +399,8 @@ def _rust_binary_impl(ctx):
             owner = ctx.label,
             cfgs = _collect_cfgs(ctx, toolchain, crate_root, ctx.attr.crate_type, crate_is_test = False),
         ),
+        stripped_binary = getattr(ctx.outputs, "stripped_binary", None),
+        dwp_file = getattr(ctx.outputs, "dwp_file", None),
     )
 
     providers.append(RunEnvironmentInfo(
@@ -879,7 +886,7 @@ _COMMON_ATTRS = {
             These strings are subject to Make variable expansion for predefined
             source/output path variables like `$location`, `$execpath`, and
             `$rootpath`. This expansion is useful if you wish to pass a generated
-            file of arguments to rustc: `@$(location //package:target)`.
+            file of arguments to rustc: `@$(execpath //package:target)`.
         """),
     ),
     # TODO(stardoc): How do we provide additional documentation to an inherited attribute?
@@ -1114,10 +1121,23 @@ rust_library = rule(
         """),
 )
 
+_LIB_NAME_ATTRS = {
+    "lib_name": attr.string(
+        doc = dedent("""\
+            Override the resulting library file name. By default, the library file will be named using the crate name,
+            however sometimes that is not desirable, for example when the name must contain characters that are not
+            valid in a crate name such as `-`. The platform specific prefix and extension are still added, so for a
+            shared library, `lib_name = "foo-bar"` produces `libfoo-bar.so` on Linux, `libfoo-bar.dylib` on macOS and
+            `foo-bar.dll` on Windows. The name is used as is, without the hash that is otherwise added to Rust dylib
+            file names.
+        """),
+    ),
+}
+
 rust_dylib_library = rule(
     implementation = _rust_dylib_library_impl,
     provides = COMMON_PROVIDERS,
-    attrs = _COMMON_ATTRS | {
+    attrs = _COMMON_ATTRS | _LIB_NAME_ATTRS | {
         "disable_pipelining": attr.bool(
             default = False,
             doc = dedent("""\
@@ -1197,7 +1217,7 @@ _rust_static_library_transition = transition(
 
 rust_static_library = rule(
     implementation = _rust_static_library_impl,
-    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS,
+    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _LIB_NAME_ATTRS,
     fragments = ["cpp"],
     cfg = _rust_static_library_transition,
     toolchains = [
@@ -1237,7 +1257,7 @@ _rust_shared_library_transition = transition(
 
 rust_cdylib_library = rule(
     implementation = _rust_cdylib_library_impl,
-    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS,
+    attrs = _COMMON_ATTRS | _PLATFORM_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS | _LIB_NAME_ATTRS,
     fragments = ["cpp"],
     cfg = _rust_shared_library_transition,
     toolchains = [
@@ -1347,6 +1367,10 @@ rust_binary = rule(
     toolchains = [
         str(Label("//rust:toolchain_type")),
     ] + use_cc_toolchain(mandatory = False),
+    outputs = {
+        "dwp_file": "%{name}.dwp",
+        "stripped_binary": "%{name}.stripped",
+    },
     doc = dedent("""\
         Builds a Rust binary crate.
 
@@ -1434,10 +1458,14 @@ rust_binary = rule(
         On Windows, a PDB file containing debugging information is available under
         the key `pdb_file` in `OutputGroupInfo`. Similarly on macOS, a dSYM folder
         is available under the key `dsym_folder` in `OutputGroupInfo`.
+
+        Implicit `%{name}.stripped` and `%{name}.dwp` outputs and the
+        `DebugPackageInfo` provider are also declared, and require a configured C++
+        toolchain (`@rules_cc//cc:toolchain_type`).
 """),
 )
 
-def _common_attrs_for_binary_without_process_wrapper(attrs):
+def _common_attrs_for_binary_without_process_wrapper(attrs, bootstrap_process_wrapper = Label("//util/process_wrapper:bootstrap_process_wrapper")):
     new_attr = dict(attrs)
 
     # use a fake process wrapper
@@ -1448,8 +1476,9 @@ def _common_attrs_for_binary_without_process_wrapper(attrs):
         cfg = "exec",
     )
 
+    # `None` runs `rustc` as the action executable with nothing in front of it.
     new_attr["_bootstrap_process_wrapper"] = attr.label(
-        default = Label("//util/process_wrapper:bootstrap_process_wrapper"),
+        default = bootstrap_process_wrapper,
         executable = True,
         allow_single_file = True,
         cfg = "exec",
@@ -1484,6 +1513,26 @@ rust_binary_without_process_wrapper = rule(
     doc = "A variant of `rust_binary` that uses a minimal process wrapper for `Rustc` actions.",
     provides = COMMON_PROVIDERS + [_RustBuiltWithoutProcessWrapperInfo],
     attrs = _common_attrs_for_binary_without_process_wrapper(_COMMON_ATTRS | _RUST_BINARY_ATTRS),
+    executable = True,
+    fragments = ["cpp"],
+    toolchains = [
+        str(Label("//rust:toolchain_type")),
+    ] + use_cc_toolchain(mandatory = False),
+)
+
+# Builds the bootstrap process wrapper itself. Nothing exists to wrap `rustc`
+# at this point, so `rustc` is the action executable and the action carries no
+# `${pwd}`-style placeholders. It must stay a single `rustc` invocation with no
+# Rust dependencies: an `rlib` records the directory it was compiled in, which
+# only `--remap-path-prefix=${pwd}=` can hide.
+rust_binary_without_bootstrap_process_wrapper = rule(
+    implementation = _rust_binary_without_process_wrapper_impl,
+    doc = "A variant of `rust_binary` that runs `rustc` directly for `Rustc` actions.",
+    provides = COMMON_PROVIDERS + [_RustBuiltWithoutProcessWrapperInfo],
+    attrs = _common_attrs_for_binary_without_process_wrapper(
+        _COMMON_ATTRS | _RUST_BINARY_ATTRS,
+        bootstrap_process_wrapper = None,
+    ),
     executable = True,
     fragments = ["cpp"],
     toolchains = [

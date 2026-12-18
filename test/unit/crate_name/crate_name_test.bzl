@@ -1,52 +1,21 @@
 """Unit tests for crate names."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_static_library", "rust_test", "rust_test_suite")
-load("//test/unit:common.bzl", "assert_argv_contains", "assert_argv_contains_prefix_not", "assert_argv_contains_prefix_then_digit")
 
-def _default_crate_name_library_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
+def _prefix_then_digit_matcher(prefix):
+    return matching.custom(
+        "starts with '{}' followed by a digit".format(prefix),
+        lambda value: value.startswith(prefix) and len(value) > len(prefix) and value[len(prefix)].isdigit(),
+    )
 
-    # Note: Hyphens in crate name converted to underscores.
-    assert_argv_contains(env, tut.actions[0], "--crate-name=default_crate_name_library")
-    return analysistest.end(env)
+def _crate_name_test_impl(env, target):
+    env.expect.that_target(target).action_named("Rustc").contains_at_least_args([
+        "--crate-name=" + env.ctx.attr.expected_crate_name,
+    ])
 
-def _custom_crate_name_library_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    assert_argv_contains(env, tut.actions[0], "--crate-name=custom_name")
-    return analysistest.end(env)
-
-def _default_crate_name_binary_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-
-    # Note: Hyphens in crate name converted to underscores.
-    assert_argv_contains(env, tut.actions[0], "--crate-name=default_crate_name_binary")
-    return analysistest.end(env)
-
-def _custom_crate_name_binary_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    assert_argv_contains(env, tut.actions[0], "--crate-name=custom_name")
-    return analysistest.end(env)
-
-def _default_crate_name_test_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-
-    # Note: Hyphens in crate name converted to underscores.
-    assert_argv_contains(env, tut.actions[0], "--crate-name=default_crate_name_test")
-    return analysistest.end(env)
-
-def _custom_crate_name_test_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    assert_argv_contains(env, tut.actions[0], "--crate-name=custom_name")
-    return analysistest.end(env)
-
-def _slib_library_name_test_impl(ctx):
+def _slib_library_name_test_impl(env, target):
     """Regression test for extra-filename.
 
     Checks that the extra hash value appended to the library filename only
@@ -54,63 +23,25 @@ def _slib_library_name_test_impl(ctx):
     resulting in an extra dash in the filename (--codegen_extra_filename=--NUM).
 
     Args:
-      ctx: rule context.
+      env: Test environment.
+      target: Target under test.
     """
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    assert_argv_contains_prefix_then_digit(env, tut.actions[0], "--codegen=metadata=-")
-    assert_argv_contains_prefix_then_digit(env, tut.actions[0], "--codegen=extra-filename=-")
-    return analysistest.end(env)
+    action = env.expect.that_target(target).action_named("Rustc")
+    action.argv().contains_predicate(_prefix_then_digit_matcher("--codegen=metadata=-"))
+    action.argv().contains_predicate(_prefix_then_digit_matcher("--codegen=extra-filename=-"))
 
-def _no_extra_filename_test_impl(ctx):
+def _no_extra_filename_test_impl(env, target):
     """Check that no extra filename is used.
 
     Args:
-      ctx: rule context.
+      env: Test environment.
+      target: Target under test.
     """
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-    assert_argv_contains_prefix_not(env, tut.actions[0], "--codegen=metadata=")
-    assert_argv_contains_prefix_not(env, tut.actions[0], "--codegen=extra-filename=")
-    return analysistest.end(env)
+    action = env.expect.that_target(target).action_named("Rustc")
+    action.argv().not_contains_predicate(matching.str_startswith("--codegen=metadata="))
+    action.argv().not_contains_predicate(matching.str_startswith("--codegen=extra-filename="))
 
-def _default_crate_name_rust_test_suite_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    tut = analysistest.target_under_test(env)
-
-    # Note: Hyphens and Dots in crate name converted to underscores.
-    assert_argv_contains(env, tut.actions[0], "--crate-name=default_crate_name_rust_test_suite_foo_bar_main_test")
-    return analysistest.end(env)
-
-default_crate_name_library_test = analysistest.make(
-    _default_crate_name_library_test_impl,
-)
-custom_crate_name_library_test = analysistest.make(
-    _custom_crate_name_library_test_impl,
-)
-default_crate_name_binary_test = analysistest.make(
-    _default_crate_name_binary_test_impl,
-)
-custom_crate_name_binary_test = analysistest.make(
-    _custom_crate_name_binary_test_impl,
-)
-default_crate_name_test_test = analysistest.make(
-    _default_crate_name_test_test_impl,
-)
-custom_crate_name_test_test = analysistest.make(
-    _custom_crate_name_test_test_impl,
-)
-slib_library_name_test = analysistest.make(
-    _slib_library_name_test_impl,
-)
-no_extra_filename_test = analysistest.make(
-    _no_extra_filename_test_impl,
-)
-default_crate_name_rust_test_suite_test = analysistest.make(
-    _default_crate_name_rust_test_suite_test_impl,
-)
-
-def _crate_name_test():
+def _define_test_targets():
     rust_library(
         name = "default/crate-name-library",
         srcs = ["lib.rs"],
@@ -204,53 +135,91 @@ def _crate_name_test():
         edition = "2018",
     )
 
-    slib_library_name_test(
-        name = "slib_library_name_test",
-        target_under_test = ":slib",
+def _crate_name_analysis_test(name, target, expected_crate_name):
+    analysis_test(
+        name = name,
+        impl = _crate_name_test_impl,
+        target = target,
+        attrs = {
+            "expected_crate_name": attr.string(mandatory = True),
+        },
+        attr_values = {
+            "expected_crate_name": expected_crate_name,
+        },
     )
 
-    default_crate_name_library_test(
-        name = "default_crate_name_library_test",
-        target_under_test = ":default/crate-name-library",
+def _default_crate_name_library_test(name):
+    # Note: Hyphens in crate name converted to underscores.
+    _crate_name_analysis_test(
+        name = name,
+        target = ":default/crate-name-library",
+        expected_crate_name = "default_crate_name_library",
     )
 
-    custom_crate_name_library_test(
-        name = "custom_crate_name_library_test",
-        target_under_test = ":custom-crate-name-library",
+def _custom_crate_name_library_test(name):
+    _crate_name_analysis_test(
+        name = name,
+        target = ":custom-crate-name-library",
+        expected_crate_name = "custom_name",
     )
 
-    default_crate_name_binary_test(
-        name = "default_crate_name_binary_test",
-        target_under_test = ":default/crate-name-binary",
+def _default_crate_name_binary_test(name):
+    # Note: Hyphens in crate name converted to underscores.
+    _crate_name_analysis_test(
+        name = name,
+        target = ":default/crate-name-binary",
+        expected_crate_name = "default_crate_name_binary",
     )
 
-    custom_crate_name_binary_test(
-        name = "custom_crate_name_binary_test",
-        target_under_test = ":custom-crate-name-binary",
+def _custom_crate_name_binary_test(name):
+    _crate_name_analysis_test(
+        name = name,
+        target = ":custom-crate-name-binary",
+        expected_crate_name = "custom_name",
     )
 
-    default_crate_name_test_test(
-        name = "default_crate_name_test_test",
-        target_under_test = ":default/crate-name-test",
+def _default_crate_name_test_test(name):
+    # Note: Hyphens in crate name converted to underscores.
+    _crate_name_analysis_test(
+        name = name,
+        target = ":default/crate-name-test",
+        expected_crate_name = "default_crate_name_test",
     )
 
-    custom_crate_name_test_test(
-        name = "custom_crate_name_test_test",
-        target_under_test = ":custom-crate-name-test",
+def _custom_crate_name_test_test(name):
+    _crate_name_analysis_test(
+        name = name,
+        target = ":custom-crate-name-test",
+        expected_crate_name = "custom_name",
     )
 
-    no_extra_filename_test(
-        name = "no_extra_filename_for_shared_library_test",
-        target_under_test = ":shared_lib",
+def _slib_library_name_test(name):
+    analysis_test(
+        name = name,
+        impl = _slib_library_name_test_impl,
+        target = ":slib",
     )
 
-    no_extra_filename_test(
-        name = "no_extra_filename_for_static_library_test",
-        target_under_test = ":static_lib",
+def _no_extra_filename_for_shared_library_test(name):
+    analysis_test(
+        name = name,
+        impl = _no_extra_filename_test_impl,
+        target = ":shared_lib",
     )
-    default_crate_name_rust_test_suite_test(
-        name = "default_crate_name_rust_test_suite_test",
-        target_under_test = ":default/crate-name-rust-test-suite_foo.bar.main_test",
+
+def _no_extra_filename_for_static_library_test(name):
+    analysis_test(
+        name = name,
+        impl = _no_extra_filename_test_impl,
+        target = ":static_lib",
+    )
+
+def _default_crate_name_rust_test_suite_test(name):
+    # Note: Hyphens and Dots in crate name converted to underscores.
+    _crate_name_analysis_test(
+        name = name,
+        target = ":default/crate-name-rust-test-suite_foo.bar.main_test",
+        expected_crate_name = "default_crate_name_rust_test_suite_foo_bar_main_test",
     )
 
 def crate_name_test_suite(name):
@@ -259,18 +228,20 @@ def crate_name_test_suite(name):
     Args:
         name: Name of the macro.
     """
+    _define_test_targets()
 
-    _crate_name_test()
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":default_crate_name_library_test",
-            ":custom_crate_name_library_test",
-            ":default_crate_name_binary_test",
-            ":custom_crate_name_binary_test",
-            ":default_crate_name_test_test",
-            ":custom_crate_name_test_test",
-            ":default_crate_name_rust_test_suite_test",
+            _default_crate_name_library_test,
+            _custom_crate_name_library_test,
+            _default_crate_name_binary_test,
+            _custom_crate_name_binary_test,
+            _default_crate_name_test_test,
+            _custom_crate_name_test_test,
+            _slib_library_name_test,
+            _no_extra_filename_for_shared_library_test,
+            _no_extra_filename_for_static_library_test,
+            _default_crate_name_rust_test_suite_test,
         ],
     )

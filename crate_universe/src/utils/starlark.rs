@@ -29,7 +29,7 @@ pub(crate) use target_compatible_with::*;
 pub(crate) enum Starlark {
     Load(Load),
     Package(Package),
-    PackageInfo(PackageInfo),
+    PackageMetadata(PackageMetadata),
     License(License),
     ExportsFiles(ExportsFiles),
     Filegroup(Filegroup),
@@ -57,17 +57,30 @@ pub(crate) struct Package {
     pub(crate) default_visibility: Set<String>,
 }
 
-pub(crate) struct PackageInfo {
+/// A `package_metadata` target of the `package_metadata` module.
+pub(crate) struct PackageMetadata {
     pub(crate) name: String,
-    pub(crate) package_name: String,
-    pub(crate) package_url: String,
-    pub(crate) package_version: String,
+    /// The package URL, `pkg:cargo/<name>@<version>`, as SBOM tools identify it.
+    pub(crate) purl: String,
+    /// Labels of the package's attributes, such as its `license`.
+    pub(crate) attributes: Set<String>,
 }
 
+/// A `license` attribute of the `package_metadata` module: one license kind
+/// and, when the crate ships it, the license text.
 pub(crate) struct License {
     pub(crate) name: String,
-    pub(crate) license_kinds: Set<String>,
-    pub(crate) license_text: String,
+    pub(crate) kind: String,
+    pub(crate) text: LicenseText,
+}
+
+/// Where the text of a [License] is.
+pub(crate) enum LicenseText {
+    /// At this label; none when empty.
+    Label(String),
+    /// Wherever the crate's repository found it when the crate was fetched:
+    /// the `LICENSE_FILE` it wrote, which the BUILD file loads.
+    Fetched,
 }
 
 pub(crate) struct ExportsFiles {
@@ -87,6 +100,7 @@ pub(crate) struct Alias {
     pub(crate) rule: String,
     pub(crate) name: String,
     pub(crate) actual: Label,
+    pub(crate) deprecation: Option<String>,
     pub(crate) tags: Set<String>,
 }
 
@@ -266,6 +280,8 @@ impl Serialize for Alias {
         struct AliasInner<'a> {
             pub(crate) name: &'a String,
             pub(crate) actual: &'a Label,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            pub(crate) deprecation: &'a Option<String>,
             pub(crate) tags: &'a Set<String>,
         }
 
@@ -274,6 +290,7 @@ impl Serialize for Alias {
             AliasInner {
                 name: &self.name,
                 actual: &self.actual,
+                deprecation: &self.deprecation,
                 tags: &self.tags,
             },
         )

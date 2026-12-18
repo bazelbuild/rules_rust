@@ -1,8 +1,17 @@
+load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_alias")
 load("//rust/private:rust_analyzer.bzl", "rust_analyzer_toolchain_alias")
+load("//rust/private:rustdoc_toolchain.bzl", "rustdoc_toolchain_alias")
 load("//rust/private:rustfmt.bzl", "rustfmt_toolchain_alias")
 load("//rust/private:toolchain_utils.bzl", "rust_toolchain_alias", "toolchain_files", "toolchain_files_for_target")
+load("//rust/private:xcode.bzl", "current_xcode_config")
 
 package(default_visibility = ["//visibility:public"])
+
+# The Xcode configuration for the current build. Only Rust toolchains that
+# run on macOS and target an Apple platform depend on this.
+current_xcode_config(
+    name = "current_xcode_config",
+)
 
 toolchain_files(
     name = "current_clippy_files",
@@ -40,6 +49,16 @@ rust_toolchain_alias(
 
 rustfmt_toolchain_alias(
     name = "current_rustfmt_toolchain",
+)
+
+clippy_toolchain_alias(
+    name = "current_clippy_toolchain",
+    tags = ["manual"],
+)
+
+rustdoc_toolchain_alias(
+    name = "current_rustdoc_toolchain",
+    tags = ["manual"],
 )
 
 rust_analyzer_toolchain_alias(

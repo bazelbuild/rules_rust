@@ -1,0 +1,3 @@
+load(":xcode_test.bzl", "xcode_test_suite")
+
+xcode_test_suite(name = "xcode_test_suite")

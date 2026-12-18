@@ -11,14 +11,12 @@ use anyhow::Context;
 use camino::{Utf8Path, Utf8PathBuf};
 use serde::{Deserialize, Serialize};
 
-// `Deserialize` on the project shape is needed so cache hits can round-trip
-// the persisted JSON back into the `RustProject` the callers want. Cache
-// writes are still produced via the canonical assembly path, so the schema
-// can drift forward freely; only Deserialize-on-cache-hit relies on it.
+// `Deserialize` lets a written `rust-project.json` be read back into the
+// `RustProject` shape.
 
 use crate::{
     aquery::{CrateSpec, CrateType},
-    buildfile_to_targets, source_file_to_buildfile, ToolchainInfo,
+    buildfile_to_targets, source_file_to_buildfile, ToolchainInfo, BUILD_FILE_NAMES,
 };
 
 /// The argument that `rust-analyzer` can pass to the workspace discovery command.
@@ -59,8 +57,8 @@ impl FromStr for RustAnalyzerArg {
 /// See [rust-analyzer documentation][rd] for a thorough description of this interface.
 /// [rd]: <https://rust-analyzer.github.io/book/configuration.html#workspace.discoverConfig>.
 // `Progress` carries an `&fmt::Arguments` for in-flight log lines, which can't
-// be deserialized; the cache stores the inner `RustProject`, never the
-// discovery envelope, so Serialize is all we need here.
+// be deserialized; nothing reads the discovery envelope back, so Serialize
+// is all we need here.
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind")]
 #[serde(rename_all = "snake_case")]
@@ -551,12 +549,21 @@ pub fn assemble_rust_project(
         });
     }
 
+    let host_target = toolchain_info.target.clone();
     let mut project = RustProject {
         sysroot: toolchain_info.sysroot,
         sysroot_src: toolchain_info.sysroot_src,
         crates: Vec::new(),
         runnables,
     };
+
+    // The crates of the host configuration come first. A source file built
+    // for several targets belongs to several crates, and rust-analyzer
+    // analyzes it against the first of them for hover, completion and
+    // diagnostics; the host build is the one to follow by default. The
+    // sort is stable, so the order is otherwise the crate id order.
+    let mut ordered: Vec<&CrateSpec> = crate_specs.iter().collect();
+    ordered.sort_by_key(|c| !host_target.is_empty() && c.target != host_target);
 
     // Pre-compute crate_id → index and crate_id → spec maps so the dep
     // resolution pass below can reference any crate (forward or backward)
@@ -565,17 +572,15 @@ pub fn assemble_rust_project(
     // Bazel target; but even if a future change ever introduced duplicate
     // ids or a true cycle, the worst case here is silently dropping a dep
     // edge rather than failing the whole project load.
-    let id_to_index: HashMap<&str, usize> = crate_specs
+    let id_to_index: HashMap<&str, usize> = ordered
         .iter()
         .enumerate()
         .map(|(i, c)| (c.crate_id.as_str(), i))
         .collect();
-    let id_to_spec: HashMap<&str, &CrateSpec> = crate_specs
-        .iter()
-        .map(|c| (c.crate_id.as_str(), c))
-        .collect();
+    let id_to_spec: HashMap<&str, &CrateSpec> =
+        ordered.iter().map(|c| (c.crate_id.as_str(), *c)).collect();
 
-    for c in crate_specs {
+    for c in ordered {
         let target_kind = match c.crate_type {
             CrateType::Bin if c.is_test => TargetKind::Test,
             CrateType::Bin => TargetKind::Bin,
@@ -625,19 +630,32 @@ pub fn assemble_rust_project(
             env: Some(c.env.clone()),
             is_proc_macro: c.proc_macro_dylib_path.is_some(),
             proc_macro_dylib_path: c.proc_macro_dylib_path.clone(),
-            build: c.build.as_ref().map(|b| Build {
-                // `consolidate_crate_specs` already replaces the lib's
-                // build.label with the sibling test's, so `{label}`
-                // substitution in TestOne / Check templates is always a
-                // valid Bazel target.
-                label: b.label.clone(),
-                build_file: b.build_file.clone().into(),
-                target_kind,
-            }),
+            build: match &c.build {
+                Some(b) => Some(Build {
+                    // `consolidate_crate_specs` already replaces the lib's
+                    // build.label with the sibling test's, so `{label}`
+                    // substitution in TestOne / Check templates is always a
+                    // valid Bazel target.
+                    label: b.label.clone(),
+                    build_file: package_build_file(Utf8Path::new(&b.package_dir))
+                        .with_context(|| format!("resolving BUILD file of {}", b.label))?,
+                    target_kind,
+                }),
+                None => None,
+            },
         });
     }
 
     Ok(project)
+}
+
+/// Returns the BUILD file Bazel reads for the package in `package_dir`.
+fn package_build_file(package_dir: &Utf8Path) -> anyhow::Result<Utf8PathBuf> {
+    BUILD_FILE_NAMES
+        .iter()
+        .map(|name| package_dir.join(name))
+        .find(|path| path.exists())
+        .with_context(|| format!("no BUILD file found in {package_dir}"))
 }
 
 #[cfg(test)]
@@ -667,6 +685,7 @@ mod tests {
             ToolchainInfo {
                 sysroot: "sysroot".to_owned().into(),
                 sysroot_src: "sysroot_src".to_owned().into(),
+                target: String::new(),
                 version: String::new(),
             },
             &BTreeSet::from([CrateSpec {
@@ -705,6 +724,7 @@ mod tests {
             ToolchainInfo {
                 sysroot: "sysroot".to_owned().into(),
                 sysroot_src: "sysroot_src".to_owned().into(),
+                target: String::new(),
                 version: String::new(),
             },
             &BTreeSet::from([
@@ -797,6 +817,35 @@ mod tests {
         }
     }
 
+    /// A file built for the host and for another target belongs to two
+    /// crates; rust-analyzer follows the first, which is the host's.
+    #[test]
+    fn host_crates_are_listed_first() {
+        let mut wasm = spec("ID-a-wasm", &[]);
+        wasm.target = "wasm32-unknown-unknown".into();
+        let project = assemble_rust_project(
+            Utf8Path::new("bazel"),
+            Utf8Path::new("workspace"),
+            ToolchainInfo {
+                sysroot: "sysroot".to_owned().into(),
+                sysroot_src: "sysroot_src".to_owned().into(),
+                target: "x86_64-unknown-linux-gnu".to_owned(),
+                version: String::new(),
+            },
+            &BTreeSet::from([wasm, spec("ID-z-host", &[])]),
+        )
+        .expect("expect success");
+        let names: Vec<_> = project
+            .crates
+            .iter()
+            .map(|c| c.display_name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            vec![Some("z-host".to_owned()), Some("a-wasm".to_owned())]
+        );
+    }
+
     /// A cyclic input — A depends on B and B depends on A — must still
     /// produce a usable project. Earlier code returned an `Err` here, which
     /// hid every crate from rust-analyzer.
@@ -808,6 +857,7 @@ mod tests {
             ToolchainInfo {
                 sysroot: "sysroot".to_owned().into(),
                 sysroot_src: "sysroot_src".to_owned().into(),
+                target: String::new(),
                 version: String::new(),
             },
             &BTreeSet::from([spec("ID-a", &["ID-b"]), spec("ID-b", &["ID-a"])]),
@@ -841,6 +891,7 @@ mod tests {
             ToolchainInfo {
                 sysroot: "sysroot".to_owned().into(),
                 sysroot_src: "sysroot_src".to_owned().into(),
+                target: String::new(),
                 version: String::new(),
             },
             &BTreeSet::from([spec("ID-a", &["ID-nonexistent"])]),
@@ -864,6 +915,7 @@ mod tests {
             ToolchainInfo {
                 sysroot: "sysroot".to_owned().into(),
                 sysroot_src: "sysroot_src".to_owned().into(),
+                target: String::new(),
                 version: String::new(),
             },
             &BTreeSet::from([spec("ID-a", &[])]),
@@ -879,6 +931,72 @@ mod tests {
             flycheck.args,
             vec!["{label}".to_owned(), "{saved_file}".to_owned()],
         );
+    }
+
+    fn assemble_with_package_dir(package_dir: &Utf8Path) -> anyhow::Result<RustProject> {
+        let mut crate_spec = spec("ID-a", &[]);
+        crate_spec.build = Some(crate::aquery::CrateSpecBuild {
+            label: "//pkg:a".to_owned(),
+            package_dir: package_dir.to_string(),
+        });
+        assemble_rust_project(
+            Utf8Path::new("bazel"),
+            Utf8Path::new("workspace"),
+            ToolchainInfo {
+                sysroot: "sysroot".to_owned().into(),
+                sysroot_src: "sysroot_src".to_owned().into(),
+                target: String::new(),
+                version: String::new(),
+            },
+            &BTreeSet::from([crate_spec]),
+        )
+    }
+
+    #[test]
+    fn build_file_resolves_to_existing_build_file_name() {
+        for (tag, files, expected) in [
+            ("build_bazel", &["pkg/BUILD.bazel"][..], "pkg/BUILD.bazel"),
+            ("build", &["pkg/BUILD"][..], "pkg/BUILD"),
+            (
+                "build_and_build_bazel",
+                &["pkg/BUILD", "pkg/BUILD.bazel"][..],
+                "pkg/BUILD.bazel",
+            ),
+        ] {
+            let files: Vec<(&str, &str)> = files.iter().map(|name| (*name, "")).collect();
+            let workspace = crate::make_workspace(&format!("build_file_{tag}"), &files);
+            let project =
+                assemble_with_package_dir(&workspace.join("pkg")).expect("expect success");
+            assert_eq!(
+                project.crates[0].build.as_ref().unwrap().build_file,
+                workspace.join(expected),
+            );
+            std::fs::remove_dir_all(&workspace).unwrap();
+        }
+    }
+
+    #[test]
+    fn build_file_resolves_in_root_package() {
+        let workspace = crate::make_workspace("build_file_root_package", &[("BUILD.bazel", "")]);
+        let project = assemble_with_package_dir(Utf8Path::new(&format!("{workspace}/")))
+            .expect("expect success");
+        assert_eq!(
+            project.crates[0].build.as_ref().unwrap().build_file,
+            workspace.join("BUILD.bazel"),
+        );
+        std::fs::remove_dir_all(&workspace).unwrap();
+    }
+
+    #[test]
+    fn missing_build_file_fails_assembly() {
+        let workspace = crate::make_workspace("build_file_missing", &[("pkg/lib.rs", "")]);
+        let package_dir = workspace.join("pkg");
+        let error = assemble_with_package_dir(&package_dir).unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            format!("resolving BUILD file of //pkg:a: no BUILD file found in {package_dir}"),
+        );
+        std::fs::remove_dir_all(&workspace).unwrap();
     }
 
     // --- diagnose() suite ---

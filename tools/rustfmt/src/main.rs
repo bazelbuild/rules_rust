@@ -20,7 +20,7 @@ struct RustfmtConfig {
 /// Locate the rustfmt binary and config via the runfiles env vars baked in
 /// at compile time.
 fn parse_rustfmt_config() -> RustfmtConfig {
-    let runfiles = runfiles::Runfiles::create().unwrap();
+    let runfiles = runfiles::Runfiles::current().unwrap();
 
     let rustfmt = runfiles::rlocation!(runfiles, env!("RUSTFMT")).unwrap();
     if !rustfmt.exists() {

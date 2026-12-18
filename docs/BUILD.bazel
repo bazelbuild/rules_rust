@@ -41,14 +41,6 @@ stardoc(
 )
 
 stardoc(
-    name = "cargo_env",
-    out = "src/cargo_env.md",
-    input = "@rules_rust//cargo:cargo_env.bzl",
-    symbol_names = ["cargo_env"],
-    deps = [":all_docs"],
-)
-
-stardoc(
     name = "extract_cargo_lints",
     out = "src/extract_cargo_lints.md",
     input = "@rules_rust//cargo:extract_cargo_lints.bzl",
@@ -268,6 +260,30 @@ stardoc(
 )
 
 stardoc(
+    name = "clippy_toolchain",
+    out = "src/clippy_toolchain.md",
+    input = "@rules_rust//rust:clippy_toolchain.bzl",
+    symbol_names = [
+        "clippy_toolchain",
+        "clippy_toolchain_alias",
+        "find_clippy",
+    ],
+    deps = [":all_docs"],
+)
+
+stardoc(
+    name = "rustdoc_toolchain",
+    out = "src/rustdoc_toolchain.md",
+    input = "@rules_rust//rust:rustdoc_toolchain.bzl",
+    symbol_names = [
+        "find_rustdoc",
+        "rustdoc_toolchain",
+        "rustdoc_toolchain_alias",
+    ],
+    deps = [":all_docs"],
+)
+
+stardoc(
     name = "cargo_toolchain",
     out = "src/cargo_toolchain.md",
     input = "@rules_rust//cargo:cargo_toolchain.bzl",
@@ -364,9 +380,9 @@ mdbook(
     name = "book",
     srcs = glob(["src/**/*.md"]) + [
         ":cargo_build_script",
-        ":cargo_env",
         ":cargo_settings",
         ":cargo_toolchain",
+        ":clippy_toolchain",
         ":crate_universe_bzlmod",
         ":crate_universe_workspace",
         ":extract_cargo_lints",
@@ -399,6 +415,7 @@ mdbook(
         ":rust_unpretty",
         ":rust_unpretty_aspect",
         ":rust_wasm_bindgen",
+        ":rustdoc_toolchain",
         ":rustfmt_aspect",
         ":rustfmt_test",
         ":rustfmt_toolchain",

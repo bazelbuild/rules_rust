@@ -68,6 +68,7 @@ DepInfo = provider(
         "transitive_metadata_outputs": "depset[File]: All transitive metadata dependencies (.rmeta, for crates that provide them) and all transitive object dependencies (.rlib) for crates that don't provide metadata.",
         "transitive_noncrates": "depset[LinkerInput]: All transitive dependencies that aren't crates.",
         "transitive_proc_macro_data": "depset[File]: Data of all transitive proc-macro dependencies, and non-macro dependencies of those macros.",
+        "transitive_proc_macro_outputs": "depset[File]: The libraries of all transitive proc-macro dependencies, those of the dependencies of proc-macros included. rust-analyzer loads them to expand macros.",
     },
 )
 
@@ -182,25 +183,54 @@ TestCrateInfo = provider(
 )
 
 RustAnalyzerInfo = provider(
-    doc = "RustAnalyzerInfo holds rust crate metadata for targets",
+    doc = """\
+RustAnalyzerInfo describes a crate for rust-analyzer.
+
+Every rule compiling a crate through `rustc_compile_action` provides it, so
+`@rules_rust//tools/rust_analyzer` reads the crate graph from `bazel cquery`
+without a build; `spec` is the crate's entry for `rust-project.json`. The
+artifacts rust-analyzer loads at runtime are built on request through the
+output groups of `rust_analyzer_aspect`.
+""",
     fields = {
-        "aliases": "Dict[RustAnalyzerInfo, String]: Replacement names these targets should be known as in Rust code",
+        "aliases": "Dict[String, String]: Crate IDs of aliased dependencies, to the names they should be known as in Rust code",
         "build_info": "BuildInfo: build info for this crate if present",
-        "build_info_out_dirs": "Depset[File]: transitive closure of build script out dirs",
         "cfgs": "List[String]: features or other compilation `--cfg` settings",
         "crate": "CrateInfo: Crate information.",
-        "crate_specs": "Depset[File]: transitive closure of crate spec files",
-        "deps": "List[RustAnalyzerInfo]: direct dependencies",
+        "crate_id": "String: The crate's id in `rust-project.json`, unique to its root module and target",
         "env": "Dict[String: String]: Environment variables, used for the `env!` macro",
         "proc_macro_dylib": "File: if this is a proc-macro target, the shared library output",
-        "proc_macro_dylibs": "Depset[File]: transitive closure of proc-macro shared library files",
+        "spec": "Dict: The crate's entry for `rust-project.json`, with `__WORKSPACE__/`, `__EXEC_ROOT__/` and `__OUTPUT_BASE__/` placeholders for its paths",
+        "target": "String: The target the crate is compiled for, a triple or the name of a target json file. Part of the crate's id, so a crate built for several targets is several rust-analyzer crates",
     },
 )
 
 RustAnalyzerGroupInfo = provider(
-    doc = "RustAnalyzerGroupInfo holds multiple RustAnalyzerInfos",
+    doc = """\
+RustAnalyzerGroupInfo holds the `RustAnalyzerInfo`s of crates which have no target of their own.
+
+A query sees the providers of a rule and none of an aspect. A rule whose
+crates an aspect compiles, such as `rust_prost_library`, returns their infos
+here for them to be in the project.
+""",
     fields = {
-        "deps": "List[RustAnalyzerInfo]: direct dependencies",
+        "deps": "List[RustAnalyzerInfo]: The crates, with the ones they depend on which have no target either",
+    },
+)
+
+RustAnalyzerToolchainInfo = provider(
+    doc = """\
+RustAnalyzerToolchainInfo describes the sysroot of the resolved `rust_analyzer_toolchain` for `rust-project.json`.
+
+`@rules_rust//rust/private:rust_analyzer_detect_sysroot` provides it, and
+`@rules_rust//tools/rust_analyzer` reads it from `bazel cquery` along with the
+crates. Paths carry the same placeholders as `RustAnalyzerInfo.spec`.
+""",
+    fields = {
+        "sysroot": "String: The sysroot rust-analyzer runs `rustc` and the proc-macro server from",
+        "sysroot_src": "String: The `library` directory of the standard library sources",
+        "target": "String: The target of the host configuration as `RustAnalyzerInfo.target` spells it, so the generator lists the host crates first; empty when no `rust_toolchain` resolved",
+        "version": "String: The Rust release of the toolchain, or empty when unknown",
     },
 )
 

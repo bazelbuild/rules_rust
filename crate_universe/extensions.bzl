@@ -19,6 +19,9 @@ There are some examples of using crate_universe with bzlmod in the [example fold
 3. [Crate reference](#crate)
    * [from_cargo](#from_cargo)
    * [from_specs](#from_specs)
+4. [Lockfiles](#lockfiles)
+    * [Repinning](#repinning)
+    * [Lockfile modes](#lockfile-modes)
 
 
 ## Setup
@@ -125,22 +128,21 @@ rust_binary(
 )
 ```
 
-You have to repin before your first build to ensure all Bazel targets for the macros
-are generated.
+The first build resolves the workspace and writes the lockfiles. See [Lockfiles](#lockfiles)
+for what each file holds and how dependencies are repinned.
 
-Dependency syncing and updating is done in the repository rule which means it's done during the
-analysis phase of builds. As mentioned in the environments variable table above, the `CARGO_BAZEL_REPIN`
-(or `REPIN`) environment variables can be used to force the rule to update dependencies and potentially
-render a new lockfile. Given an instance of this repository rule named `crates`, the easiest way to
-repin dependencies is to run:
+### Dependency modules
 
-```shell
-CARGO_BAZEL_REPIN=1 bazel sync --only=crates
-```
+A module consumed as a dependency declares its repositories the same way. With `from_cargo`
+the module ships its `Cargo.lock`. The consumer uses the module's `cargo-bazel-lock.json` as
+it is when one is shipped and readable, and otherwise resolves the repository itself as Cargo
+would from the `Cargo.lock`. Either way the consumer reads files of the module, so its archive
+is fetched once per module version, as building any of its targets would.
 
-This will result in all dependencies being updated for a project. The `CARGO_BAZEL_REPIN`
-environment variable can also be used to customize how dependencies are updated.
-For more details about repin, [please refer to the documentation](https://bazelbuild.github.io/rules_rust/crate_universe_workspace.html#crates_vendor).
+A `from_specs` repository with neither `lockfile` nor `cargo_lockfile` has every input in
+`MODULE.bazel`, which Bazel reads from the registry, so a consumer resolves it without
+fetching the module's archive. This suits modules which exist to provide crates. Pin exact
+versions in such specs, as the consumer resolves the rest.
 
 ### Direct Dependencies
 
@@ -186,44 +188,148 @@ rust_binary(
 Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.
 
+### Annotations
+
+An annotation changes how a crate is built, not what resolves. It applies to
+every crate whose name is its `crate` and whose version is its `version`
+exactly or satisfies it as a semver requirement; `version` defaults to `*`,
+every version including prereleases, and `crate = "*"` names every crate.
+
+Its `repositories` are its scope. Without any, it applies to every repository
+of the module declaring it, and the root module's to every repository of
+every module, so the root decides how a crate is built wherever a dependency
+resolved it. Naming repositories narrows it to those, which must be the
+declaring module's.
+
+When several match one crate they merge. Lists and globs union, maps such as
+`rustc_env` union by key, `additive_build_file_content` concatenates, and
+`disable_pipelining` holds if any sets it. A key set twice, or any other
+field, goes to the first annotation to set it in this order.
+
+In a repository of a dependency module:
+
+1. the root module's annotation without `repositories`
+2. the dependency's annotation naming the repository
+3. the dependency's annotation without `repositories`
+
+In a repository of the root module:
+
+1. the annotation naming the repository
+2. the annotation without `repositories`
+
+`crates_repository` and `crates_vendor` have one scope, their own
+`annotations`.
+
+An annotation applies to its scope without knowing what each repository
+resolves, so matching no crate of one repository among several is fine;
+matching none of any repository it applies to is dead and fails the build.
+
+An annotation applies when a repository is rendered, not when it is pinned:
+changing one never repins, a lockfile holds none, and a dependency module's
+lockfile serves under any root. The labels an annotation names, in `patches`,
+`deps`, `build_script_data` and the like, resolve in the module declaring it.
+A target which only exists inside the crate's repository, such as one an
+`additive_build_file` declares, goes in the `_str` form of the attribute,
+`deps_str = [":foo"]`. A string references a label by a name given in
+`labels`: with `labels = {"@openssl//:install": "openssl"}`,
+`build_script_env = {"OPENSSL_DIR": "$(execpath @{openssl})"}`.
+
+### License metadata
+
+Every generated crate declares its identity and license through the
+[`package_metadata`](https://github.com/bazel-contrib/supply-chain) module: a `package_metadata`
+with the crate's `purl`, `pkg:cargo/<name>@<version>`, which every target of the crate carries as
+its package's default, and a `license` attribute with the SPDX kind of its license and its
+license text when it ships one. Tools which gather metadata over a dependency graph, such as
+SBOM generators, see them without configuration. Each hub subpackage aliases both next to the
+crate, so `@crates//serde:license` and `@crates//serde:package_metadata` name serde's. The
+module records one license per package, so a crate offered under a choice of licenses is
+recorded under the first of them `package_metadata` has a kind for.
+The rules load and the license kinds resolve through `@rules_rust`, so a module holding
+generated BUILD files, a path crate's or a vendored tree's, needs no dependency of its own.
+`render_config(generate_rules_license_metadata = False)` turns this off; `crates_vendor` keeps
+opting in.
+
 ### Binary Dependencies
 
-With cargo you `can install` binary dependencies (bindeps) as well with `cargo install` command.
-
-We don't have such easy facilities available in bazel besides specifying it as a dependency.
-To mimic cargo's bindeps feature we use the unstable feature called [artifact-dependencies](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html?highlight=feature#artifact-dependencies)
-which integrates well with bazel concepts.
-
-You could use the syntax specified in the above document to place it in `Cargo.toml`. For that you can consult the following [example](https://github.com/bazelbuild/rules_rust/blob/main/crate_universe/tests/integration/cargo_bindeps/MODULE.bazel).
-
-This method has the following consequences:
-* if you use shared dependency tree with your project these binary dependencies will interfere with yours (may conflict)
-* you have to use  nightly `host_tools` to generate dependencies because
-
-Alternatively you can specify this in a separate `repo` with `cargo.from_specs` syntax:
+A crate which ships only binaries, `bindgen-cli` or `cargo-machete` for example, is declared
+like any other dependency, in `Cargo.toml` or as a `crate.spec`, and `gen_binaries` or
+`gen_all_binaries` on its annotation renders its binaries. `cargo metadata` drops such a crate
+for having no library target, so crate_universe reads it back from the source Cargo already
+downloaded. No nightly toolchain is needed. The crate must come from a registry; git and path
+sources are not supported.
 
 ```python
 bindeps = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
-bindeps.spec(package = "cargo-machete", version = "=0.7.0", artifact = "bin")
+bindeps.spec(package = "cargo-machete", version = "0.7.0")
 bindeps.annotation(crate = "cargo-machete", gen_all_binaries = True)
 
 bindeps.from_specs(
   name = "bindeps",
-  host_tools = "@rust_host_tools_nightly",
 )
 
 use_repo(bindeps, "bindeps")
 ```
 
-You can run the specified binary dependency with the following command or create additional more complex rules on top of it.
+Each binary is a target of the hub, to run or to depend on from a rule:
 
 ```bash
-bazel run @bindeps//:cargo-machete__cargo-machete
+bazel run @bindeps//cargo-machete__cargo-machete
 ```
+
+Cargo's unstable [artifact dependencies](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#artifact-dependencies),
+`artifact = "bin"` on a spec or in `Cargo.toml`, are supported as well, for a build script or a
+library which needs the binary of another package. `-Zbindeps` needs a nightly Cargo, see
+Nightly Cargo below.
 
 Notice, direct dependencies do not need repining.
 Only a cargo workspace needs updating whenever the underlying Cargo.toml file changed.
+
+### Nightly Cargo
+
+Resolving runs the Cargo of the host's stable toolchain, whichever toolchains are registered,
+and evaluates `cfg(...)` dependencies against what that Rust release's `rustc --print=cfg` prints,
+read from the tables of the [`rustc-cfgs`](https://crates.io/crates/rustc-cfgs) crate rather than
+from a compiler, so no rustc is fetched to resolve or to check a lockfile. Each lockfile records
+the release and the digest of the values, so a toolchain update repins only when the values its
+rustc prints changed. A workspace which uses unstable Cargo features, `cargo-features = [...]` in a manifest, an
+`[unstable]` table in its Cargo config or `artifact` dependencies, needs a nightly Cargo. The
+root module registers a nightly toolchain and names its Cargo with `crate.host_tools`. The
+repository is named after the host platform and the channel,
+`rust_<os>_<arch>__<channel>__cargo`, and `use_repo` makes it visible:
+
+```python
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2021",
+    versions = ["1.99.1", "nightly/2026-11-01"],
+)
+use_repo(rust, "rust_linux_x86_64__nightly__cargo", "rust_toolchains")
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.host_tools(cargo = "@rust_linux_x86_64__nightly__cargo//:bin/cargo")
+```
+
+`cargo-bazel` passes `-Zbindeps` to a nightly Cargo; other `-Z` flags go in the `[unstable]`
+table of a hub's `cargo_config`. Builds keep using the stable toolchain unless
+`--@rules_rust//rust/toolchain/channel=nightly` selects the nightly one.
+
+Only the root module may name the Cargo, and it resolves every hub, since resolving runs on the
+root's machine. A dependency module's `host_tools` is ignored and a hub without a lockfile is
+resolved by the root module's Cargo, so a module needing a nightly Cargo must ship a lockfile.
+The repository is per host platform and only fetched when a hub is repinned, so with a lockfile
+every other host stays off the nightly Cargo; repinning from another platform means naming that
+platform's repository.
+
+### Offline builds
+
+A release publishes a `cargo-bazel` binary per platform, and the `crate`
+extension runs the host's when it evaluates. Each is a repository, so
+`bazel fetch --all` collects every platform's binary along with the crate
+sources and toolchains a module needs. A repository cache or vendor
+directory filled that way serves a machine of any supported platform
+without network access, and without anything specific to rules_rust.
 
 ### Vendored Dependencies
 
@@ -372,19 +478,147 @@ Now, you can build the project as usual.
 
 There are some more examples of using crate_universe with bzlmod in the [example folder](https://github.com/bazelbuild/rules_rust/blob/main/examples/).
 
+
+## Lockfiles
+
+Three files can pin a `crate_universe` repository. Each has one job.
+
+| File | Attribute | Owner | What it holds |
+| --- | --- | --- | --- |
+| `Cargo.lock` | `cargo_lockfile` | Cargo | The exact version and checksum of every crate. This is the only file which decides which crates are used. |
+| `cargo-bazel-lock.json` | `lockfile` | `crate_universe` | What Cargo resolved from the manifests and the `Cargo.lock`: every crate's targets, features and dependencies per platform, and a checksum of the inputs it was made from. It decides nothing, it saves running Cargo again. |
+| `MODULE.bazel.lock` | none | Bazel | Bazel's own lockfile. `crate_universe` stores facts in it, where Bazel has them (Bazel 9): the resolution of a repository without a `lockfile`, or the checksum of the `lockfile` of one which has it. |
+
+### `Cargo.lock`
+
+Set `cargo_lockfile` on every repository. It can be the `Cargo.lock` Cargo itself uses for
+the workspace, so that `cargo` and Bazel build the same versions. It is read whenever
+dependencies are resolved and written back when resolving changed it, unless
+`skip_cargo_lockfile_overwrite` is set. Without one nothing holds versions from one
+resolution to the next, and each takes the newest versions the manifests allow.
+
+### `cargo-bazel-lock.json`
+
+A build whose `lockfile` matches its inputs renders the repository from it and never runs
+Cargo. On a hub of 186 crates the check takes about 20 ms where resolving takes about 3 s.
+Whether to have one depends on where the module is used:
+
+| Situation | `lockfile` |
+| --- | --- |
+| A module other modules depend on | Required. Consumers use it as it is and cannot regenerate it. |
+| Bazel without facts (Bazel 7), also when testing against several Bazel versions | Set it. Without one dependencies are resolved on every evaluation of the extension. |
+| `crates_repository` under `WORKSPACE` | Set it, for the same reason. |
+| A root module only built with a Bazel which has facts | Leave it out. The same content is kept in `MODULE.bazel.lock`, and there is one file fewer to commit. |
+
+The file is generated. Never edit it by hand, a lockfile whose content does not match its
+checksum is an error.
+
+### `MODULE.bazel.lock`
+
+Nothing is configured for this file, it is used when Bazel maintains it. Commit it together
+with the other two: it is what lets `--lockfile_mode=error` notice that a lockfile was not
+regenerated, see [Lockfile modes](#lockfile-modes). A repository without a `lockfile` keeps
+its whole resolution here, and with `--lockfile_mode=error` Bazel fails the build when that
+resolution would change. Bazel 7 records nothing here for `crate_universe`.
+
+### Repinning
+
+Repinning is resolving dependencies again and writing the lockfiles. There are three
+occasions for it.
+
+A manifest, an annotation or another input of the resolution changed. Only changes which
+affect resolution count: editing a description, a `[[bin]]`, lints or profiles needs
+nothing. Versions already in the `Cargo.lock` are kept.
+
+- With `lockfile_mode = "auto"` in a Bazel which has facts, and for repositories without a
+  `lockfile`, there is nothing to run. The next `bazel build`, `bazel mod deps` or
+  `bazel mod tidy` regenerates the lockfiles and says so. Commit the files which changed.
+- Elsewhere the build fails saying the lockfile is out of date. Run the command below and
+  commit the files which changed.
+
+```shell
+CARGO_BAZEL_REPIN=true bazel mod deps
+```
+
+Newer versions of crates are wanted and no manifest changed. Either run `cargo update`
+against the same `Cargo.lock`, which the next build treats like a changed manifest, or
+choose what to update with the value of `CARGO_BAZEL_REPIN`:
+
+| Value | Cargo command |
+| --- | --- |
+| Any of [`true`, `1`, `yes`, `on`, `workspace`] | `cargo update --workspace` |
+| Any of [`full`, `eager`, `all`] | `cargo update` |
+| `package_name` | `cargo update --package package_name` |
+| `package_name@1.2.3` | `cargo update --package package_name@1.2.3` |
+| `package_name@1.2.3=4.5.6` | `cargo update --package package_name@1.2.3 --precise=4.5.6` |
+
+The lockfiles do not exist yet. Create the `Cargo.lock` and, if one is used, the `lockfile`
+as empty files, since both attributes are labels of files which must exist. Then build
+where lockfiles are regenerated automatically, or run the command above elsewhere.
+
+Three things to know about `CARGO_BAZEL_REPIN`:
+
+- Bazel evaluates the extension again when the variable's value differs from the last
+  evaluation. The same command run twice in a row repins once.
+- It repins every repository of the root module. `CARGO_BAZEL_REPIN_ONLY` takes a
+  comma-delimited list of repository names to limit it.
+- It never touches the lockfiles of other modules. Those are updated in the module which
+  owns them.
+
+Do not set `CARGO_BAZEL_REPIN` on CI. CI checks that what was committed is current, with
+`--lockfile_mode=error` or `CARGO_BAZEL_LOCKFILE_MODE=error` as described next.
+
+### Lockfile modes
+
+`lockfile_mode` on `from_cargo` and `from_specs` says what happens when a `lockfile` no
+longer matches its inputs. A change is only noticed when it affects resolution: a
+dependency, a feature, a patch, an annotation or the `Cargo.lock`. Editing a description,
+a `[[bin]]`, lints or profiles needs no repin.
+
+| Mode | Behavior |
+| --- | --- |
+| `error` | The build fails with instructions to repin. |
+| `update` | The lockfile is regenerated in place with a notice, but only when its recorded `inputs` say what changed. One which is out of date for no recorded reason, or was edited by hand, is an error. |
+| `auto` (default) | `update` where module extensions have facts, as in Bazel 9. `error` elsewhere, as in Bazel 7 and for `crates_repository`. |
+
+Where module extensions have facts, the checksum of a root module's `lockfile` is recorded
+in `MODULE.bazel.lock`. Changing a manifest and building updates both files, as do
+`bazel mod deps` and `bazel mod tidy`, and they are committed together. CI needs nothing
+more than Bazel's own flag to catch a manifest which changed without them:
+
+```text
+common:ci --lockfile_mode=error
+```
+
+That build fails with `the extension ... has changed its facts` when the lockfile had to
+be regenerated, or when the new lockfile was committed without the new `MODULE.bazel.lock`.
+
+`CARGO_BAZEL_LOCKFILE_MODE` overrides the mode for every repository. It is needed in
+these cases:
+
+- `CARGO_BAZEL_LOCKFILE_MODE=error` on a CI which keeps no `MODULE.bazel.lock` or does not
+  run with `--lockfile_mode=error`, where nothing else would fail a regenerated lockfile.
+- `CARGO_BAZEL_LOCKFILE_MODE=error` to catch a new `MODULE.bazel.lock` committed with an old
+  `lockfile`. Bazel sees the facts it expects there, so the build passes and repins every time.
+- `CARGO_BAZEL_LOCKFILE_MODE=update` to regenerate automatically where `auto` is `error`.
+  Nothing detects an uncommitted update there, so leave it unset on CI.
+
+Lockfiles of other modules are never regenerated in any mode.
 """
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:structs.bzl", "structs")
 load("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load(
     "//crate_universe/private:common_utils.bzl",
+    "LOCKFILE_MODES",
+    "LOCKFILE_MODE_DOC",
+    "is_within_workspace",
     "new_cargo_bazel_fn",
     "sanitize_label_injections",
 )
 load("//crate_universe/private:crate.bzl", _crate_universe_crate = "crate")
-load("//crate_universe/private:crates_repository.bzl", "SUPPORTED_PLATFORM_TRIPLES")
+load("//crate_universe/private:crate_archive.bzl", "crate_archive")
 load(
     "//crate_universe/private:crates_vendor.bzl",
     "CRATES_VENDOR_ATTRS",
@@ -394,23 +628,28 @@ load(
 )
 load(
     "//crate_universe/private:generate_utils.bzl",
-    "CARGO_BAZEL_GENERATOR_SHA256",
-    "CARGO_BAZEL_GENERATOR_URL",
     "CRATES_REPOSITORY_ENVIRON",
-    "GENERATOR_ENV_VARS",
     "determine_repin",
     "execute_generator",
+    "lockfile_is_readable",
     generate_render_config = "render_config",
 )
+load("//crate_universe/private:generator.bzl", "host_cargo_bazel")
 load("//crate_universe/private:local_crate_mirror.bzl", "local_crate_mirror")
 load(
     "//crate_universe/private:splicing_utils.bzl",
     "splice_workspace_manifest",
     generate_splicing_config = "splicing_config",
 )
-load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_SHA256S", "CARGO_BAZEL_URLS")
+load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_URLS")
 load("//rust/platform:triple.bzl", "get_host_triple")
-load("//rust/platform:triple_mappings.bzl", "system_to_binary_ext")
+load("//rust/platform:triple_mappings.bzl", "SUPPORTED_PLATFORM_TRIPLES", "system_to_binary_ext")
+
+# buildifier: disable=bzl-visibility
+load("//rust/private:repositories.bzl", "DEFAULT_TOOLCHAIN_TRIPLES", "RUST_VERSIONS_REPOSITORY_NAME", "host_cargo_repository_name")
+
+# The key, among the extension's facts, of the checksum of a hub's `lockfile`.
+_LOCKFILE_CHECKSUM_FACT = "{} lockfile checksum"
 
 _OPT_BOOL_VALUES = {
     "auto": None,
@@ -418,26 +657,52 @@ _OPT_BOOL_VALUES = {
     "on": True,
 }
 
-def _get_or_insert(d, key, value):
-    if key not in d:
-        d[key] = value
-    return d[key]
+def _annotations_for_repo(global_annotations, module_annotations, repo_specific_annotations, is_root):
+    """The annotations which apply to a repository, each with the scope it was declared in.
 
-def _annotations_for_repo(module_annotations, repo_specific_annotations):
-    """Merges the set of global annotations with the repo-specific ones
+    The generator merges them by scope: lists union, and for a field set in
+    several the root module's annotation wins in another module's repository,
+    then the one naming the repository, then the module's own without
+    `repositories`.
 
     Args:
-        module_annotations (dict): The annotation tags that apply to all repos, keyed by crate.
-        repo_specific_annotations (dict): The annotation tags that apply to only this repo, keyed by crate.
+        global_annotations (dict): The root module's annotations without `repositories`, keyed by crate.
+        module_annotations (dict): The annotations of the repository's own module, keyed by crate.
+        repo_specific_annotations (dict): The annotations naming this repository, keyed by crate.
+        is_root (bool): Whether the root module declares the repository, in which case
+            `global_annotations` are its own.
+
+    Returns:
+        list: `struct(crate, scope, annotation)` entries, see `compile_config`.
     """
+    scoped = [
+        ("repository", repo_specific_annotations),
+        ("root" if is_root else "override", global_annotations),
+    ]
+    if not is_root:
+        scoped.append(("module", module_annotations))
+    entries = []
+    for scope, annotations in scoped:
+        for crate, values in (annotations or {}).items():
+            for annotation in values:
+                entries.append(struct(crate = crate, scope = scope, annotation = annotation))
+    return entries
 
-    if not repo_specific_annotations:
-        return module_annotations
+# Defaults the extension sets differently from `render_config()`. Generated BUILD
+# files reach the `package_metadata` rules and kinds through rules_rust's own
+# dependency, so license metadata costs the module nothing. `crates_vendor`
+# keeps opting in, as vendored trees are regenerated by hand.
+_EXTENSION_RENDER_DEFAULTS = {
+    "generate_rules_license_metadata": True,
+}
 
-    annotations = dict(module_annotations)
-    for crate, values in repo_specific_annotations.items():
-        _get_or_insert(annotations, crate, []).extend(values)
-    return annotations
+def _render_defaults():
+    """The render settings of an extension hub before any `render_config` tag.
+
+    Returns:
+        dict: `render_config()`'s values with `_EXTENSION_RENDER_DEFAULTS` applied.
+    """
+    return json.decode(generate_render_config()) | _EXTENSION_RENDER_DEFAULTS
 
 def _collect_render_config(module, repository):
     """Collect the render_config for the given crate_universe module.
@@ -488,10 +753,15 @@ def _collect_render_config(module, repository):
         config = json.decode(generate_render_config(**config_kwargs))
 
     if not config:
-        config = json.decode(generate_render_config())
+        config = _render_defaults()
 
     if not config["regen_command"]:
         config["regen_command"] = "bazel mod show_repo '{}'".format(module.name)
+
+    # The repositories declared here read a crate's manifest when the crate is
+    # fetched, see `crate_archive`: no action extracts Cargo's package
+    # variables and the lockfile records neither them nor the license file.
+    config["package_env"] = "repository"
 
     return config
 
@@ -533,11 +803,13 @@ def _generate_hub_and_spokes(
         *,
         module_ctx,
         cargo_bazel_fn,
+        new_resolving_cargo_bazel_fn,
         cfg,
         annotations,
         render_config,
         splicing_config,
         lockfile,
+        lockfile_mode,
         skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile,
         is_root,
@@ -549,11 +821,14 @@ def _generate_hub_and_spokes(
     Args:
         module_ctx (module_ctx): The module context object.
         cargo_bazel_fn (callable): A callback for invoking the `cargo-bazel` binary.
+        new_resolving_cargo_bazel_fn (callable): A callback producing a `cargo_bazel_fn` which also
+            has the host Rust toolchain. Only called when a resolution is needed.
         cfg (object): The module tag from `from_cargo` or `from_specs`
         annotations (dict): The set of annotation tag classes that apply to this closure, keyed by crate name.
         render_config (dict): The render config to use.
         splicing_config (dict): The splicing config to use.
         lockfile (path): The path to the crate_universe lock file, if one was provided.
+        lockfile_mode (str): What to do when the lockfile is out of date, one of `LOCKFILE_MODES`.
         skip_cargo_lockfile_overwrite (bool): Whether to skip writing the cargo lockfile back after resolving.
             You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
             But you probably don't want to set this.
@@ -563,11 +838,9 @@ def _generate_hub_and_spokes(
             By removing internal dependencies, the lockfile changes less frequently which reduces merge conflicts
             in other lockfiles where the cargo lockfile's sha is stored.
         is_root (bool): Whether the module owning this extension call is the workspace's root module.
-            For non-root (transitive) modules the lockfile is trusted as-is — the digest check is
-            skipped and repinning is never attempted, because the digest can legitimately differ
-            across rust / cargo / rules_rust versions between the producing module and the consumer,
-            and the producer's lockfile typically lives in a read-only bzlmod cache that can't be
-            repinned anyway.
+            A dependency module's lockfile is used as shipped: the digest check is skipped and it is
+            never repinned. A dependency module without one is resolved here and the resolution kept
+            in the extension's facts.
         cargo_lockfile (path): Path to Cargo.lock, if we have one.
         manifests (dict): The set of Cargo.toml manifests that apply to this closure, if any, keyed by path.
         packages (dict): The set of extra cargo crate tags that apply to this closure, if any, keyed by package name.
@@ -585,11 +858,11 @@ def _generate_hub_and_spokes(
             annotations = annotations,
             generate_build_scripts = cfg.generate_build_scripts,
             supported_platform_triples = cfg.supported_platform_triples,
-            generate_target_compatible_with = True,
             repository_name = cfg.name,
             output_pkg = cfg.name,
             workspace_name = cfg.name,
             generate_binaries = cfg.generate_binaries,
+            resolver = cfg.resolver,
             render_config = render_config,
             repository_ctx = module_ctx,
         ),
@@ -605,24 +878,70 @@ def _generate_hub_and_spokes(
             cargo_config = cfg.cargo_config,
             manifests = manifests,
             manifest_to_path = module_ctx.path,
+            cargo_lockfile = cargo_lockfile,
         ),
     )
 
-    # TODO: Repins should never be allowed if the lockfile is not within
-    # https://github.com/bazelbuild/rules_rust/issues/1738
+    # The workspace root when one is explicitly provided.
+    # buildifier: disable=canonical-repository
+    nonhermetic_root_bazel_workspace_dir = module_ctx.path(Label("@@//:MODULE.bazel")).dirname
 
-    # Determine whether or not to repin dependencies. Transitive (non-root)
-    # modules are taken as-is: the digest check would fail across rust /
-    # cargo / rules_rust version differences between the producing module
-    # and the consumer, and the producer's lockfile typically lives in a
-    # read-only bzlmod cache so repinning isn't an option anyway.
-    if not is_root:
-        if not lockfile:
-            fail(("crate_universe extension call `{}` is in a non-root module " +
-                  "but has no lockfile. Transitive crate_universe repositories " +
-                  "must ship a `lockfile = ...` because repinning is not " +
-                  "supported across module boundaries.").format(cfg.name))
+    # Files of other repositories are never modified. A `Cargo.lock` from one
+    # is used as-is and the resolution must hold to it exactly; a lockfile
+    # from one cannot be repinned, so an out of date one is an error.
+    # https://github.com/bazelbuild/rules_rust/issues/1738
+    if cargo_lockfile and not is_within_workspace(cargo_lockfile, nonhermetic_root_bazel_workspace_dir):
+        skip_cargo_lockfile_overwrite = True
+    lockfile_is_writable = lockfile == None or is_within_workspace(lockfile, nonhermetic_root_bazel_workspace_dir)
+
+    # Whether the resolution should be recorded in the extension's facts.
+    record_fact = False
+
+    # A lockfile shipped by a dependency module is used as it is. Its digest may
+    # legitimately differ between rules_rust versions and the file lives in the
+    # read-only bzlmod cache, so it is neither checked nor repinned. A dependency
+    # module without one is resolved here from its manifests and `Cargo.lock`,
+    # and the result is kept in the facts like a root repository without a
+    # lockfile.
+    if not is_root and lockfile:
+        # The lockfile may come from an older or newer rules_rust. One this
+        # version cannot read is skipped and the repository is resolved as if
+        # the module had shipped none.
+        shipped = lockfile_is_readable(
+            cargo_bazel_fn = cargo_bazel_fn,
+            lockfile_path = lockfile,
+            config = config_file,
+            splicing_manifest = splicing_manifest,
+        )
+        if not shipped.readable:
+            # buildifier: disable=print
+            print(("The lockfile shipped by a dependency module for the crate_universe repository " +
+                   "`{}` could not be understood by this version of rules_rust, so the repository's " +
+                   "crates were resolved from the module's manifests instead:\n{}").format(cfg.name, shipped.error))
+            lockfile = None
+    if not is_root and lockfile:
         repin = False
+    elif not lockfile and hasattr(module_ctx, "facts"):
+        # Without a `lockfile`, the last resolution is kept in the extension's
+        # facts, which Bazel persists in `MODULE.bazel.lock`, so it is only
+        # redone when its inputs change.
+        lockfile = tag_path.get_child("cargo-bazel-lock.json")
+        cached = module_ctx.facts.get(cfg.name)
+        if type(cached) != "string":
+            # A fact another version of the rules wrote in another shape, or
+            # none; the repository is resolved again and the fact replaced.
+            cached = None
+        module_ctx.file(lockfile, cached or "")
+        record_fact = True
+        repin = not cached or determine_repin(
+            repository_ctx = module_ctx,
+            repository_name = cfg.name,
+            cargo_bazel_fn = cargo_bazel_fn,
+            lockfile_path = lockfile,
+            config = config_file,
+            splicing_manifest = splicing_manifest,
+            lockfile_mode = "update",
+        )
     else:
         repin = not lockfile or determine_repin(
             repository_ctx = module_ctx,
@@ -631,27 +950,31 @@ def _generate_hub_and_spokes(
             lockfile_path = lockfile,
             config = config_file,
             splicing_manifest = splicing_manifest,
+            lockfile_mode = lockfile_mode,
+            allow_repin = lockfile_is_writable,
         )
-
-    # The workspace root when one is explicitly provided.
-    # buildifier: disable=canonical-repository
-    nonhermetic_root_bazel_workspace_dir = module_ctx.path(Label("@@//:MODULE.bazel")).dirname
 
     # If re-pinning is enabled, gather additional inputs for the generator
     kwargs = dict()
     if repin:
+        if not is_root and cargo_lockfile == None:
+            # buildifier: disable=print
+            print(("The crate_universe repository `{}` is declared by a dependency module with " +
+                   "neither a `lockfile` nor a `cargo_lockfile`, so its crates resolve to the newest " +
+                   "versions satisfying its requirements; other consumers of the module may resolve " +
+                   "different versions. The module should ship a `Cargo.lock`.").format(cfg.name))
         module_ctx.report_progress("Splicing Cargo workspace for `{}`".format(cfg.name))
 
         # Generate a top level Cargo workspace and manifest for use in generation
         splice_outputs = splice_workspace_manifest(
             repository_ctx = module_ctx,
-            cargo_bazel_fn = cargo_bazel_fn,
+            cargo_bazel_fn = new_resolving_cargo_bazel_fn(),
             cargo_lockfile = cargo_lockfile,
             splicing_manifest = splicing_manifest,
             config_path = config_file,
             output_dir = tag_path.get_child("splicing-output"),
             debug_workspace_dir = tag_path.get_child("splicing-workspace"),
-            skip_cargo_lockfile_overwrite = cfg.skip_cargo_lockfile_overwrite,
+            skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
             nonhermetic_root_bazel_workspace_dir = nonhermetic_root_bazel_workspace_dir,
             repository_name = cfg.name,
         )
@@ -677,6 +1000,9 @@ def _generate_hub_and_spokes(
     paths_to_track_file = tag_path.get_child("paths_to_track.json")
     warnings_output_file = tag_path.get_child("warnings_output.json")
     hub_packages_output_file = tag_path.get_child("hub_packages.json")
+    rendered_context_output_file = tag_path.get_child("rendered_context.json")
+
+    unused_annotations_output_file = tag_path.get_child("unused_annotations.json")
 
     # Run the generator
     module_ctx.report_progress("Generating crate BUILD files for `{}`".format(cfg.name))
@@ -691,6 +1017,8 @@ def _generate_hub_and_spokes(
         paths_to_track_file = paths_to_track_file,
         warnings_output_file = warnings_output_file,
         hub_packages_output_file = hub_packages_output_file,
+        rendered_context_output_file = rendered_context_output_file,
+        unused_annotations_output_file = unused_annotations_output_file,
         skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile = strip_internal_dependencies_from_cargo_lockfile,
         **kwargs
@@ -729,10 +1057,13 @@ def _generate_hub_and_spokes(
         contents = hub_contents,
     )
 
-    contents = json.decode(module_ctx.read(lockfile))
+    # The context as rendered, not the lockfile: annotations apply at render
+    # time, and a crate's source carries the patches they name while a path
+    # crate renders from its entry.
+    contents = json.decode(module_ctx.read(rendered_context_output_file))
 
     for crate in contents["crates"].values():
-        repo = crate["repository"]
+        repo = crate.get("repository")
         if repo == None:
             continue
         name = crate["name"]
@@ -746,11 +1077,13 @@ def _generate_hub_and_spokes(
         )
 
         if "Http" in repo:
-            # Replicates functionality in repo_http.j2.
+            # Replicates functionality in repo_http.j2, with a repository
+            # which also reads the crate's manifest.
             build_file_content = module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))
             repo = repo["Http"]
-            http_archive(
+            crate_archive(
                 name = crate_repo_name,
+                read_manifest = render_config["generate_cargo_toml_env_vars"] or render_config["generate_rules_license_metadata"],
                 patch_args = repo.get("patch_args", None),
                 patch_tool = repo.get("patch_tool", None),
                 patches = repo.get("patches", None),
@@ -787,12 +1120,11 @@ def _generate_hub_and_spokes(
             options = {
                 "config": render_config,
                 "crate_context": crate,
-                "platform_conditions": contents["conditions"],
                 "supported_platform_triples": cfg.supported_platform_triples,
             }
             kwargs = {}
             if len(CARGO_BAZEL_URLS) == 0:
-                kwargs["generator"] = "@cargo_bazel_bootstrap//:cargo-bazel"
+                kwargs["generator"] = "@cargo_bazel_bootstrap//:" + _bootstrap_binary(module_ctx)
             local_crate_mirror(
                 name = crate_repo_name,
                 options_json = json.encode(options),
@@ -801,6 +1133,24 @@ def _generate_hub_and_spokes(
             )
         else:
             fail("Invalid repo: expected Http or Git to exist for crate %s-%s, got %s" % (name, version, repo))
+
+    # The checksum of a root module's `lockfile` is a fact as well. Bazel fails
+    # a `--lockfile_mode=error` build whose facts are not the ones in
+    # `MODULE.bazel.lock`, which is how a lockfile regenerated above, because
+    # what it was committed with had changed, is caught without more than
+    # that flag.
+    checksum = None
+    if is_root and lockfile and not record_fact and hasattr(module_ctx, "facts"):
+        checksum = json.decode(module_ctx.read(lockfile, watch = "no")).get("checksum")
+
+    return struct(
+        # Bazel limits a fact's nesting to seven levels and drops its nulls, so
+        # the lockfile is kept as text, compacted: the whitespace of the file
+        # form is for reading a checked-in lockfile.
+        fact = json.encode(json.decode(module_ctx.read(lockfile))) if record_fact else None,
+        checksum = checksum,
+        unused_annotations = json.decode(module_ctx.read(unused_annotations_output_file)),
+    )
 
 def _package_to_json(p):
     # Avoid adding unspecified properties.
@@ -811,75 +1161,183 @@ def _package_to_json(p):
         if v or k == "default_features"
     })
 
-def _get_generator(module_ctx, host_triple):
-    """Query Network Resources to local a `cargo-bazel` binary.
+def _bootstrap_binary(module_ctx):
+    """The file name of the generator `@cargo_bazel_bootstrap` builds, `cargo-bazel.exe` on Windows.
 
-    Based off get_generator in crates_universe/private/generate_utils.bzl
+    Args:
+        module_ctx (module_ctx): The module extension's context.
+
+    Returns:
+        str: The file name.
+    """
+    return "cargo-bazel.exe" if "win" in module_ctx.os.name else "cargo-bazel"
+
+def _get_generator(module_ctx, host_triple):
+    """Locates the `cargo-bazel` binary which runs on the host.
 
     Args:
         module_ctx (module_ctx): The rules context object
         host_triple (struct): A triple struct that represents the host.
 
     Returns:
-        tuple(path, dict) The path to a 'cargo-bazel' binary. The pairing (dict)
-            may be `None` if there is not need to update the attribute
+        path: The path to a `cargo-bazel` binary.
     """
-    use_environ = False
-    for var in GENERATOR_ENV_VARS:
-        if var in module_ctx.os.environ:
-            use_environ = True
+    return host_cargo_bazel(module_ctx, host_triple)
 
-    if use_environ:
-        generator_sha256 = module_ctx.os.environ.get(CARGO_BAZEL_GENERATOR_SHA256)
-        generator_url = module_ctx.os.environ.get(CARGO_BAZEL_GENERATOR_URL)
-    elif len(CARGO_BAZEL_URLS) == 0:
-        # For Bazel 7 and below, `module_ctx.path` will also watch files so to avoid
-        # volatility in lock files caused by referencing host specific files, direct
-        # references are avoided.
-        return module_ctx.path(Label("@cargo_bazel_bootstrap//:BUILD.bazel")).dirname.get_child("cargo-bazel")
+def _collect_host_tools(module_ctx):
+    """The Cargo the root module resolves every hub with, if it named one.
 
-    else:
-        generator_sha256 = CARGO_BAZEL_SHA256S.get(host_triple.str)
-        generator_url = CARGO_BAZEL_URLS.get(host_triple.str)
+    Args:
+        module_ctx (module_ctx): The module extension's context.
 
-    if not generator_url:
-        fail((
-            "No generator URL was found either in the `CARGO_BAZEL_GENERATOR_URL` " +
-            "environment variable or for the `{}` triple in the `generator_urls` attribute"
-        ).format(host_triple.str))
+    Returns:
+        struct: `cargo` and `rustc` labels (`rustc` may be `None`), or `None` when
+            the downloaded Cargo is to be used.
+    """
+    tags = []
+    for mod in module_ctx.modules:
+        for tag in mod.tags.host_tools:
+            if not mod.is_root:
+                fail(("`crate.host_tools` may only be used by the root module, not by `{}`: resolving " +
+                      "runs on the machine running Bazel, whose Cargo is the root module's to choose.").format(mod.name))
+            tags.append(tag)
+    if len(tags) > 1:
+        fail("Only one `crate.host_tools` is allowed.")
+    for tag in tags:
+        return struct(cargo = tag.cargo, rustc = tag.rustc)
+    return None
 
-    output = module_ctx.path("cargo-bazel.exe" if "win" in module_ctx.os.name else "cargo-bazel")
+def _check_cargo_runs(module_ctx, cargo_path):
+    """Fails with an explanation when `cargo_path` cannot be executed on this host.
 
-    # Download the file into place
-    download_kwargs = {
-        "executable": True,
-        "output": output,
-        "url": generator_url,
-    }
+    A Cargo downloaded from the Rust distribution needs the host's dynamic
+    loader at its conventional path, which a NixOS host lacks unless `nix-ld`
+    provides it. Without this check that surfaces as a loader error from deep
+    inside `cargo metadata`.
 
-    if generator_sha256:
-        download_kwargs.update({"sha256": generator_sha256})
+    Args:
+        module_ctx (module_ctx): The module extension's context.
+        cargo_path (path): The Cargo about to resolve crates.
+    """
+    result = module_ctx.execute([cargo_path, "-vV"], timeout = 120)
+    if result.return_code != 0:
+        fail(("The Cargo at `{}` does not run on this host (exit code {}):\n{}\n" +
+              "Resolving crates runs Cargo on the machine running Bazel. A Cargo from the Rust " +
+              "distribution needs the host's dynamic loader, which NixOS has only with nix-ld. Give the " +
+              "`crate` extension a Cargo built for this host instead, in the root module: " +
+              "`crate.host_tools(cargo = \"@<repository>//:bin/cargo\")`, for example a repository " +
+              "created by rules_nixpkgs.").format(cargo_path, result.return_code, result.stderr.strip()))
 
-    module_ctx.download(**download_kwargs)
-    return output
+def _host_tools_of(cfg, is_root, host_tools):
+    """Which Cargo, and rustc, resolve `cfg`: the root module's choice, as it is the root's machine.
 
-def _get_host_cargo_rustc(module_ctx, host_triple, host_tools_repo):
-    """A helper function to get the path to the host cargo and rustc binaries.
+    Args:
+        cfg (object): The module tag from `from_cargo` or `from_specs`.
+        is_root (bool): Whether the root module declared `cfg`.
+        host_tools (struct): The root module's `crate.host_tools`, or `None`.
+    Returns:
+        struct: `repo`, a hub's `host_tools` repository or `None`, and `tools`, the root's
+            `crate.host_tools` or `None`.
+    """
+    host_tools_repo = cfg.host_tools
+    if host_tools_repo and not is_root:
+        # buildifier: disable=print
+        print(("WARN: `host_tools` of hub `{}` is ignored; the root module decides the Cargo " +
+               "that resolves, with `crate.host_tools`.").format(cfg.name))
+        host_tools_repo = None
+    return struct(repo = host_tools_repo, tools = host_tools)
+
+def _get_rustc(module_ctx, host_triple, host_tools):
+    """Where the `rustc --print=cfg` values a hub resolves against, and checks its lockfile with, come from.
+
+    By default the `rustc-cfgs` tables of the stable Rust version the `rust`
+    extension registered, which it names in the `rules_rust_versions`
+    repository: one small local file under one label on every host, so no
+    rustc is fetched. The root module can name a rustc instead, with
+    `crate.host_tools` or a hub's `host_tools`, which is then asked for every
+    platform.
 
     Args:
         module_ctx (module_ctx): The module extension's context.
         host_triple (triple): The platform triple for the machine executing this extension.
-        host_tools_repo (Label): The `rust_host_tools` repository to use.
+        host_tools (struct): The hub's tools, see `_host_tools_of`.
     Returns:
-        tuple[Path, Path]: A tuple of path to cargo, path to rustc.
+        struct: `rustc`, the path of a rustc or `None`, and `version`, the Rust version whose
+            tables to read or `None`.
     """
     binary_ext = system_to_binary_ext(host_triple.system)
-    root = module_ctx.path(host_tools_repo)
+    if host_tools.repo:
+        return struct(rustc = module_ctx.path(host_tools.repo).dirname.get_child("bin/rustc{}".format(binary_ext)), version = None)
+    if host_tools.tools and host_tools.tools.rustc:
+        return struct(rustc = module_ctx.path(host_tools.tools.rustc), version = None)
+    versions = json.decode(module_ctx.read(Label("@{}//:versions.json".format(RUST_VERSIONS_REPOSITORY_NAME))))
+    return struct(rustc = None, version = versions["rust"])
 
-    cargo_path = root.dirname.get_child("bin/cargo{}".format(binary_ext))
-    rustc_path = root.dirname.get_child("bin/rustc{}".format(binary_ext))
+def _get_host_cargo(module_ctx, host_triple, host_tools):
+    """A helper function to get the path to the host cargo.
 
-    return cargo_path, rustc_path
+    Fetches the repository the Cargo comes from, so only call this when a
+    resolution is needed, and checks that the Cargo runs.
+
+    Args:
+        module_ctx (module_ctx): The module extension's context.
+        host_triple (triple): The platform triple for the machine executing this extension.
+        host_tools (struct): The hub's tools, see `_host_tools_of`.
+    Returns:
+        Path: The path to cargo.
+    """
+    binary_ext = system_to_binary_ext(host_triple.system)
+
+    if host_tools.repo:
+        cargo_path = module_ctx.path(host_tools.repo).dirname.get_child("bin/cargo{}".format(binary_ext))
+    elif host_tools.tools:
+        cargo_path = module_ctx.path(host_tools.tools.cargo)
+    else:
+        # Resolving needs only Cargo, as cargo-bazel stands in for rustc. The
+        # host's stable Cargo has a repository of its own, which the `rust`
+        # extension declares even when no toolchain is registered. `host_triple`
+        # is the musl generator triple on Linux, so Cargo is looked up by the
+        # platform's own triple.
+        cargo_triple = get_host_triple(module_ctx).str
+        if cargo_triple not in DEFAULT_TOOLCHAIN_TRIPLES:
+            fail(
+                ("rules_rust registers no Cargo for the host platform `{}`. Name one with " +
+                 "`crate.host_tools(cargo = ...)` in the root module.").format(cargo_triple),
+            )
+        repo = host_cargo_repository_name(cargo_triple)
+        cargo_path = module_ctx.path(Label("@{}//:BUILD.bazel".format(repo))).dirname.get_child("bin/cargo{}".format(binary_ext))
+
+    _check_cargo_runs(module_ctx, cargo_path)
+    return cargo_path
+
+def _new_resolving_cargo_bazel_fn(module_ctx, generator, host_triple, cfg, host_tools, rustc):
+    """A callback producing a `cargo_bazel_fn` with the host `cargo` for `cfg`.
+
+    The Cargo repository is fetched when the callback runs, so hubs whose
+    lockfile is up to date never fetch it.
+
+    Args:
+        module_ctx (module_ctx): The module extension's context.
+        generator (path): The path to the `cargo-bazel` binary.
+        host_triple (triple): The platform triple for the machine executing this extension.
+        cfg (object): The module tag from `from_cargo` or `from_specs`.
+        host_tools (struct): The hub's tools, see `_host_tools_of`.
+        rustc (struct): Where the hub's cfg values come from, see `_get_rustc`.
+    Returns:
+        callable: A zero-argument function returning a `cargo_bazel_fn`.
+    """
+
+    def _new():
+        return new_cargo_bazel_fn(
+            repository_ctx = module_ctx,
+            cargo_bazel_path = generator,
+            cargo_path = _get_host_cargo(module_ctx, host_triple, host_tools),
+            rustc_path = rustc.rustc,
+            rustc_version = rustc.version,
+            isolated = cfg.isolated,
+        )
+
+    return _new
 
 def _update_annotations(store, crate, version, triples, annotation_select_dict):
     """Insert build-script data/env for each target triple if keys exist."""
@@ -895,6 +1353,12 @@ def _update_annotations(store, crate, version, triples, annotation_select_dict):
 
     filtered_annotation_select_dict = _filter_dict(annotation_select_dict)
 
+    # `labels` names targets for the strings of every triple and is never
+    # selected on, so it merges into the annotation as a whole.
+    version_info.setdefault("labels", {}).update(
+        filtered_annotation_select_dict.pop("labels", {}),
+    )
+
     for triple in triples:
         for field, value in filtered_annotation_select_dict.items():
             _insert_select(
@@ -905,6 +1369,108 @@ def _update_annotations(store, crate, version, triples, annotation_select_dict):
                 field,
                 value,
             )
+
+def _annotation_tag_to_dict(annotation_tag):
+    """Converts an `annotation` tag into the keyword arguments of `crate.annotation`.
+
+    Args:
+        annotation_tag (struct): The tag.
+
+    Returns:
+        tuple: The crate name, version, `repositories` and the annotation dict.
+    """
+    annotation_dict = _resolve_label_attrs(structs.to_dict(annotation_tag))
+
+    repositories = annotation_dict.pop("repositories")
+    crate = annotation_dict.pop("crate")
+    version = annotation_dict.pop("version")
+
+    # `label_injections` is left on `annotation_dict` so it flows through
+    # to the cargo-bazel config JSON. The Rust side reads it during
+    # config load and substitutes apparent labels for their canonical
+    # form across every string in this annotation, then strips the
+    # field. See `crate_universe/src/config/label_injection.rs`.
+    annotation_dict["label_injections"] = sanitize_label_injections(
+        annotation_dict.pop("label_injections", {}),
+    )
+
+    # The crate.annotation function can take in either a list or a bool.
+    # For the tag-based method, because it has type safety, we have to
+    # split it into two parameters.
+    if annotation_dict.pop("gen_all_binaries"):
+        annotation_dict["gen_binaries"] = True
+    annotation_dict["gen_build_script"] = _OPT_BOOL_VALUES[annotation_dict["gen_build_script"]]
+
+    # Convert the tri-state string values ("auto"/"on"/"off") into the
+    # `int` representation understood by `crate.annotation` (`None`, `1`,
+    # or `0` respectively).
+    for opt_bool_key in (
+        "build_script_use_cc_toolchain",
+        "build_script_use_default_shell_env",
+    ):
+        bool_value = _OPT_BOOL_VALUES[annotation_dict[opt_bool_key]]
+        if bool_value == None:
+            annotation_dict.pop(opt_bool_key)
+        else:
+            annotation_dict[opt_bool_key] = int(bool_value)
+
+    # Process the override targets for the annotation.
+    # In the non-bzlmod approach, this is given as a dict
+    # with the possible keys "`proc-macro`, `custom-build`, `lib`, `bin`".
+    # With the tag-based approach used in Bzlmod, we run into an issue
+    # where there is no dict type that takes a string as a key and a Label as the value.
+    # To work around this, we split the override option into four, and reconstruct the
+    # dictionary here during processing
+    annotation_dict["override_targets"] = dict()
+    replacement = annotation_dict.pop("override_target_lib")
+    if replacement:
+        annotation_dict["override_targets"]["lib"] = str(replacement)
+
+    replacement = annotation_dict.pop("override_target_proc_macro")
+    if replacement:
+        annotation_dict["override_targets"]["proc-macro"] = str(replacement)
+
+    replacement = annotation_dict.pop("override_target_build_script")
+    if replacement:
+        annotation_dict["override_targets"]["custom-build"] = str(replacement)
+
+    replacement = annotation_dict.pop("override_target_bin")
+    if replacement:
+        annotation_dict["override_targets"]["bin"] = str(replacement)
+
+    return crate, version, repositories, annotation_dict
+
+def _scope_of(mod, repositories):
+    """Classifies the `repositories` of an annotation tag.
+
+    Args:
+        mod (bazel_module): The module which declared the tag.
+        repositories (list): The tag's `repositories` attribute.
+
+    Returns:
+        str: `"global"` when empty in the root module, `"module"` when empty in another
+            module and `"repositories"` otherwise.
+    """
+    if not repositories:
+        return "global" if mod.is_root else "module"
+    return "repositories"
+
+def _resolve_label_attrs(annotation_dict):
+    """Stringify the label typed attributes of an annotation tag.
+
+    Labels become their canonical form, which is valid from any repository, and
+    each `<name>_str` list is folded into `<name>`.
+
+    Args:
+        annotation_dict (dict): The attributes of an `annotation` or `annotation_select` tag.
+
+    Returns:
+        dict: The same dict with only string valued label attributes.
+    """
+    for name in _LABEL_LIST_ATTRS:
+        annotation_dict[name] = [str(label) for label in annotation_dict[name]] + annotation_dict.pop(name + "_str")
+    annotation_dict["labels"] = {str(label): name for label, name in annotation_dict["labels"].items()}
+    return annotation_dict
 
 def _insert_annotation(store, crate, version, annotation):
     """Insert `annotation` (dict) into `store[crate][version]`.
@@ -996,7 +1562,30 @@ def _crate_impl(module_ctx):
 
     all_repos = []
 
+    # Annotations the root module declares without `repositories`, which apply
+    # to every crate repository of every module. The root module is always
+    # first in `module_ctx.modules`, so these are complete before any other
+    # module's repositories are generated.
+    global_annotations = {}
+
+    # The resolutions of root repositories without a `lockfile`, keyed by name,
+    # and the checksums of the lockfiles of those with one. Returned as facts so
+    # Bazel persists them in `MODULE.bazel.lock`.
+    facts = {}
+
+    # The Cargo the root module resolves with, if not the downloaded one.
+    host_tools = _collect_host_tools(module_ctx)
+
+    # How many repositories each annotation applies to and how many of them it
+    # matched no crate of, keyed by declaring module and `{name} {version}`. An
+    # annotation is dead only when it matched nothing anywhere it applies.
+    applied_annotations = {}
+    unused_annotations = {}
+    root_name = None
+
     for mod in module_ctx.modules:
+        if mod.is_root:
+            root_name = mod.name
         if not mod.tags.from_cargo and not mod.tags.from_specs:
             fail("`.from_cargo` or `.from_specs` are required. Please update {}".format(mod.name))
 
@@ -1004,81 +1593,17 @@ def _crate_impl(module_ctx):
         module_annotations = {}
         repo_specific_annotations = {}
         for annotation_tag in mod.tags.annotation:
-            annotation_dict = structs.to_dict(annotation_tag)
-            if "build_script_data_select" in annotation_dict:
-                annotation_dict["build_script_data"] = struct(
-                    common = annotation_dict["build_script_data"],
-                    selects = annotation_dict["build_script_data_select"],
-                )
-                annotation_dict.pop("build_script_data_select")
-            if "build_script_env_select" in annotation_dict:
-                annotation_dict["build_script_env"] = struct(
-                    common = annotation_dict["build_script_env"],
-                    selects = {
-                        k: json.decode(v)
-                        for k, v in annotation_dict["build_script_env_select"].items()
-                    },
-                )
-                annotation_dict.pop("build_script_env_select")
-
-            repositories = annotation_dict.pop("repositories")
-            crate = annotation_dict.pop("crate")
-            version = annotation_dict.pop("version")
-
-            # `label_injections` is left on `annotation_dict` so it flows through
-            # to the cargo-bazel config JSON. The Rust side reads it during
-            # config load and substitutes apparent labels for their canonical
-            # form across every string in this annotation, then strips the
-            # field. See `crate_universe/src/config/label_injection.rs`.
-            annotation_dict["label_injections"] = sanitize_label_injections(
-                annotation_dict.pop("label_injections", {}),
-            )
-
-            # The crate.annotation function can take in either a list or a bool.
-            # For the tag-based method, because it has type safety, we have to
-            # split it into two parameters.
-            if annotation_dict.pop("gen_all_binaries"):
-                annotation_dict["gen_binaries"] = True
-            annotation_dict["gen_build_script"] = _OPT_BOOL_VALUES[annotation_dict["gen_build_script"]]
-
-            # Convert the tri-state string values ("auto"/"on"/"off") into the
-            # `int` representation understood by `crate.annotation` (`None`, `1`,
-            # or `0` respectively).
-            for opt_bool_key in (
-                "build_script_use_cc_toolchain",
-                "build_script_use_default_shell_env",
-            ):
-                bool_value = _OPT_BOOL_VALUES[annotation_dict[opt_bool_key]]
-                if bool_value == None:
-                    annotation_dict.pop(opt_bool_key)
-                else:
-                    annotation_dict[opt_bool_key] = int(bool_value)
-
-            # Process the override targets for the annotation.
-            # In the non-bzlmod approach, this is given as a dict
-            # with the possible keys "`proc-macro`, `custom-build`, `lib`, `bin`".
-            # With the tag-based approach used in Bzlmod, we run into an issue
-            # where there is no dict type that takes a string as a key and a Label as the value.
-            # To work around this, we split the override option into four, and reconstruct the
-            # dictionary here during processing
-            annotation_dict["override_targets"] = dict()
-            replacement = annotation_dict.pop("override_target_lib")
-            if replacement:
-                annotation_dict["override_targets"]["lib"] = str(replacement)
-
-            replacement = annotation_dict.pop("override_target_proc_macro")
-            if replacement:
-                annotation_dict["override_targets"]["proc-macro"] = str(replacement)
-
-            replacement = annotation_dict.pop("override_target_build_script")
-            if replacement:
-                annotation_dict["override_targets"]["custom-build"] = str(replacement)
-
-            replacement = annotation_dict.pop("override_target_bin")
-            if replacement:
-                annotation_dict["override_targets"]["bin"] = str(replacement)
-
-            if not repositories:
+            crate, version, repositories, annotation_dict = _annotation_tag_to_dict(annotation_tag)
+            if mod.is_root and annotation_tag.label_injections:
+                # buildifier: disable=print
+                print((
+                    "DEPRECATED: the `{}` annotation of `{}` sets `label_injections`. Label attributes " +
+                    "resolve in the module declaring them, and strings reference a label through `labels`."
+                ).format(crate, mod.name))
+            scope = _scope_of(mod, repositories)
+            if scope == "global":
+                _insert_annotation(global_annotations, crate, version, annotation_dict)
+            elif scope == "module":
                 _insert_annotation(module_annotations, crate, version, annotation_dict)
             else:
                 for repo in repositories:
@@ -1087,13 +1612,18 @@ def _crate_impl(module_ctx):
                     _insert_annotation(repo_map, crate, version, annotation_dict)
 
         for annotation_select_tag in mod.tags.annotation_select:
-            annotation_select_dict = structs.to_dict(annotation_select_tag)
+            annotation_select_dict = _resolve_label_attrs(structs.to_dict(annotation_select_tag))
             repositories = annotation_select_dict.pop("repositories")
             crate = annotation_select_dict.pop("crate")
             triples = annotation_select_dict.pop("triples")
             version = annotation_select_dict.pop("version")
 
-            if repositories:
+            scope = _scope_of(mod, repositories)
+            if scope == "global":
+                _update_annotations(global_annotations, crate, version, triples, annotation_select_dict)
+            elif scope == "module":
+                _update_annotations(module_annotations, crate, version, triples, annotation_select_dict)
+            else:
                 for repo in repositories:
                     _update_annotations(
                         repo_specific_annotations.setdefault(repo, {}),
@@ -1102,17 +1632,10 @@ def _crate_impl(module_ctx):
                         triples,
                         annotation_select_dict,
                     )
-            else:
-                _update_annotations(
-                    module_annotations,
-                    crate,
-                    version,
-                    triples,
-                    annotation_select_dict,
-                )
 
         # Now transform the annotations into a format that the `_generate_hub_and_spokes` function expects.
         repo_specific_annotations, module_annotations = _collapse_versions(repo_specific_annotations, module_annotations)
+        collapsed_global_annotations = _collapse_crate_versions(global_annotations)
         common_specs = []
         repo_specific_specs = {}
         for spec in mod.tags.spec:
@@ -1156,12 +1679,16 @@ def _crate_impl(module_ctx):
             if hasattr(cfg, "manifests"):
                 for m in cfg.manifests:
                     module_ctx.watch(m)
-            cargo_path, rustc_path = _get_host_cargo_rustc(module_ctx, host_triple, cfg.host_tools)
+
+            # Checking a lockfile and repinning read the cfg values; rendering
+            # from a lockfile does not, but shares the callback.
+            hub_host_tools = _host_tools_of(cfg, mod.is_root, host_tools)
+            rustc = _get_rustc(module_ctx, host_triple, hub_host_tools)
             cargo_bazel_fn = new_cargo_bazel_fn(
                 repository_ctx = module_ctx,
                 cargo_bazel_path = generator,
-                cargo_path = cargo_path,
-                rustc_path = rustc_path,
+                rustc_path = rustc.rustc,
+                rustc_version = rustc.version,
                 isolated = cfg.isolated,
             )
 
@@ -1169,14 +1696,16 @@ def _crate_impl(module_ctx):
             splicing_config = _collect_splicing_config(mod, cfg.name)
 
             annotations = _annotations_for_repo(
+                collapsed_global_annotations,
                 module_annotations,
                 repo_specific_annotations.get(cfg.name),
+                mod.is_root,
             )
 
             lockfile_path = None
             if cfg.lockfile:
                 lockfile_path = module_ctx.path(cfg.lockfile)
-            else:
+            elif not hasattr(module_ctx, "facts"):
                 reproducible = False
 
             cargo_lockfile = None
@@ -1197,12 +1726,14 @@ def _crate_impl(module_ctx):
                 for p in common_specs + repo_specific_specs.get(cfg.name, [])
             }
 
-            _generate_hub_and_spokes(
+            generated = _generate_hub_and_spokes(
                 module_ctx = module_ctx,
                 cargo_bazel_fn = cargo_bazel_fn,
+                new_resolving_cargo_bazel_fn = _new_resolving_cargo_bazel_fn(module_ctx, generator, host_triple, cfg, hub_host_tools, rustc),
                 cfg = cfg,
                 annotations = annotations,
                 lockfile = lockfile_path,
+                lockfile_mode = cfg.lockfile_mode,
                 cargo_lockfile = cargo_lockfile,
                 render_config = rendering_config,
                 splicing_config = splicing_config,
@@ -1212,6 +1743,16 @@ def _crate_impl(module_ctx):
                 strip_internal_dependencies_from_cargo_lockfile = cfg.strip_internal_dependencies_from_cargo_lockfile,
                 is_root = mod.is_root,
             )
+            if generated.fact != None:
+                facts[cfg.name] = generated.fact
+            if generated.checksum != None:
+                facts[_LOCKFILE_CHECKSUM_FACT.format(cfg.name)] = generated.checksum
+            for entry in annotations:
+                origin = root_name if entry.scope == "override" else mod.name
+                key = (origin, "{} {}".format(entry.crate, json.decode(entry.annotation)[0]))
+                applied_annotations[key] = applied_annotations.get(key, 0) + 1
+                if key[1] in generated.unused_annotations:
+                    unused_annotations[key] = unused_annotations.get(key, 0) + 1
 
             # Watch cfg.lockfile AFTER generation. The generator may modify it during
             # repin, and in Bazel 9 module_ctx.read verifies digests for files already
@@ -1219,9 +1760,21 @@ def _crate_impl(module_ctx):
             if cfg.lockfile:
                 module_ctx.watch(cfg.lockfile)
 
+    dead_annotations = [
+        "`{}` of `{}`".format(id, origin)
+        for (origin, id), count in applied_annotations.items()
+        if unused_annotations.get((origin, id)) == count
+    ]
+    if dead_annotations:
+        fail("Annotations match no crate of any repository they apply to. Please remove them: {}".format(
+            ", ".join(dead_annotations),
+        ))
+
     metadata_kwargs = {}
     if bazel_features.external_deps.extension_metadata_has_reproducible:
         metadata_kwargs["reproducible"] = reproducible
+    if facts:
+        metadata_kwargs["facts"] = facts
 
     return module_ctx.extension_metadata(**metadata_kwargs)
 
@@ -1231,8 +1784,12 @@ _FROM_COMMON_ATTRS = {
     "generate_binaries": CRATES_VENDOR_ATTRS["generate_binaries"],
     "generate_build_scripts": CRATES_VENDOR_ATTRS["generate_build_scripts"],
     "host_tools": attr.label(
-        doc = "The `rust_host_tools` repository to use.",
-        default = "@rust_host_tools",
+        doc = (
+            "A repository providing the `bin/cargo` and `bin/rustc` to resolve this hub with, in place of " +
+            "the Cargo `crate.host_tools` names or the registered toolchain's. Honored for the root " +
+            "module's hubs only, since resolving runs on the root's machine. Only fetched when the hub is " +
+            "resolved."
+        ),
     ),
     "isolated": attr.bool(
         doc = (
@@ -1247,9 +1804,19 @@ _FROM_COMMON_ATTRS = {
     "lockfile": attr.label(
         doc = (
             "The path to a file to use for reproducible renderings. " +
-            "If set, this file must exist within the workspace (but can be empty) before this rule will work."
+            "If set, this file must exist within the workspace (but can be empty) before this rule will work. " +
+            "Without one the resolution is kept in the extension's facts in `MODULE.bazel.lock` instead, " +
+            "and redone only when its inputs change. A lockfile shipped by a dependency module is used " +
+            "as it is and never modified; a dependency module without one is resolved by the root module, " +
+            "from its `cargo_lockfile` when it has one, and the resolution kept in the root's facts."
         ),
     ),
+    "lockfile_mode": attr.string(
+        doc = LOCKFILE_MODE_DOC,
+        values = LOCKFILE_MODES,
+        default = "auto",
+    ),
+    "resolver": CRATES_VENDOR_ATTRS["resolver"],
     "skip_cargo_lockfile_overwrite": attr.bool(
         doc = (
             "Whether to skip writing the cargo lockfile back after resolving. " +
@@ -1293,8 +1860,22 @@ _ANNOTATION_ATTRS = {
         doc = "The name of the crate the annotation is applied to",
         mandatory = True,
     ),
+    "labels": attr.label_keyed_string_dict(
+        doc = (
+            "Labels which the annotation's strings may reference by name. Every `@{name}` in a string " +
+            "attribute (`build_script_env`, `rustc_env`, `additive_build_file_content`, ...) is replaced " +
+            "with the canonical form of the label mapped to `name`. E.g. `labels = {\"@openssl//:install\": " +
+            "\"openssl\"}` with `build_script_env = {\"OPENSSL_DIR\": \"$(execpath @{openssl})\"}`. This is " +
+            "needed because strings are copied into a generated repository whose repository mapping does not " +
+            "include the calling module's dependencies."
+        ),
+    ),
     "repositories": attr.string_list(
-        doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is applied to. Defaults to all repositories.",
+        doc = (
+            "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
+            "applied to. Defaults to every repository defined by the same module, or to every repository " +
+            "of every module when the root module declares it."
+        ),
         default = [],
     ),
     "version": attr.string(
@@ -1365,6 +1946,7 @@ _ANNOTATION_NORMAL_ATTRS = {
     ),
     "label_injections": attr.label_keyed_string_dict(
         doc = (
+            "DEPRECATED: Label attributes resolve in the module declaring them and need no injection; in strings, use `labels`. " +
             "A mapping of canonical repository labels to the apparent repository prefix used in the annotation's strings. This is necessary for cases where a `build_script_data` " +
             "annotation is given and the new label is used in location expansion via `build_script_env`. E.g. `build_script_data = [\"@xz//:lzma\"]` and `build_script_env = " +
             "{\"LZMA_BIN\": \"$(execpath @xz//:lzma)\"}`. This example would require `label_injections = {\"@xz\": \"@xz\"}` where the key resolves to a canonical repo and the value is " +
@@ -1398,37 +1980,60 @@ _ANNOTATION_NORMAL_ATTRS = {
     ),
 }
 
-# A list of labels which may be relative (and if so, is within the repo the rule is generated in).
-#
-# If I were to write ":foo", with attr.label_list, it would evaluate to
-# "@@//:foo". However, for a tag such as deps, ":foo" should refer to
-# "@@rules_rust~crates~<crate>//:foo".
-_relative_label_list = attr.string_list
+def _label_list_attrs(name, doc):
+    """A label list attribute paired with a `<name>_str` string list.
+
+    `attr.label_list` resolves through the calling module's repository mapping
+    and yields the canonical form, which is valid from any repository. It cannot
+    name a target which only exists inside the generated crate repository, such
+    as one declared by `additive_build_file`, since `":foo"` would resolve
+    against the calling module. The `_str` form is written verbatim for that
+    case.
+
+    Args:
+        name (str): The attribute name.
+        doc (str): The attribute documentation.
+
+    Returns:
+        dict: The two attributes.
+    """
+    return {
+        name: attr.label_list(doc = doc),
+        name + "_str": attr.string_list(
+            doc = (
+                "Like `{}`, but strings written verbatim into the generated BUILD file. For targets " +
+                "which only exist in the generated repository, such as those declared by `additive_build_file`."
+            ).format(name),
+        ),
+    }
+
+# The documentation of every annotation attribute which takes labels. Each is
+# declared through `_label_list_attrs` and so has a `_str` counterpart.
+_LABEL_LIST_ATTR_DOCS = {
+    "build_script_compile_data": "A list of labels to add to a crate's `cargo_build_script::compile_data` attribute.",
+    "build_script_data": "A list of labels to add to a crate's `cargo_build_script::data` attribute.",
+    "build_script_deps": "A list of labels to add to a crate's `cargo_build_script::deps` attribute.",
+    "build_script_env_files": "A list of labels to set on a crate's `cargo_build_script::build_script_env_files` attribute.",
+    "build_script_link_deps": "A list of labels to add to a crate's `cargo_build_script::link_deps` attribute.",
+    "build_script_proc_macro_deps": "A list of labels to add to a crate's `cargo_build_script::proc_macro_deps` attribute.",
+    "build_script_tools": "A list of labels to add to a crate's `cargo_build_script::tools` attribute.",
+    "compile_data": "A list of labels to add to a crate's `rust_library::compile_data` attribute.",
+    "data": "A list of labels to add to a crate's `rust_library::data` attribute.",
+    "deps": "A list of labels to add to a crate's `rust_library::deps` attribute.",
+    "link_deps": "A list of labels to add to a crate's `rust_library::link_deps` attribute.",
+    "proc_macro_deps": "A list of labels to add to a crate's `rust_library::proc_macro_deps` attribute.",
+    "rustc_env_files": "A list of labels to set on a crate's `rust_library::rustc_env_files` attribute.",
+}
+
+# The names of every annotation attribute which takes labels.
+_LABEL_LIST_ATTRS = _LABEL_LIST_ATTR_DOCS.keys()
 
 _ANNOTATION_SELECT_ATTRS = {
-    "build_script_compile_data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::compile_data` attribute.",
-    ),
-    "build_script_data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::data` attribute.",
-    ),
-    "build_script_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::deps` attribute.",
-    ),
     "build_script_env": attr.string_dict(
         doc = "Additional environment variables to set on a crate's `cargo_build_script::env` attribute.",
     ),
-    "build_script_env_files": _relative_label_list(
-        doc = "A list of labels to set on a crate's `cargo_build_script::build_script_env_files` attribute.",
-    ),
     "build_script_exec_properties": attr.string_dict(
         doc = "Execution properties to set on a crate's `cargo_build_script::exec_properties` attribute.",
-    ),
-    "build_script_link_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::link_deps` attribute.",
-    ),
-    "build_script_proc_macro_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::proc_macro_deps` attribute.",
     ),
     "build_script_rundir": attr.string(
         doc = "An override for the build script's rundir attribute.",
@@ -1436,40 +2041,26 @@ _ANNOTATION_SELECT_ATTRS = {
     "build_script_rustc_env": attr.string_dict(
         doc = "Additional environment variables to set on a crate's `cargo_build_script::env` attribute.",
     ),
-    "build_script_tools": _relative_label_list(
-        doc = "A list of labels to add to a crate's `cargo_build_script::tools` attribute.",
-    ),
-    "compile_data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::compile_data` attribute.",
-    ),
     "crate_features": attr.string_list(
         doc = "A list of strings to add to a crate's `rust_library::crate_features` attribute.",
-    ),
-    "data": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::data` attribute.",
-    ),
-    "deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::deps` attribute.",
-    ),
-    "link_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::link_deps` attribute.",
-    ),
-    "proc_macro_deps": _relative_label_list(
-        doc = "A list of labels to add to a crate's `rust_library::proc_macro_deps` attribute.",
     ),
     "rustc_env": attr.string_dict(
         doc = "Additional variables to set on a crate's `rust_library::rustc_env` attribute.",
     ),
-    "rustc_env_files": _relative_label_list(
-        doc = "A list of labels to set on a crate's `rust_library::rustc_env_files` attribute.",
-    ),
     "rustc_flags": attr.string_list(
         doc = "A list of strings to set on a crate's `rust_library::rustc_flags` attribute.",
     ),
+} | {
+    attr_name: attr_def
+    for name, doc in _LABEL_LIST_ATTR_DOCS.items()
+    for attr_name, attr_def in _label_list_attrs(name, doc).items()
 }
 
 _annotation = tag_class(
-    doc = "A collection of extra attributes and settings for a particular crate.",
+    doc = (
+        "Extra attributes and settings for the crates matching `crate` and `version` in the " +
+        "repositories of its scope; see [Annotations](#annotations)."
+    ),
     attrs = _ANNOTATION_ATTRS | _ANNOTATION_NORMAL_ATTRS | _ANNOTATION_SELECT_ATTRS,
 )
 
@@ -1517,7 +2108,7 @@ _spec = tag_class(
             doc = "The local path of the remote crate. Cannot be used with `version` or `git`.",
         ),
         "repositories": attr.string_list(
-            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this spec is applied to. Defaults to all repositories.",
+            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this spec is applied to. Defaults to every repository defined by the same module.",
             default = [],
         ),
         "rev": attr.string(
@@ -1536,13 +2127,52 @@ _splicing_config = tag_class(
     doc = "Various settings used to configure Cargo manifest splicing behavior.",
     attrs = {
         "repositories": attr.string_list(
-            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is applied to. Defaults to all repositories.",
+            doc = (
+                "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
+                "applied to. Defaults to every repository defined by the same module."
+            ),
             default = [],
         ),
     } | {
         "resolver_version": attr.string(
             doc = "The [resolver version](https://doc.rust-lang.org/cargo/reference/resolver.html#resolver-versions) to use in generated Cargo manifests. This flag is **only** used when splicing a manifest from direct package definitions. See `crates_repository::packages`",
             default = "2",
+        ),
+    },
+)
+
+_host_tools = tag_class(
+    doc = """\
+The Cargo the root module resolves every hub with.
+
+Resolving crates runs Cargo on the machine running Bazel. By default that is the
+Cargo of the host's stable toolchain, fetched on its own from the Rust
+distribution (at rules_rust's default Rust version when no stable toolchain is
+registered); it runs wherever those binaries run. A root module whose host
+cannot run them, a NixOS host without `nix-ld` for example, names a Cargo built
+for the host instead, such as one `rules_nixpkgs` provides:
+
+```python
+crate.host_tools(cargo = "@nix_cargo//:bin/cargo")
+```
+
+Resolving needs Cargo alone: `cargo-bazel` stands in for rustc, answering from
+the `rustc --print=cfg` tables of the `rustc-cfgs` crate for the registered
+stable Rust version. A `rustc` named here is asked instead, for every platform:
+the way to a target outside that release's target list, or to a nightly's
+exact unstable cfgs. A workspace using unstable Cargo features names a nightly
+Cargo here, the `rust_<os>_<arch>__nightly__cargo` repository of a registered
+nightly toolchain; its cfgs are read from the newest stable release below it
+unless a `rustc` is named too. A hub's own `host_tools` overrides this for that
+hub. Only the root module may use this tag.
+""",
+    attrs = {
+        "cargo": attr.label(
+            doc = "The `cargo` binary to resolve with.",
+            mandatory = True,
+        ),
+        "rustc": attr.label(
+            doc = "A `rustc` to pair with it, asked for `rustc --print=cfg` in place of the `rustc-cfgs` tables.",
         ),
     },
 )
@@ -1565,7 +2195,10 @@ can be found below where the supported keys for each template can be found in th
 """,
     attrs = {
         "repositories": attr.string_list(
-            doc = "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is applied to. Defaults to all repositories.",
+            doc = (
+                "A list of repository names specified from `crate.from_cargo(name=...)` that this annotation is " +
+                "applied to. Defaults to every repository defined by the same module."
+            ),
             default = [],
         ),
     } | {
@@ -1608,12 +2241,23 @@ can be found below where the supported keys for each template can be found in th
             default = "",
         ),
         "generate_cargo_toml_env_vars": attr.bool(
-            doc = "Whether to generate cargo_toml_env_vars targets.",
+            doc = (
+                "Whether crates are compiled with the `CARGO_PKG_*` variables Cargo derives from their manifest " +
+                "(authors, description, homepage, repository, license, license file, Rust version and readme). " +
+                "No action extracts them: a crate from a registry has them written to `//cargo_manifest:env` of " +
+                "its repository when it is fetched, and a crate from git or a path takes them from the lockfile."
+            ),
             default = True,
         ),
         "generate_rules_license_metadata": attr.bool(
-            doc = "Whether to generate rules license metadata.",
-            default = False,
+            doc = (
+                "Whether every crate's BUILD file declares its identity and license through the " +
+                "`package_metadata` module: a `package_metadata` with the crate's `purl` and, when the crate " +
+                "declares a license the module has a kind for, a `license` attribute with that kind and the " +
+                "license text. Each hub subpackage aliases them as `@<hub>//<crate>:package_metadata` and " +
+                "`@<hub>//<crate>:license`."
+            ),
+            default = True,
         ),
         "generate_target_compatible_with": attr.bool(
             doc = "Whether to generate `target_compatible_with` annotations on the generated BUILD files.  This catches a `target_triple` being targeted that isn't declared in `supported_platform_triples`.",
@@ -1667,6 +2311,7 @@ Environment Variables:
 | `CARGO_BAZEL_ISOLATED` | An authoritative flag as to whether or not the `CARGO_HOME` environment variable should be isolated from the host configuration |
 | `CARGO_BAZEL_REPIN` | An indicator that the dependencies represented by the rule should be regenerated. `REPIN` may also be used. See [Repinning / Updating Dependencies](crate_universe_workspace.html#repinning--updating-dependencies) for more details. |
 | `CARGO_BAZEL_REPIN_ONLY` | A comma-delimited allowlist for rules to execute repinning. Can be useful if multiple instances of the repository rule are used in a Bazel workspace, but repinning should be limited to one of them. |
+| `CARGO_BAZEL_LOCKFILE_MODE` | Overrides `lockfile_mode` for every repository: `error` or `update`. Only read once a `lockfile` is found out of date. See [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes). |
 | `CARGO_BAZEL_TIMEOUT` | An integer value to override the default timeout setting when running the cargo-bazel binary. This value must be in seconds. |
 
 """,
@@ -1676,6 +2321,7 @@ Environment Variables:
         "annotation_select": _annotation_select,
         "from_cargo": _from_cargo,
         "from_specs": _from_specs,
+        "host_tools": _host_tools,
         "render_config": _render_config,
         "spec": _spec,
         "splicing_config": _splicing_config,
