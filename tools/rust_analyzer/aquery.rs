@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
+/// A field `rules_rust` adds later is ignored, so the tools of this release
+/// read what a newer one writes until it raises the discovery version.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CrateSpec {
     pub aliases: BTreeMap<String, String>,
     pub crate_id: String,
@@ -23,14 +24,12 @@ pub struct CrateSpec {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CrateSpecBuild {
     pub label: String,
     pub package_dir: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct CrateSpecSource {
     pub exclude_dirs: Vec<String>,
     pub include_dirs: Vec<String>,

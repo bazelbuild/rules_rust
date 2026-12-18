@@ -1,5 +1,5 @@
 {
-  "checksum": "c8cd466e78e4190d3654c230ec6f918c7993b6f850ece22d494a2e841e765d22",
+  "checksum": "a197dd89fbd0de5366e85476ec6864434b165d460e96f933c0fd5824ed0e5ebe",
   "crates": {
     "ansi_term 0.12.1": {
       "common_attrs": {
@@ -14,8 +14,6 @@
         "edition": "2015"
       },
       "license": "MIT",
-      "license_file": "LICENCE",
-      "package_url": "https://github.com/ogham/rust-ansi-term",
       "repository": {
         "Http": {
           "sha256": "d52a9bb7ec0cf484c551830a7ce27bd20d67eac647e1befb56b0be4ee39a55d2",
@@ -47,8 +45,6 @@
         "edition": "2015"
       },
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/softprops/atty",
       "repository": {
         "Http": {
           "sha256": "d9b39be18770d11421cdb1b9947a45dd3f37e93092cbf377614828a319d5fee8",
@@ -67,8 +63,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bitflags/bitflags",
       "repository": {
         "Http": {
           "sha256": "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
@@ -84,8 +78,6 @@
     "cfg-if 1.0.0": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/alexcrichton/cfg-if",
       "repository": {
         "Http": {
           "sha256": "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd",
@@ -114,7 +106,115 @@
             "aarch64-apple-darwin": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
+            "aarch64-apple-ios": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-apple-ios-macabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-apple-ios-sim": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-linux-android": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-fuchsia": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
             "aarch64-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-nixos-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-none": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-nto-qnx710": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "aarch64-unknown-uefi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "arm-unknown-linux-gnueabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "arm-unknown-linux-musleabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "armv7-linux-androideabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "armv7-unknown-linux-gnueabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-apple-darwin": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-linux-android": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-unknown-freebsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "i686-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "loongarch64-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "mips-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "powerpc-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv32imac-unknown-none-elf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv32imc-unknown-none-elf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv64gc-unknown-fuchsia": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv64gc-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "riscv64gc-unknown-none-elf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "s390x-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "sparc64-unknown-linux-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "sparc64-unknown-netbsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "sparc64-unknown-openbsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv6m-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv7em-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv7em-none-eabihf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv7m-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv8m.main-none-eabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "thumbv8m.main-none-eabihf": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "wasm32-unknown-emscripten": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
             "wasm32-unknown-unknown": [
@@ -123,10 +223,40 @@
             "wasm32-wasip1": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
+            "wasm32-wasip1-threads": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "wasm32-wasip2": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-apple-darwin": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-apple-ios": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-apple-ios-macabi": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-linux-android": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-freebsd": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-fuchsia": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
             "x86_64-unknown-linux-gnu": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ],
             "x86_64-unknown-nixos-gnu": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-none": [
+              {"id": "ansi_term 0.12.1", "target": "ansi_term"}
+            ],
+            "x86_64-unknown-uefi": [
               {"id": "ansi_term 0.12.1", "target": "ansi_term"}
             ]
           }
@@ -134,8 +264,6 @@
         "edition": "2018"
       },
       "license": "MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/clap-rs/clap",
       "repository": {
         "Http": {
           "sha256": "a0610544180c38b88101fecf2dd634b174a62eef6946f84dfc6a7127512b381c",
@@ -158,8 +286,6 @@
         "edition": "2015"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/mgattozzi/ferris-says",
       "repository": {
         "Http": {
           "sha256": "9515ec2dd9606ec230f6b2d1f25fd9e808a2f2af600143f7efe7e5865505b7aa",
@@ -193,8 +319,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/getrandom",
       "repository": {
         "Http": {
           "sha256": "8fc3cb4d91f53b50155bdcfd23f6a4c39ae1969c2ae85982b135750cccaf5fce",
@@ -218,8 +342,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/hermitcore/libhermit-rs",
       "repository": {
         "Http": {
           "sha256": "62b467343b94ba476dcb2500d242dadbb39557df889310ac77c5d99100aaac33",
@@ -239,8 +361,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/libc",
       "repository": {
         "Http": {
           "sha256": "201de327520df007757c1f0adce6e827fe8562fbc28bfd9c15571c66ca1f5f79",
@@ -276,8 +396,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/cryptocorrosion/cryptocorrosion",
       "repository": {
         "Http": {
           "sha256": "5b40af805b3121feab8a3c29f04d8ad262fa8e0561883e7653e024ae4479e6de",
@@ -316,7 +434,40 @@
             "aarch64-apple-darwin": [
               {"id": "libc 0.2.139", "target": "libc"}
             ],
+            "aarch64-apple-ios": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-apple-ios-macabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-apple-ios-sim": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
             "aarch64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-nixos-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "aarch64-unknown-nto-qnx710": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "arm-unknown-linux-gnueabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "arm-unknown-linux-musleabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "armv7-linux-androideabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "armv7-unknown-linux-gnueabi": [
               {"id": "libc 0.2.139", "target": "libc"}
             ],
             "cfg(not(target_os = \"emscripten\"))": [
@@ -324,6 +475,66 @@
             ],
             "cfg(target_os = \"emscripten\")": [
               {"id": "rand_hc 0.2.0", "target": "rand_hc"}
+            ],
+            "i686-apple-darwin": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-unknown-freebsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "i686-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "loongarch64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "mips-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "powerpc-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "riscv64gc-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "riscv64gc-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "s390x-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-linux-gnu": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-netbsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "sparc64-unknown-openbsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "wasm32-unknown-emscripten": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-darwin": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-ios": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-apple-ios-macabi": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-linux-android": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-unknown-freebsd": [
+              {"id": "libc 0.2.139", "target": "libc"}
+            ],
+            "x86_64-unknown-fuchsia": [
+              {"id": "libc 0.2.139", "target": "libc"}
             ],
             "x86_64-unknown-linux-gnu": [
               {"id": "libc 0.2.139", "target": "libc"}
@@ -336,8 +547,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "6a6b1679d49b24bbfe0c803429aa1874472f50d9b363131f0e89fc356b544d03",
@@ -360,8 +569,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "f4c8ed856279c9737206bf725bf36935d8666ead7aa69b52be55af369d193402",
@@ -383,8 +590,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "90bde5296fc891b0cef12a6d03ddccc162ce7b2aff54160af9338f8d40df6d19",
@@ -405,8 +610,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-random/rand",
       "repository": {
         "Http": {
           "sha256": "ca3129af7b92a17112d59ad498c6f81eaf463253766b90396d39ea7a39d6613c",
@@ -439,7 +642,6 @@
         "edition": "2015"
       },
       "license": "MPL-2.0",
-      "package_url": "https://github.com/servo/rust-smallvec",
       "repository": {
         "Http": {
           "sha256": "f90c5e5fe535e48807ab94fc611d323935f39d4660c52b26b96446a7b33aef10",
@@ -455,8 +657,6 @@
     "smawk 0.3.1": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/mgeisler/smawk",
       "repository": {
         "Http": {
           "sha256": "f67ad224767faa3c7d8b6d91985b78e70a1324408abcb1cfcc2be4c06bc06043",
@@ -472,8 +672,6 @@
     "strsim 0.8.0": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/dguo/strsim-rs",
       "repository": {
         "Http": {
           "sha256": "8ea5119cdb4c55b55d432abb513a0429384878c15dde60cc77b1c99de1a95a6a",
@@ -494,8 +692,6 @@
         "edition": "2015"
       },
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/mgeisler/textwrap",
       "repository": {
         "Http": {
           "sha256": "d326610f408c7a4eb6f51c37c330e496b08506c9457c9d34287ecc38809fb060",
@@ -518,8 +714,6 @@
         "edition": "2018"
       },
       "license": "MIT",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/mgeisler/textwrap",
       "repository": {
         "Http": {
           "sha256": "cd05616119e612a8041ef58f2b578906cc2531a6069047ae092cfb86a325d835",
@@ -538,8 +732,6 @@
         "edition": "2015"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/unicode-rs/unicode-width",
       "repository": {
         "Http": {
           "sha256": "c0edd1e5b14653f783770bce4a4dabb4a5108a5370a5f5d8cfe8710c361f6c8b",
@@ -555,8 +747,6 @@
     "vec_map 0.8.2": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/contain-rs/vec-map",
       "repository": {
         "Http": {
           "sha256": "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191",
@@ -575,8 +765,6 @@
         "edition": "2018"
       },
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bytecodealliance/wasi",
       "repository": {
         "Http": {
           "sha256": "cccddf32554fecc6acb585f82a32a72e28b48f8c4c1883ddfeeeaa96f7d8e519",
@@ -617,8 +805,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/retep998/winapi-rs",
       "repository": {
         "Http": {
           "sha256": "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419",
@@ -641,7 +827,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT/Apache-2.0",
-      "package_url": "https://github.com/retep998/winapi-rs",
       "repository": {
         "Http": {
           "sha256": "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6",
@@ -664,7 +849,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT/Apache-2.0",
-      "package_url": "https://github.com/retep998/winapi-rs",
       "repository": {
         "Http": {
           "sha256": "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f",
@@ -687,13 +871,13 @@
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:64c0bb50b43098e9a2b813e6b3ef77b60225facd52a2fa7e29b0c5de10bda584",
     "cargo_lock": "sha256:cae4df4346b78ca0475a257c0a31349bd907db8b5a3fea6353b84991abcb7ed7",
-    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "manifests": "sha256:eb9b0525b866ce32870c8def393d6917cde2839cfdb1a9ca8a9db9a955c64f2e",
-    "resolution": "sha256:996825d4a905a0200dbb744bd36351e38facc8267fcfb7be4ff27de54ec46353",
+    "resolution": "sha256:40f3dc35e22c899e5a5c6813720d6d3541be0efeb69793d80afe3dd00fe91d7c",
     "resolver_version": "2",
-    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
-    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"num_printer 0.1.0": "num_printer", "printer 0.1.0": "printer", "rng 0.1.0": "rng"}
 }

@@ -5,6 +5,13 @@ load("//rust/private:rust_analyzer.bzl", "rust_analyzer_detect_sysroot")
 # Exported for docs
 exports_files(["providers.bzl"])
 
+# The Rust releases with pinned hashes, read by a test of the releases the
+# `rustc-cfgs` tables of crate_universe cover.
+exports_files(
+    ["known_shas.bzl"],
+    visibility = ["//crate_universe:__pkg__"],
+)
+
 bzl_library(
     name = "bazel_tools_bzl_lib",
     srcs = ["@bazel_tools//tools:bzl_srcs"],
@@ -27,6 +34,7 @@ bzl_library(
         ":bazel_tools_bzl_lib",
         ":rules_cc_bzl_lib",
         "//rust/platform:bzl_lib",
+        "@bazel_features//:features",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:structs",
         "@bazel_skylib//rules:common_settings",

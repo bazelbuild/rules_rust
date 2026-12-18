@@ -3,8 +3,8 @@ use serde::Serialize;
 use serde_starlark::{FunctionCall, MULTILINE, ONELINE};
 
 use super::{
-    Data, ExportsFiles, License, Load, Package, PackageMetadata, RustBinary, RustLibrary,
-    RustProcMacro,
+    Data, ExportsFiles, License, LicenseText, Load, Package, PackageMetadata, RustBinary,
+    RustLibrary, RustProcMacro,
 };
 
 // For structs that contain #[serde(flatten)], a quirk of how Serde processes
@@ -104,6 +104,12 @@ impl Serialize for PackageMetadata {
     }
 }
 
+/// The name a BUILD file loads from the `.bzl` file a crate's repository wrote
+/// when it was fetched, as a bare identifier.
+#[derive(Serialize)]
+#[serde(rename = "LICENSE_FILE")]
+struct FetchedLicenseFile;
+
 impl Serialize for License {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -112,8 +118,10 @@ impl Serialize for License {
         let mut call = serializer.serialize_struct("license", MULTILINE)?;
         call.serialize_field("name", &self.name)?;
         call.serialize_field("kind", &self.kind)?;
-        if !self.text.is_empty() {
-            call.serialize_field("text", &self.text)?;
+        match &self.text {
+            LicenseText::Label(label) if label.is_empty() => {}
+            LicenseText::Label(label) => call.serialize_field("text", label)?,
+            LicenseText::Fetched => call.serialize_field("text", &FetchedLicenseFile)?,
         }
         call.end()
     }

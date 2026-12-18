@@ -202,6 +202,7 @@ dependencies = [
  "once_cell",
  "pathdiff",
  "regex",
+ "rustc-cfgs",
  "semver",
  "serde",
  "serde_json",
@@ -2128,6 +2129,12 @@ name = "regex-syntax"
 version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b15c43186be67a4fd63bee50d0303afffcef381492ebe2c5d87f324e1b8815c"
+
+[[package]]
+name = "rustc-cfgs"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a0f9fb76a449d6ae7eb05d03b866214a5cf82779274e1ea512de185d7d34208"
 
 [[package]]
 name = "rustc-hash"

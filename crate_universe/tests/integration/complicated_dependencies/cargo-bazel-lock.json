@@ -1,11 +1,9 @@
 {
-  "checksum": "2c81e0446a7faa60126f2f35e386f651e4e250ea83ea6bf28f110d59da193a53",
+  "checksum": "2cbb44145705e84bf777c6d850e720accbf2b95be7c16f72e299e45109232b01",
   "crates": {
     "bitflags 2.11.1": {
       "common_attrs": {"edition": "2021"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/bitflags/bitflags",
       "repository": {
         "Http": {
           "sha256": "c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3",
@@ -27,8 +25,6 @@
         "edition": "2018"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/cc-rs",
       "repository": {
         "Http": {
           "sha256": "a1dce859f0832a7d088c4f1119888ab94ef4b5d6795d1ce05afb7fe159d79f98",
@@ -44,8 +40,6 @@
     "cfg-if 1.0.4": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/cfg-if",
       "repository": {
         "Http": {
           "sha256": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
@@ -75,8 +69,6 @@
     "find-msvc-tools 0.1.9": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/cc-rs",
       "repository": {
         "Http": {
           "sha256": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582",
@@ -97,8 +89,6 @@
         "edition": "2015"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/sfackler/foreign-types",
       "repository": {
         "Http": {
           "sha256": "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1",
@@ -114,8 +104,6 @@
     "foreign-types-shared 0.1.1": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/sfackler/foreign-types",
       "repository": {
         "Http": {
           "sha256": "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b",
@@ -136,8 +124,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/libc",
       "repository": {
         "Http": {
           "sha256": "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66",
@@ -175,8 +161,6 @@
         ]
       },
       "license": "Apache-2.0",
-      "license_file": "LICENSE",
-      "package_url": "https://github.com/rust-openssl/rust-openssl",
       "repository": {
         "Http": {
           "sha256": "a45fa2aa886c42762255da344f0a0d313e254066c46aad76f300c3d3da62d967",
@@ -202,7 +186,6 @@
         "edition": "2018"
       },
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
       "repository": {
         "Http": {
           "sha256": "a948666b637a0f465e8564c73e89d4dde00d72d4d473cc972f390fc3dcee7d9c",
@@ -232,8 +215,6 @@
         "extra_deps": [":build_script_main"]
       },
       "license": "MIT",
-      "license_file": "LICENSE-MIT",
-      "package_url": "https://github.com/rust-openssl/rust-openssl",
       "repository": {
         "Http": {
           "sha256": "f28a22dc7140cda5f096e5e7724a6962ca81a7f8bfd2979f9b18c11af56318c4",
@@ -252,8 +233,6 @@
     "pkg-config 0.3.33": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/rust-lang/pkg-config-rs",
       "repository": {
         "Http": {
           "sha256": "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e",
@@ -277,8 +256,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/proc-macro2",
       "repository": {
         "Http": {
           "sha256": "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934",
@@ -305,8 +282,6 @@
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/quote",
       "repository": {
         "Http": {
           "sha256": "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924",
@@ -328,8 +303,6 @@
         "edition": "2015"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/comex/rust-shlex",
       "repository": {
         "Http": {
           "sha256": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64",
@@ -353,8 +326,6 @@
         "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/syn",
       "repository": {
         "Http": {
           "sha256": "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99",
@@ -370,8 +341,6 @@
     "unicode-ident 1.0.24": {
       "common_attrs": {"edition": "2021"},
       "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/dtolnay/unicode-ident",
       "repository": {
         "Http": {
           "sha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
@@ -387,8 +356,6 @@
     "vcpkg 0.2.15": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "package_url": "https://github.com/mcgoo/vcpkg-rs",
       "repository": {
         "Http": {
           "sha256": "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426",
@@ -408,13 +375,13 @@
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
     "cargo_lock": "sha256:5024067600a88396eb19f4f75d2c4baa97d3abb2f329a1ed12dbd5cb52e44755",
-    "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "direct_packages": "sha256:abc9314cf027985e1f1655deb969d1cd37a461ad6853e86e079c197784ad31a8",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:738700c040cbda3d1cbadcd51e8277a0e859000cc1161ee63c1b1e6e06485897",
+    "resolution": "sha256:b6fec2ca9d23e89fe104a9cd694e4449f1434dc42ad5c1b7ed7b8a651a764100",
     "resolver_version": "2",
-    "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
-    "supported_platform_triples": "sha256:ede11eb148d2a761caa927d488e00949bf4c53b247029a8d4ff914d353edcfe5"
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
 }

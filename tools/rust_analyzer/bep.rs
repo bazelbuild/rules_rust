@@ -1,11 +1,9 @@
-//! Parse Bazel's Build Event Protocol (BEP) JSON stream to discover the
-//! `rust-analyzer` crate spec files produced by `rust_analyzer_aspect`.
+//! Parse Bazel's Build Event Protocol (BEP) JSON stream for the outputs of
+//! a `bazel build`: the diagnostics files flycheck forwards to rust-analyzer.
 //!
-//! BEP replaces a separate `bazel aquery` round-trip with a side-effect of
-//! the `bazel build` that's already running. The aspect declares its output
-//! group; BEP reports each target/aspect completion with the file sets it
-//! produced. Walking those is O(events) — much cheaper than rescanning the
-//! action graph for the same data.
+//! BEP reports each target/aspect completion with the file sets it
+//! produced and each action with its stderr. Walking those is O(events) —
+//! much cheaper than rescanning the action graph for the same data.
 
 use std::{
     collections::BTreeMap,
@@ -16,11 +14,6 @@ use std::{
 use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
 use serde::Deserialize;
-
-/// Output group name the `rust_analyzer_aspect` puts the per-crate spec files
-/// in. Must match the key used in [`OutputGroupInfo`] in
-/// `rust/private/rust_analyzer.bzl`.
-pub const SPEC_OUTPUT_GROUP: &str = "rust_analyzer_crate_spec";
 
 /// Output group rustc-emitted diagnostics land in when
 /// `--@rules_rust//rust/settings:rustc_output_diagnostics=true` is set. See
@@ -187,15 +180,6 @@ pub fn parse_output_group_paths(
     Ok(paths)
 }
 
-/// Convenience wrapper for the `rust_analyzer_crate_spec` output group used
-/// during project discovery.
-pub fn parse_spec_paths(
-    bep_path: &Utf8Path,
-    execution_root: &Utf8Path,
-) -> Result<Vec<Utf8PathBuf>> {
-    parse_output_group_paths(bep_path, SPEC_OUTPUT_GROUP, execution_root)
-}
-
 /// Return the stderr file path captured for every completed Bazel action
 /// in the BEP, regardless of label. With `error_format=json` set on the
 /// build, those files contain rustc's machine-readable diagnostics — the
@@ -350,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_spec_paths_resolves_nested_filesets() {
+    fn output_group_paths_resolve_nested_filesets() {
         let dir = tempdir();
         let bep_path = dir.join("bep.json");
         std::fs::write(
@@ -362,7 +346,12 @@ mod tests {
 "#,
         )
         .unwrap();
-        let paths = parse_spec_paths(&bep_path, Utf8Path::new("/execroot")).unwrap();
+        let paths = parse_output_group_paths(
+            &bep_path,
+            "rust_analyzer_crate_spec",
+            Utf8Path::new("/execroot"),
+        )
+        .unwrap();
         assert_eq!(
             paths,
             vec![
@@ -373,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_spec_paths_handles_relative_paths() {
+    fn output_group_paths_handle_relative_paths() {
         let dir = tempdir();
         let bep_path = dir.join("bep.json");
         std::fs::write(
@@ -383,7 +372,12 @@ mod tests {
 "#,
         )
         .unwrap();
-        let paths = parse_spec_paths(&bep_path, Utf8Path::new("/execroot")).unwrap();
+        let paths = parse_output_group_paths(
+            &bep_path,
+            "rust_analyzer_crate_spec",
+            Utf8Path::new("/execroot"),
+        )
+        .unwrap();
         assert_eq!(
             paths,
             vec![Utf8PathBuf::from(

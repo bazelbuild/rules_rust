@@ -1,0 +1,5 @@
+load(":tonic_runtime_optional_test.bzl", "tonic_runtime_optional_test_suite")
+
+tonic_runtime_optional_test_suite(
+    name = "tonic_runtime_optional_test_suite",
+)

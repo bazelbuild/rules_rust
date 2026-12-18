@@ -857,6 +857,7 @@ mod test {
     use textwrap::dedent;
 
     use super::*;
+    use crate::metadata::cargo_bin::Rustc;
 
     #[test]
     fn parse_sparse_source() {
@@ -1605,7 +1606,7 @@ mod test {
 
         let resolver = TreeResolver::new(Cargo::new(
             tempdir.join("nonexistent-cargo"),
-            tempdir.join("nonexistent-rustc"),
+            Rustc::Path(tempdir.join("nonexistent-rustc")),
         ));
 
         let target_triples: BTreeSet<TargetTriple> =

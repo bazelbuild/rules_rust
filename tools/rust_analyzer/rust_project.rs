@@ -11,10 +11,8 @@ use anyhow::Context;
 use camino::{Utf8Path, Utf8PathBuf};
 use serde::{Deserialize, Serialize};
 
-// `Deserialize` on the project shape is needed so cache hits can round-trip
-// the persisted JSON back into the `RustProject` the callers want. Cache
-// writes are still produced via the canonical assembly path, so the schema
-// can drift forward freely; only Deserialize-on-cache-hit relies on it.
+// `Deserialize` lets a written `rust-project.json` be read back into the
+// `RustProject` shape.
 
 use crate::{
     aquery::{CrateSpec, CrateType},
@@ -59,8 +57,8 @@ impl FromStr for RustAnalyzerArg {
 /// See [rust-analyzer documentation][rd] for a thorough description of this interface.
 /// [rd]: <https://rust-analyzer.github.io/book/configuration.html#workspace.discoverConfig>.
 // `Progress` carries an `&fmt::Arguments` for in-flight log lines, which can't
-// be deserialized; the cache stores the inner `RustProject`, never the
-// discovery envelope, so Serialize is all we need here.
+// be deserialized; nothing reads the discovery envelope back, so Serialize
+// is all we need here.
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind")]
 #[serde(rename_all = "snake_case")]

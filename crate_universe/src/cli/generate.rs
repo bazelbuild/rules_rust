@@ -10,10 +10,11 @@ use camino::Utf8PathBuf;
 use cargo_lock::Lockfile;
 use clap::Parser;
 
-use crate::config::Config;
+use crate::config::{Config, CrateNameAndVersionReq};
 use crate::context::Context;
 use crate::lockfile::{lock_context, write_lockfile};
-use crate::metadata::{load_metadata, Annotations, Cargo, SourceAnnotation};
+use crate::metadata::rustc_cfgs::RustcCfgSource;
+use crate::metadata::{load_metadata, Annotations, SourceAnnotation};
 use crate::rendering::{write_outputs, Renderer};
 use crate::splicing::SplicingManifest;
 use crate::utils::normalize_cargo_file_paths;
@@ -23,14 +24,6 @@ use crate::utils::starlark::Label;
 #[derive(Parser, Debug)]
 #[clap(about = "Command line options for the `generate` subcommand", version)]
 pub struct GenerateOptions {
-    /// The path to a Cargo binary to use for gathering metadata
-    #[clap(long, env = "CARGO")]
-    pub cargo: Option<PathBuf>,
-
-    /// The path to a rustc binary for use with Cargo
-    #[clap(long, env = "RUSTC")]
-    pub rustc: Option<PathBuf>,
-
     /// The config file with information about the Bazel and Cargo workspace
     #[clap(long)]
     pub config: PathBuf,
@@ -60,6 +53,18 @@ pub struct GenerateOptions {
     /// Whether or not to ignore the provided lockfile and re-generate one
     #[clap(long)]
     pub repin: bool,
+
+    /// A rustc to ask for the `rustc --print=cfg` values of the platforms, in
+    /// place of the `rustc-cfgs` tables. Only a repin reads them.
+    #[clap(long)]
+    pub rustc: Option<PathBuf>,
+
+    /// The Rust release whose `rustc --print=cfg` tables `cfg(...)` dependencies
+    /// are evaluated against, as `rustc --version` reports it; the lockfile
+    /// records it and the digest of the values. Required to repin unless
+    /// `--rustc` is given.
+    #[clap(long, conflicts_with = "rustc")]
+    pub rustc_version: Option<String>,
 
     /// The path to a Cargo metadata `json` file. This file must be next to a `Cargo.toml` and `Cargo.lock` file.
     #[clap(long)]
@@ -113,6 +118,12 @@ pub struct GenerateOptions {
     #[clap(long)]
     pub rendered_context_output_path: Option<PathBuf>,
 
+    /// Path to write a JSON list of the annotations reaching every repository
+    /// which match no crate of this one. The bzlmod extension reports those
+    /// matching no crate of any repository.
+    #[clap(long)]
+    pub unused_annotations_output_path: Option<PathBuf>,
+
     /// Whether to skip writing the cargo lockfile back after resolving.
     /// You may want to set this if your dependency versions are maintained externally through a non-trivial set-up.
     /// But you probably don't want to set this.
@@ -138,6 +149,10 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
             let context = Context::try_from_path(lockfile)?
                 .for_rendering(&config)?
                 .apply_label_injection_mapping(&config.label_injection_mapping)?;
+            write_unused_annotations(
+                opt.unused_annotations_output_path.as_deref(),
+                &context.unused_annotations(&config),
+            )?;
 
             // Render build files
             let renderer = Renderer::new(
@@ -171,20 +186,6 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
             return Ok(());
         }
     }
-
-    // Ensure Cargo and Rustc are available for use during generation.
-    let rustc_bin = match &opt.rustc {
-        Some(bin) => bin,
-        None => bail!("The `--rustc` argument is required when generating unpinned content"),
-    };
-
-    let cargo_bin = Cargo::new(
-        match opt.cargo {
-            Some(bin) => bin,
-            None => bail!("The `--cargo` argument is required when generating unpinned content"),
-        },
-        rustc_bin.clone(),
-    );
 
     // Ensure a path to a metadata file was provided
     let metadata_path = match &opt.metadata {
@@ -234,6 +235,10 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
     // The context of the resolution, which the lockfile records, and the one
     // rendered from it with this workspace's configuration applied.
     let context = Context::new(annotations, &config.supported_platform_triples)?;
+    write_unused_annotations(
+        opt.unused_annotations_output_path.as_deref(),
+        &context.unused_annotations(&config),
+    )?;
     let render_context = context
         .clone()
         .for_rendering(&config)?
@@ -265,13 +270,15 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
 
     // Ensure Bazel lockfiles are written to disk so future generations can be short-circuited.
     if let Some(lockfile) = opt.lockfile {
+        let rustc_cfgs = RustcCfgSource::new(opt.rustc.clone(), opt.rustc_version.as_deref())?
+            .ok_or_else(|| anyhow::anyhow!("Repinning needs `--rustc-version` or `--rustc`"))?;
         let lock_content = lock_context(
             context,
             &config.supported_platform_triples,
+            &rustc_cfgs,
             &splicing_manifest,
-            &cargo_bin,
-            rustc_bin,
             (!opt.skip_cargo_lockfile_overwrite).then_some(&cargo_lockfile_to_write),
+            config.rendering.package_env,
         )?;
 
         write_lockfile(lock_content, &lockfile, opt.dry_run)?;
@@ -330,6 +337,27 @@ fn render_and_write_outputs(
         fs::write(path, serde_json::to_string(context)?)
             .with_context(|| format!("Failed to write rendered context to {}", path.display()))?;
     }
+    Ok(())
+}
+
+/// Writes the annotations matching no crate of this repository for the caller
+/// to judge across repositories, or fails on them when no file is asked for,
+/// as `crates_repository` has the one repository.
+fn write_unused_annotations(
+    output_file: Option<&Path>,
+    unused: &BTreeSet<CrateNameAndVersionReq>,
+) -> Result<()> {
+    let Some(output_file) = output_file else {
+        if !unused.is_empty() {
+            bail!("Unused annotations were provided. Please remove them: {unused:?}");
+        }
+        return Ok(());
+    };
+    std::fs::write(
+        output_file,
+        serde_json::to_string(unused).context("Failed to serialize unused annotations")?,
+    )
+    .context("Failed to write unused annotations file")?;
     Ok(())
 }
 
