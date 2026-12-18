@@ -608,6 +608,22 @@ def incompatible_do_not_include_link_inputs_in_rlib_compile_inputs():
         issue = "https://github.com/bazelbuild/rules_rust/issues/4561",
     )
 
+# buildifier: disable=unnamed-macro
+def cap_lints_in_external_repositories():
+    """A flag to compile targets outside the main repository with `--cap-lints=allow`.
+
+    Cargo does the same for registry and git dependencies so lint flags set for the whole build
+    only report on the code a user can edit:
+    https://github.com/rust-lang/cargo/blob/0.101.0/src/compiler/mod.rs#L1219-L1232
+
+    `rustc` honors the first `--cap-lints` it is given and this one is added last, so a
+    `--cap-lints` in a target's `rustc_flags` or in `extra_rustc_flag` takes precedence.
+    """
+    bool_flag(
+        name = "cap_lints_in_external_repositories",
+        build_setting_default = False,
+    )
+
 def codegen_units():
     """The default value for `--codegen-units` which also affects resource allocation for rustc actions.
 
