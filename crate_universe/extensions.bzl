@@ -853,7 +853,6 @@ def _generate_hub_and_spokes(
             annotations = annotations,
             generate_build_scripts = cfg.generate_build_scripts,
             supported_platform_triples = cfg.supported_platform_triples,
-            generate_target_compatible_with = True,
             repository_name = cfg.name,
             output_pkg = cfg.name,
             workspace_name = cfg.name,
@@ -1370,21 +1369,6 @@ def _annotation_tag_to_dict(annotation_tag):
         tuple: The crate name, version, `repositories` and the annotation dict.
     """
     annotation_dict = structs.to_dict(annotation_tag)
-    if "build_script_data_select" in annotation_dict:
-        annotation_dict["build_script_data"] = struct(
-            common = annotation_dict["build_script_data"],
-            selects = annotation_dict["build_script_data_select"],
-        )
-        annotation_dict.pop("build_script_data_select")
-    if "build_script_env_select" in annotation_dict:
-        annotation_dict["build_script_env"] = struct(
-            common = annotation_dict["build_script_env"],
-            selects = {
-                k: json.decode(v)
-                for k, v in annotation_dict["build_script_env_select"].items()
-            },
-        )
-        annotation_dict.pop("build_script_env_select")
 
     repositories = annotation_dict.pop("repositories")
     crate = annotation_dict.pop("crate")
