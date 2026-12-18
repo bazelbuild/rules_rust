@@ -95,11 +95,11 @@ def _distribution_std_impl(ctx):
     rust_toolchain = ctx.toolchains[rust_common.toolchain_type]
 
     # The toolchain keeps the standard library's own files, outside its
-    # sysroot, for `$(location)` expansion. They are the distribution's copy.
-    std = [file for file in rust_toolchain.support_files.to_list() if "/lib/rustlib/" in file.path]
+    # sysroot. They are the distribution's copy.
+    std = [file for file in rust_toolchain._rust_std_files.to_list() if "/lib/rustlib/" in file.path]
     rlibs = [file for file in std if file.extension == "rlib"]
     if not rlibs:
-        fail("{}: the `rust_toolchain` has no standard library rlib among its support files".format(ctx.label))
+        fail("{}: the `rust_toolchain` has no standard library rlib".format(ctx.label))
 
     # `files` is one rlib so that `$(rlocationpath)` names it. The whole
     # standard library travels as runfiles, beside it.

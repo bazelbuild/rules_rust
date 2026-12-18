@@ -260,13 +260,9 @@ def _generate_sysroot(
 
     # Rust standard library
     sysroot_rust_std = None
-    extra_file_sets = []
     if rust_std:
         sysroot_rust_std = symlink_sysroot_tree(ctx = ctx, name = name, target = rust_std, declared = declared)
         transitive_file_sets.extend([sysroot_rust_std])
-
-        # Made available to support $(location) expansion in stdlib_linkflags and extra_rustc_flags.
-        extra_file_sets.append(depset(ctx.files.rust_std))
 
     # Declare a file in the root of the sysroot to make locating the sysroot easy
     sysroot_anchor = ctx.actions.declare_file("{}/rust.sysroot".format(name))
@@ -290,15 +286,7 @@ def _generate_sysroot(
     # own sysroot from these, so nothing outside the tree belongs here.
     tree_files = depset(direct_files + [sysroot_anchor], transitive = transitive_file_sets)
 
-    # Files referenced from outside the tree, by `$(location)` expansions in
-    # `stdlib_linkflags` and `extra_rustc_flags`.
-    extra_files = depset(transitive = extra_file_sets)
-
-    all_files = depset(transitive = [tree_files, extra_files])
-
     return struct(
-        all_files = all_files,
-        extra_files = extra_files,
         tree_files = tree_files,
         cargo = sysroot_cargo,
         cargo_clippy = sysroot_cargo_clippy,
@@ -345,6 +333,15 @@ def _expand_flags(ctx, attr_name, targets, make_variables):
             flag = ctx.expand_make_variables(attr_name, flag, make_variables)
         expanded_flags.append(flag)
     return expanded_flags
+
+def _expands_location(ctx, attr_names, targets):
+    """Whether a flag in `attr_names` expands to the path of a file in `targets`."""
+    targets = deduplicate(targets)
+    for attr_name in attr_names:
+        for flag in getattr(ctx.attr, attr_name):
+            if "$" in flag and ctx.expand_location(flag, targets) != flag:
+                return True
+    return False
 
 def _rust_toolchain_impl(ctx):
     """The rust_toolchain implementation
@@ -549,12 +546,15 @@ def _rust_toolchain_impl(ctx):
         )
 
     # The files an action needs besides the sysroot tree: the standard
-    # library's own files (for `$(location)` expansions in the toolchain's
-    # flags), the C++ toolchain (so tools like `ar` are available for
+    # library's own files when a `$(location)` expansion in the toolchain's
+    # flags names one of them (the sysroot tree already holds a copy of each),
+    # the C++ toolchain (so tools like `ar` are available for
     # cross-compilation) and `dlltool`. An action which runs a companion
     # toolchain's tool swaps that toolchain's sysroot in for this one's and
     # adds these files, so it depends on one sysroot only.
-    support_files_depsets = [sysroot.extra_files]
+    support_files_depsets = []
+    if _expands_location(ctx, ["stdlib_linkflags", "extra_rustc_flags", "extra_exec_rustc_flags"], rust_std[rust_common.stdlib_info].srcs):
+        support_files_depsets.append(depset(ctx.files.rust_std))
     if cc_toolchain and cc_toolchain.all_files:
         support_files_depsets.append(cc_toolchain.all_files)
     if ctx.file.dlltool:
@@ -644,6 +644,7 @@ def _rust_toolchain_impl(ctx):
         _incompatible_do_not_include_link_inputs_in_rlib_compile_inputs = ctx.attr._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
+        _rust_std_files = depset(ctx.files.rust_std),
         _codegen_units = ctx.attr._codegen_units[BuildSettingInfo].value,
         _experimental_use_allocator_libraries_with_mangled_symbols = ctx.attr.experimental_use_allocator_libraries_with_mangled_symbols,
         _experimental_use_allocator_libraries_with_mangled_symbols_setting = ctx.attr._experimental_use_allocator_libraries_with_mangled_symbols_setting[BuildSettingInfo].value,
