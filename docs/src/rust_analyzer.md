@@ -72,7 +72,6 @@ Re-runnable at any time. Global flags work on any subcommand.
 
 | Flag | Effect |
 |---|---|
-| `--skip-proc-macro-server` | Don't manage the proc-macro key. |
 | `--skip-rustfmt` | Don't manage the formatter key (use host rustfmt). |
 | `--per-package-workspaces` / `--no-per-package-workspaces` | Opt this developer in/out of per-package workspace splitting (see below). |
 | `--clippy` / `--no-clippy` | Opt this developer in/out of running clippy on save and streaming its diagnostics alongside rustc's. |
@@ -165,6 +164,13 @@ the crate. It does not have to forward any provider or output group.
 A `rust_test(crate = ":lib")` and its library share a target and remain one
 crate, with the union of their dependencies and the test's label for the
 codelens runnables.
+
+## The proc-macro server
+
+The server is never configured: rust-analyzer finds it in the sysroot
+(`libexec/rust-analyzer-proc-macro-srv`), where it matches the `rustc` which
+built the proc macros. `setup` removes the `rust-analyzer.procMacro.server`
+key an earlier release wrote.
 
 ## Troubleshooting
 
