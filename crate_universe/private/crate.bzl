@@ -129,6 +129,10 @@ def _annotation(
         label_injections = None):
     """A collection of extra attributes and settings for a particular crate
 
+    The annotation applies to every crate of the repository named by the key it is listed
+    under whose version matches `version`. The `Annotations` section of the crate_universe
+    documentation describes how several merge.
+
     Args:
         version (str, optional): The version or semver-conditions to match with a crate. The wildcard `*`
             matches any version, including prerelease versions.
