@@ -2,24 +2,32 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//rust:defs.bzl", "rust_doc_test", "rust_library")
 load(":input.bzl", "exec_file")
 
+# Legacy doctests require directory runfiles on Windows (#1156).
+NOT_WINDOWS = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
 rust_doc_test(
     name = "generated_environment_test",
     crate = ":lib",
-    # Legacy doctests require directory runfiles on Windows (#1156).
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = NOT_WINDOWS,
 )
 
 rust_doc_test(
     name = "generated_compile_data_test",
     crate = ":compile_data_lib",
-    # Legacy doctests require directory runfiles on Windows (#1156).
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
+    target_compatible_with = NOT_WINDOWS,
+)
+
+rust_doc_test(
+    name = "generated_runtime_data_test",
+    crate = ":runtime_data_lib",
+    data = [
+        ":generated_runtime_data",
+        ":runtime_data_group",
+    ],
+    target_compatible_with = NOT_WINDOWS,
 )
 
 rust_library(
@@ -55,4 +63,27 @@ write_file(
     name = "generated_input",
     out = "generated_input.txt",
     content = ["from a generated compile_data file"],
+)
+
+rust_library(
+    name = "runtime_data_lib",
+    srcs = ["runtime_data_lib.rs"],
+    edition = "2021",
+)
+
+write_file(
+    name = "generated_runtime_data",
+    out = "generated_runtime_data.txt",
+    content = ["from a file generated for the doctest"],
+)
+
+filegroup(
+    name = "runtime_data_group",
+    data = [":generated_group_data"],
+)
+
+write_file(
+    name = "generated_group_data",
+    out = "generated_group_data.txt",
+    content = ["from the data target's runfiles"],
 )
