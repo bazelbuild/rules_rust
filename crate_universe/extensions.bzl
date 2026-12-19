@@ -1594,12 +1594,6 @@ def _crate_impl(module_ctx):
         repo_specific_annotations = {}
         for annotation_tag in mod.tags.annotation:
             crate, version, repositories, annotation_dict = _annotation_tag_to_dict(annotation_tag)
-            if mod.is_root and annotation_tag.label_injections:
-                # buildifier: disable=print
-                print((
-                    "DEPRECATED: the `{}` annotation of `{}` sets `label_injections`. Label attributes " +
-                    "resolve in the module declaring them, and strings reference a label through `labels`."
-                ).format(crate, mod.name))
             scope = _scope_of(mod, repositories)
             if scope == "global":
                 _insert_annotation(global_annotations, crate, version, annotation_dict)
@@ -1946,7 +1940,6 @@ _ANNOTATION_NORMAL_ATTRS = {
     ),
     "label_injections": attr.label_keyed_string_dict(
         doc = (
-            "DEPRECATED: Label attributes resolve in the module declaring them and need no injection; in strings, use `labels`. " +
             "A mapping of canonical repository labels to the apparent repository prefix used in the annotation's strings. This is necessary for cases where a `build_script_data` " +
             "annotation is given and the new label is used in location expansion via `build_script_env`. E.g. `build_script_data = [\"@xz//:lzma\"]` and `build_script_env = " +
             "{\"LZMA_BIN\": \"$(execpath @xz//:lzma)\"}`. This example would require `label_injections = {\"@xz\": \"@xz\"}` where the key resolves to a canonical repo and the value is " +
