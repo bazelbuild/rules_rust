@@ -1,6 +1,7 @@
     maybe(
-        http_archive,
+        crate_archive,
         name = "{{ crate_repository(name = crate.name, version = crate.version) }}",
+        read_manifest = False,
     {%- if attrs | get(key="patch_args", default=Null) %}
         patch_args = [
     {%- for arg in attrs.patch_args %}
