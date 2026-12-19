@@ -12,7 +12,7 @@ crates_vendor(
     mode = "remote",
     packages = {
         "axum": crate.spec(
-            version = "0.4.0",
+            version = "0.5.16",
         ),
         "hyper": crate.spec(
             features = ["full"],
