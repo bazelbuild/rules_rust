@@ -13,6 +13,6 @@ edition = "2018"
 path = "lib.rs"
 
 [dependencies]
-chrono = "=0.4.24"
-cpufeatures = "=0.2.7"
-serde_derive = "=1.0.152"
+chrono = "0.4.46"
+cpufeatures = "0.2"
+serde_derive = "1.0"

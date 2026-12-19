@@ -1223,7 +1223,7 @@ mod test {
         let annotations = build_script_annotations();
 
         let package_id = PackageId {
-            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.119"
                 .to_owned(),
         };
 
@@ -1284,7 +1284,7 @@ mod test {
 
         let annotations = build_script_annotations();
         let package_id = PackageId {
-            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.119"
                 .to_owned(),
         };
         let crate_annotation = &annotations.metadata.crates[&package_id];
@@ -1309,7 +1309,7 @@ mod test {
         let annotations = build_script_annotations();
 
         let package_id = PackageId {
-            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+            repr: "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.119"
                 .to_owned(),
         };
 
