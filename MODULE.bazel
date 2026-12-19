@@ -20,6 +20,10 @@ bazel_dep(name = "rules_cc", version = "0.2.9")
 bazel_dep(name = "package_metadata", version = "0.0.15")
 bazel_dep(name = "rules_shell", version = "0.6.1")
 
+bazel_features_repository = use_repo_rule("//rust/private:bazel_features_repository.bzl", "bazel_features_repository")
+
+bazel_features_repository(name = "rules_rust_bazel_features")
+
 internal_deps = use_extension("//rust/private:internal_extensions.bzl", "i")
 use_repo(
     internal_deps,

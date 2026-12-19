@@ -1,5 +1,7 @@
 """Resource set definitions for Rustc actions"""
 
+load("@rules_rust_bazel_features//:features.bzl", "SUPPORTS_RESOURCE_DICT")
+
 def _resource_set_cpu_1(_os_name, _inputs):
     return {"cpu": 1}
 
@@ -276,21 +278,22 @@ def is_codegen_units_enabled(toolchain):
 
     return True
 
-def get_rustc_resource_set(toolchain):
-    """Get the `ctx.actions.run.resource_set` for the `Rustc` action.
+def get_rustc_resource_set(toolchain, inputs, links_with_lto):
+    """Get the local scheduling estimate for a Rustc action.
 
     Args:
-        toolchain (rust_toolchain): The current rust_toolchain toolchain.
+        toolchain (rust_toolchain): The current Rust toolchain.
+        inputs (depset[File]): Inputs to the Rustc action.
+        links_with_lto (bool): Whether rustc links a binary with thin or fat LTO.
 
     Returns:
-        Optional[Callable]: A resource set appropriate for the current configuration.
+        dict | callable | None: The resource set for the action.
     """
-    if not is_codegen_units_enabled(toolchain):
-        return None
+    codegen_units_enabled = is_codegen_units_enabled(toolchain)
+    cpu = min(toolchain._codegen_units, len(_RESOURCE_SETS)) if codegen_units_enabled else 1
+    if not SUPPORTS_RESOURCE_DICT:
+        return _RESOURCE_SETS[cpu] if codegen_units_enabled else None
 
-    codegen_units = toolchain._codegen_units
-
-    if codegen_units > len(_RESOURCE_SETS):
-        return _RESOURCE_SETS[len(_RESOURCE_SETS)]
-
-    return _RESOURCE_SETS[codegen_units]
+    rlib_count = len([file for file in inputs.to_list() if file.extension == "rlib"])
+    memory = max(128, 16 * rlib_count)
+    return {"cpu": cpu, "memory": memory * 2 if links_with_lto else memory}
