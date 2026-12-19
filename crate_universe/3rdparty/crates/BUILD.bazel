@@ -480,29 +480,29 @@ alias(
 )
 
 alias(
-    name = "tracing-subscriber-0.3.19",
-    actual = "@cui__tracing-subscriber-0.3.19//:tracing_subscriber",
-    deprecation = "root aliases are deprecated, use `@cui//tracing-subscriber-0.3.19` instead.",
+    name = "tracing-subscriber-0.3.24",
+    actual = "@cui__tracing-subscriber-0.3.24//:tracing_subscriber",
+    deprecation = "root aliases are deprecated, use `@cui//tracing-subscriber-0.3.24` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "tracing-subscriber",
-    actual = "@cui__tracing-subscriber-0.3.19//:tracing_subscriber",
+    actual = "@cui__tracing-subscriber-0.3.24//:tracing_subscriber",
     deprecation = "root aliases are deprecated, use `@cui//tracing-subscriber` instead.",
     tags = ["manual"],
 )
 
 alias(
-    name = "url-2.5.8",
-    actual = "@cui__url-2.5.8//:url",
-    deprecation = "root aliases are deprecated, use `@cui//url-2.5.8` instead.",
+    name = "url-2.5.9",
+    actual = "@cui__url-2.5.9//:url",
+    deprecation = "root aliases are deprecated, use `@cui//url-2.5.9` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "url",
-    actual = "@cui__url-2.5.8//:url",
+    actual = "@cui__url-2.5.9//:url",
     deprecation = "root aliases are deprecated, use `@cui//url` instead.",
     tags = ["manual"],
 )

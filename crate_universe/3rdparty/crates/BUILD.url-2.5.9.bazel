@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "bstr",
+    name = "url",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -35,12 +35,11 @@ rust_library(
         ],
     ),
     crate_features = [
-        "alloc",
+        "default",
         "std",
-        "unicode",
     ],
     crate_root = "src/lib.rs",
-    edition = "2021",
+    edition = "2018",
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -49,7 +48,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=bstr",
+        "crate-name=url",
         "manual",
         "noclippy",
         "norustfmt",
@@ -112,9 +111,10 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "1.6.0",
+    version = "2.5.9",
     deps = [
-        "@cui__memchr-2.8.3//:memchr",
-        "@cui__regex-automata-0.3.3//:regex_automata",
+        "@cui__form_urlencoded-1.2.3//:form_urlencoded",
+        "@cui__idna-1.1.0//:idna",
+        "@cui__percent-encoding-2.3.2//:percent_encoding",
     ],
 )

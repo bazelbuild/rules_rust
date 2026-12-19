@@ -9,7 +9,7 @@
 package(default_visibility = ["//visibility:public"])
 
 alias(
-    name = "url-2.5.8",
-    actual = "@cui__url-2.5.8//:url",
+    name = "url-2.5.9",
+    actual = "@cui__url-2.5.9//:url",
     tags = ["manual"],
 )

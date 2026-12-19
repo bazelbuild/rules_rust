@@ -17,11 +17,23 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "regex_automata",
+    name = "nu_ansi_term",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
     ),
+    aliases = select({
+        "@rules_rust//rust/platform:aarch64-pc-windows-msvc": {
+            "@cui__windows-sys-0.59.0//:windows_sys": "windows",  # cfg(windows)
+        },
+        "@rules_rust//rust/platform:i686-pc-windows-msvc": {
+            "@cui__windows-sys-0.59.0//:windows_sys": "windows",  # cfg(windows)
+        },
+        "@rules_rust//rust/platform:x86_64-pc-windows-msvc": {
+            "@cui__windows-sys-0.59.0//:windows_sys": "windows",  # cfg(windows)
+        },
+        "//conditions:default": {},
+    }),
     compile_data = glob(
         include = ["**"],
         allow_empty = True,
@@ -35,7 +47,8 @@ rust_library(
         ],
     ),
     crate_features = [
-        "dfa-search",
+        "default",
+        "std",
     ],
     crate_root = "src/lib.rs",
     edition = "2021",
@@ -47,7 +60,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=regex-automata",
+        "crate-name=nu-ansi-term",
         "manual",
         "noclippy",
         "norustfmt",
@@ -110,5 +123,17 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.3.3",
+    version = "0.50.3",
+    deps = select({
+        "@rules_rust//rust/platform:aarch64-pc-windows-msvc": [
+            "@cui__windows-sys-0.59.0//:windows_sys",  # cfg(windows)
+        ],
+        "@rules_rust//rust/platform:i686-pc-windows-msvc": [
+            "@cui__windows-sys-0.59.0//:windows_sys",  # cfg(windows)
+        ],
+        "@rules_rust//rust/platform:x86_64-pc-windows-msvc": [
+            "@cui__windows-sys-0.59.0//:windows_sys",  # cfg(windows)
+        ],
+        "//conditions:default": [],
+    }),
 )
