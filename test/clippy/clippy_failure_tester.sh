@@ -74,6 +74,10 @@ bazel_dep(
     version = "1.7.1",
 )
 bazel_dep(
+    name = "rules_cc",
+    version = "0.2.9",
+)
+bazel_dep(
     name = "rules_shell",
     version = "0.3.0",
 )
