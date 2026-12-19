@@ -144,15 +144,15 @@ alias(
 )
 
 alias(
-    name = "cfg-expr-0.18.0",
-    actual = "@cui__cfg-expr-0.18.0//:cfg_expr",
-    deprecation = "root aliases are deprecated, use `@cui//cfg-expr-0.18.0` instead.",
+    name = "cfg-expr-0.20.4",
+    actual = "@cui__cfg-expr-0.20.4//:cfg_expr",
+    deprecation = "root aliases are deprecated, use `@cui//cfg-expr-0.20.4` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "cfg-expr",
-    actual = "@cui__cfg-expr-0.18.0//:cfg_expr",
+    actual = "@cui__cfg-expr-0.20.4//:cfg_expr",
     deprecation = "root aliases are deprecated, use `@cui//cfg-expr` instead.",
     tags = ["manual"],
 )
