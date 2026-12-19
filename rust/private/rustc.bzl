@@ -1608,7 +1608,27 @@ def construct_arguments(
         rustc_flags.add(output_hash, format = "--codegen=metadata=-%s")
         rustc_flags.add(output_hash, format = "--codegen=extra-filename=-%s")
 
-    if output_dir:
+    # When every output is passed by path, `--out-dir` only holds rustc's
+    # temporaries (`*.rcgu.o` and friends), which are named after the crate.
+    # Give such actions a private directory, so two crates with the same name
+    # in one package and configuration (e.g. two `rust_binary` targets with the
+    # same `crate_name`, or two build scripts) never write or delete each
+    # other's temporaries when actions run unsandboxed. The metadata action
+    # keeps the shared directory: it writes its `.rmeta` there by name.
+    private_out_dir = bool(
+        output_dir and
+        emit and
+        not build_metadata and
+        not crate_info.output.is_directory and
+        all([kind in ("dep-info", "link") or type(kind) in ["tuple", "list"] for kind in emit]),
+    )
+    if private_out_dir:
+        rustc_flags.add_all(
+            [crate_info.output],
+            map_each = _get_private_out_dir_path,
+            format_each = "--out-dir=%s",
+        )
+    elif output_dir:
         # Emit `--out-dir=<place-to-put-outputs>`. Semantics depend on whether
         # `crate_info.output` is a file (rustc: rlib/binary) or a directory
         # (rustdoc: HTML tree):
@@ -1644,8 +1664,16 @@ def construct_arguments(
 
     emit_without_paths = []
     for kind in emit:
-        if kind == "link" and (crate_info.type == "bin" or getattr(attr, "lib_name", "")):
+        if kind == "link" and (private_out_dir or crate_info.type == "bin" or getattr(attr, "lib_name", "")):
             rustc_flags.add(crate_info.output, format = "--emit=link=%s")
+        elif kind == "dep-info" and private_out_dir:
+            # rustc writes dep-info before it creates `--out-dir`, so keep it at
+            # its default path in the output's directory.
+            rustc_flags.add_all(
+                [crate_info.output],
+                map_each = _get_out_dir_path,
+                format_each = "--emit=dep-info=%s/" + crate_info.name + ("-" + output_hash if output_hash else "") + ".d",
+            )
         elif type(kind) in ["tuple", "list"] and len(kind) == 2:
             # 'kind' is a (string, File) tuple/list. Passing the File object directly to
             # Args.add allows Bazel to perform path mapping on the path.
@@ -3805,6 +3833,25 @@ def _get_out_dir_path(file):
         str: Directory path to hand to `--out-dir=`.
     """
     return file.path if file.is_directory else file.dirname
+
+def _get_private_out_dir_path(file):
+    """Return an `--out-dir=<value>` private to the action producing `file`.
+
+    rustc names its temporaries after the crate, so their paths are already
+    long, and on Windows `link.exe` cannot open them once their absolute path
+    exceeds `MAX_PATH`. The directory therefore sits directly under the
+    output root and is named after a hash of the output's root-relative path:
+    its length does not grow with the package path or a target name that
+    contains `/`, and outputs in different packages still get different
+    directories.
+
+    Args:
+        file (File): The action's primary output File.
+
+    Returns:
+        str: `<output root>/_rustc/<hash of file.short_path>`.
+    """
+    return "{}/_rustc/{}".format(file.root.path, repr(abs(hash(file.short_path))))
 
 def _get_crate_root_path(args):
     """Get the path to the crate root.
