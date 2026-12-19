@@ -26,9 +26,9 @@ crate.annotation(
     ],
     build_script_env = {
         "OPENSSL_DIR": "$(execpath @{openssl})",
-        # Unused by the build script. It keeps the deprecated
-        # `label_injections` covered: the expansion fails unless the label
-        # is rewritten to its canonical form.
+        # Unused by the build script. It covers `label_injections`: the
+        # expansion fails unless the label is rewritten to its canonical
+        # form.
         "OPENSSL_INSTALL_INJECTED": "$(execpath @openssl//:install)",
         "OPENSSL_NO_VENDOR": "1",
         "OPENSSL_STATIC": "1",

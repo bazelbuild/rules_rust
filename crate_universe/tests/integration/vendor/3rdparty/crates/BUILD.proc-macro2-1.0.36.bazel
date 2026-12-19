@@ -61,9 +61,9 @@ rust_library(
             "default",  # arm-unknown-linux-gnueabi
             "proc-macro",  # arm-unknown-linux-gnueabi
         ],
-        "@rules_rust//rust/platform:i686-pc-windows-msvc": [
-            "default",  # i686-pc-windows-msvc
-            "proc-macro",  # i686-pc-windows-msvc
+        "@rules_rust//rust/platform:i686-apple-darwin": [
+            "default",  # i686-apple-darwin
+            "proc-macro",  # i686-apple-darwin
         ],
         "@rules_rust//rust/platform:i686-unknown-linux-gnu": [
             "default",  # i686-unknown-linux-gnu
@@ -72,6 +72,10 @@ rust_library(
         "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu": [
             "default",  # loongarch64-unknown-linux-gnu
             "proc-macro",  # loongarch64-unknown-linux-gnu
+        ],
+        "@rules_rust//rust/platform:mips-unknown-linux-gnu": [
+            "default",  # mips-unknown-linux-gnu
+            "proc-macro",  # mips-unknown-linux-gnu
         ],
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [
             "default",  # powerpc-unknown-linux-gnu
@@ -84,6 +88,14 @@ rust_library(
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [
             "default",  # s390x-unknown-linux-gnu
             "proc-macro",  # s390x-unknown-linux-gnu
+        ],
+        "@rules_rust//rust/platform:sparc64-unknown-netbsd": [
+            "default",  # sparc64-unknown-netbsd
+            "proc-macro",  # sparc64-unknown-netbsd
+        ],
+        "@rules_rust//rust/platform:sparc64-unknown-openbsd": [
+            "default",  # sparc64-unknown-openbsd
+            "proc-macro",  # sparc64-unknown-openbsd
         ],
         "@rules_rust//rust/platform:x86_64-apple-darwin": [
             "default",  # x86_64-apple-darwin
@@ -149,6 +161,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -181,7 +194,7 @@ rust_library(
     }),
     version = "1.0.36",
     deps = [
-        "@crates_vendor__proc-macro2-1.0.36//:build_script_build",
+        ":build_script_build",
         "@crates_vendor__unicode-xid-0.2.2//:unicode_xid",
     ],
 )
@@ -192,6 +205,9 @@ cargo_build_script(
         include = ["**/*.rs"],
         allow_empty = True,
     ),
+    build_script_env_files = [
+        ":cargo_toml_env_vars",
+    ],
     compile_data = glob(
         include = ["**"],
         allow_empty = True,
@@ -228,9 +244,9 @@ cargo_build_script(
             "default",  # arm-unknown-linux-gnueabi
             "proc-macro",  # arm-unknown-linux-gnueabi
         ],
-        "@rules_rust//rust/platform:i686-pc-windows-msvc": [
-            "default",  # i686-pc-windows-msvc
-            "proc-macro",  # i686-pc-windows-msvc
+        "@rules_rust//rust/platform:i686-apple-darwin": [
+            "default",  # i686-apple-darwin
+            "proc-macro",  # i686-apple-darwin
         ],
         "@rules_rust//rust/platform:i686-unknown-linux-gnu": [
             "default",  # i686-unknown-linux-gnu
@@ -239,6 +255,10 @@ cargo_build_script(
         "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu": [
             "default",  # loongarch64-unknown-linux-gnu
             "proc-macro",  # loongarch64-unknown-linux-gnu
+        ],
+        "@rules_rust//rust/platform:mips-unknown-linux-gnu": [
+            "default",  # mips-unknown-linux-gnu
+            "proc-macro",  # mips-unknown-linux-gnu
         ],
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [
             "default",  # powerpc-unknown-linux-gnu
@@ -251,6 +271,14 @@ cargo_build_script(
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [
             "default",  # s390x-unknown-linux-gnu
             "proc-macro",  # s390x-unknown-linux-gnu
+        ],
+        "@rules_rust//rust/platform:sparc64-unknown-netbsd": [
+            "default",  # sparc64-unknown-netbsd
+            "proc-macro",  # sparc64-unknown-netbsd
+        ],
+        "@rules_rust//rust/platform:sparc64-unknown-openbsd": [
+            "default",  # sparc64-unknown-openbsd
+            "proc-macro",  # sparc64-unknown-openbsd
         ],
         "@rules_rust//rust/platform:x86_64-apple-darwin": [
             "default",  # x86_64-apple-darwin

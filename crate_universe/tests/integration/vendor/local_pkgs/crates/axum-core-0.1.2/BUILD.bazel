@@ -37,7 +37,7 @@ rust_library(
     crate_root = "src/lib.rs",
     edition = "2018",
     proc_macro_deps = [
-        "//local_pkgs/crates/async-trait-0.1.89:async_trait",
+        "//local_pkgs/crates/async-trait-0.1.92:async_trait",
     ],
     rustc_env_files = [
         ":cargo_toml_env_vars",
@@ -79,6 +79,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -111,10 +112,10 @@ rust_library(
     }),
     version = "0.1.2",
     deps = [
-        "//local_pkgs/crates/bytes-1.12.1:bytes",
-        "//local_pkgs/crates/futures-util-0.3.32:futures_util",
+        "//local_pkgs/crates/bytes-1.12.2:bytes",
+        "//local_pkgs/crates/futures-util-0.3.34:futures_util",
         "//local_pkgs/crates/http-0.2.12:http",
         "//local_pkgs/crates/http-body-0.4.6:http_body",
-        "//local_pkgs/crates/mime-0.3.17:mime",
+        "//local_pkgs/crates/mime-0.3.18:mime",
     ],
 )
