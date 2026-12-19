@@ -6,14 +6,15 @@
 //! authors, description, homepage, repository, license, license file, Rust
 //! version and readme. They are the same on every platform and in every
 //! configuration, so nothing about them needs an action. A crate downloaded
-//! from a registry has them read from its manifest when it is fetched, see
-//! [env_file]; a crate from git or a path may inherit them from a workspace
-//! its checkout does not hold, so the lockfile records them, see
-//! [PackageEnv::from_package].
+//! from a registry has them read from its manifest when it is fetched (with
+//! `crate_archive(read_manifest = True)`), see [env_file]; a crate from git
+//! or a path may inherit them from a workspace its checkout does not hold, so
+//! the lockfile records them, see [PackageEnv::from_package].
 //!
 //! The same split holds for where a crate's license text is, see
 //! [license_file_bzl]: a registry crate's repository looks when it is
-//! fetched, and the lockfile says it for the others.
+//! fetched (with `crate_archive(read_manifest = True)`), and the lockfile
+//! says it for the others.
 
 use std::path::Path;
 

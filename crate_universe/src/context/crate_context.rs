@@ -396,7 +396,8 @@ pub(crate) struct CrateContext {
     /// The manifest values behind Cargo's `CARGO_PKG_*` variables, recorded
     /// for a crate from git or a path: its manifest may inherit them from a
     /// workspace its repository does not hold. A registry crate's are read
-    /// from its own manifest when it is fetched.
+    /// from its own manifest when it is fetched (with
+    /// `crate_archive(read_manifest = True)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) package_env: Option<PackageEnv>,
 
@@ -929,9 +930,9 @@ impl CrateContext {
     }
 
     /// Drops what the repository of the crate finds again when the crate is
-    /// fetched, see `crate_archive`: a registry crate's license file and
-    /// project URL are in its sources, and a crate whose package values are
-    /// recorded has its URL among them.
+    /// fetched, see `crate_archive` (with `read_manifest = True`): a registry
+    /// crate's license file and project URL are in its sources, and a crate
+    /// whose package values are recorded has its URL among them.
     pub(crate) fn strip_fetched(&mut self) {
         if matches!(self.repository, Some(SourceAnnotation::Http { .. })) {
             self.license_file = None;

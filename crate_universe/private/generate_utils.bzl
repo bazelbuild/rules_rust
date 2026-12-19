@@ -155,8 +155,9 @@ def render_config(
             target per crate, whose action extracts Cargo's `CARGO_PKG_*` variables in every configuration, and
             the lockfile records each crate's license file. `repository` leaves both to the repository of a
             registry crate, which reads the manifest when the crate is fetched; crates from git or a path take
-            them from the lockfile. Only for repositories declared with `crate_archive`, as the `crate`
-            extension does.
+            them from the lockfile. Only for repositories declared with `crate_archive(read_manifest = True)`,
+            as the `crate` extension does when `generate_cargo_toml_env_vars` or
+            `generate_rules_license_metadata` is enabled.
         generate_target_compatible_with (bool, optional):  Whether to generate `target_compatible_with` annotations on
             the generated BUILD files.  This catches a `target_triple`being targeted that isn't declared in
             `supported_platform_triples`.

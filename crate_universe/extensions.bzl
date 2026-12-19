@@ -759,8 +759,10 @@ def _collect_render_config(module, repository):
         config["regen_command"] = "bazel mod show_repo '{}'".format(module.name)
 
     # The repositories declared here read a crate's manifest when the crate is
-    # fetched, see `crate_archive`: no action extracts Cargo's package
-    # variables and the lockfile records neither them nor the license file.
+    # fetched, see `crate_archive` (with `read_manifest = True` when
+    # `generate_cargo_toml_env_vars` or `generate_rules_license_metadata` is
+    # enabled): no action extracts Cargo's package variables and the lockfile
+    # records neither them nor the license file.
     config["package_env"] = "repository"
 
     return config
@@ -1073,8 +1075,10 @@ def _generate_hub_and_spokes(
         )
 
         if "Http" in repo:
-            # Replicates functionality in repo_http.j2, with a repository
-            # which also reads the crate's manifest.
+            # Replicates functionality in repo_http.j2, setting
+            # `read_manifest = True` when `generate_cargo_toml_env_vars` or
+            # `generate_rules_license_metadata` is enabled (versus
+            # `read_manifest = False` in repo_http.j2).
             build_file_content = module_ctx.read(crates_dir.get_child("BUILD.%s-%s.bazel" % (name, version)))
             repo = repo["Http"]
             crate_archive(

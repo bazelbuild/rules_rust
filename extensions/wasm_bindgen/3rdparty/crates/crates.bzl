@@ -17,9 +17,8 @@
 """
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository")
 
 ###############################################################################
 # MACROS API
@@ -499,8 +498,9 @@ def crate_repositories():
         crates_module = Label("//3rdparty/crates:crates.bzl"),
     )
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__adler2-2.0.1",
+        read_manifest = False,
         sha256 = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/adler2/2.0.1/download"],
@@ -509,8 +509,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__aho-corasick-1.1.3",
+        read_manifest = False,
         sha256 = "8e60d3430d3a69478ad0993f19238d2df97c507009a52b3c10addcd7f6bcb916",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/aho-corasick/1.1.3/download"],
@@ -519,8 +520,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__alloc-no-stdlib-2.0.4",
+        read_manifest = False,
         sha256 = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/alloc-no-stdlib/2.0.4/download"],
@@ -529,8 +531,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__alloc-stdlib-0.2.2",
+        read_manifest = False,
         sha256 = "94fb8275041c72129eb51b7d0322c29b8387a0386127718b096429201a5d6ece",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/alloc-stdlib/0.2.2/download"],
@@ -539,8 +542,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__android_system_properties-0.1.5",
+        read_manifest = False,
         sha256 = "819e7219dbd41043ac279b19830f2efc897156490d7fd6ea916720117ee66311",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/android_system_properties/0.1.5/download"],
@@ -549,8 +553,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__anstream-0.6.21",
+        read_manifest = False,
         sha256 = "43d5b281e737544384e969a5ccad3f1cdd24b48086a0fc1b2a5262a26b8f4f4a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anstream/0.6.21/download"],
@@ -559,8 +564,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__anstyle-1.0.13",
+        read_manifest = False,
         sha256 = "5192cca8006f1fd4f7237516f40fa183bb07f8fbdfedaa0036de5ea9b0b45e78",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anstyle/1.0.13/download"],
@@ -569,8 +575,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__anstyle-parse-0.2.7",
+        read_manifest = False,
         sha256 = "4e7644824f0aa2c7b9384579234ef10eb7efb6a0deb83f9630a49594dd9c15c2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anstyle-parse/0.2.7/download"],
@@ -579,8 +586,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__anstyle-query-1.1.4",
+        read_manifest = False,
         sha256 = "9e231f6134f61b71076a3eab506c379d4f36122f2af15a9ff04415ea4c3339e2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anstyle-query/1.1.4/download"],
@@ -589,8 +597,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__anstyle-wincon-3.0.10",
+        read_manifest = False,
         sha256 = "3e0633414522a32ffaac8ac6cc8f748e090c5717661fddeea04219e2344f5f2a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anstyle-wincon/3.0.10/download"],
@@ -599,8 +608,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__anyhow-1.0.100",
+        read_manifest = False,
         sha256 = "a23eb6b1614318a8071c9b2521f36b424b2c83db5eb3a0fead4a6c0809af6e61",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anyhow/1.0.100/download"],
@@ -609,8 +619,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__ascii-1.1.0",
+        read_manifest = False,
         sha256 = "d92bec98840b8f03a5ff5413de5293bfcd8bf96467cf5452609f939ec6f5de16",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ascii/1.1.0/download"],
@@ -619,8 +630,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__async-trait-0.1.89",
+        read_manifest = False,
         sha256 = "9035ad2d096bed7955a320ee7e2230574d28fd3c3a0f186cbea1ff3c7eed5dbb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/async-trait/0.1.89/download"],
@@ -629,8 +641,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__autocfg-1.5.0",
+        read_manifest = False,
         sha256 = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/autocfg/1.5.0/download"],
@@ -639,8 +652,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__base64-0.13.1",
+        read_manifest = False,
         sha256 = "9e1b586273c5702936fe7b7d6896644d8be71e6314cfe09d3167c95f712589e8",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/base64/0.13.1/download"],
@@ -649,8 +663,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__base64-0.22.1",
+        read_manifest = False,
         sha256 = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/base64/0.22.1/download"],
@@ -659,8 +674,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__bitflags-2.10.0",
+        read_manifest = False,
         sha256 = "812e12b5285cc515a9c72a5c1d3b6d46a19dac5acfef5265968c166106e31dd3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/bitflags/2.10.0/download"],
@@ -669,8 +685,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__brotli-decompressor-5.0.0",
+        read_manifest = False,
         sha256 = "874bb8112abecc98cbd6d81ea4fa7e94fb9449648c93cc89aa40c81c24d7de03",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/brotli-decompressor/5.0.0/download"],
@@ -679,8 +696,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__buf_redux-0.8.4",
+        read_manifest = False,
         sha256 = "b953a6887648bb07a535631f2bc00fbdb2a2216f135552cb3f534ed136b9c07f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/buf_redux/0.8.4/download"],
@@ -689,8 +707,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__bumpalo-3.19.0",
+        read_manifest = False,
         sha256 = "46c5e41b57b8bba42a04676d81cb89e9ee8e859a1a66f80a5a72e1cb76b34d43",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/bumpalo/3.19.0/download"],
@@ -699,8 +718,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__bytes-1.11.1",
+        read_manifest = False,
         sha256 = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/bytes/1.11.1/download"],
@@ -709,8 +729,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__cast-0.3.0",
+        read_manifest = False,
         sha256 = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cast/0.3.0/download"],
@@ -719,8 +740,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__cc-1.2.43",
+        read_manifest = False,
         sha256 = "739eb0f94557554b3ca9a86d2d37bebd49c5e6d0c1d2bda35ba5bdac830befc2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cc/1.2.43/download"],
@@ -729,8 +751,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__cfg-if-1.0.4",
+        read_manifest = False,
         sha256 = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cfg-if/1.0.4/download"],
@@ -739,8 +762,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__chrono-0.4.42",
+        read_manifest = False,
         sha256 = "145052bdd345b87320e369255277e3fb5152762ad123a901ef5c262dd38fe8d2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/chrono/0.4.42/download"],
@@ -749,8 +773,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__chunked_transfer-1.5.0",
+        read_manifest = False,
         sha256 = "6e4de3bc4ea267985becf712dc6d9eed8b04c953b3fcfb339ebc87acd9804901",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/chunked_transfer/1.5.0/download"],
@@ -759,8 +784,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__clap-4.5.50",
+        read_manifest = False,
         sha256 = "0c2cfd7bf8a6017ddaa4e32ffe7403d547790db06bd171c1c53926faab501623",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/clap/4.5.50/download"],
@@ -769,8 +795,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__clap_builder-4.5.50",
+        read_manifest = False,
         sha256 = "0a4c05b9e80c5ccd3a7ef080ad7b6ba7d6fc00a985b8b157197075677c82c7a0",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/clap_builder/4.5.50/download"],
@@ -779,8 +806,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__clap_derive-4.5.49",
+        read_manifest = False,
         sha256 = "2a0b5487afeab2deb2ff4e03a807ad1a03ac532ff5a2cee5d86884440c7f7671",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/clap_derive/4.5.49/download"],
@@ -789,8 +817,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__clap_lex-0.7.6",
+        read_manifest = False,
         sha256 = "a1d728cc89cf3aee9ff92b05e62b19ee65a02b5702cff7d5a377e32c6ae29d8d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/clap_lex/0.7.6/download"],
@@ -799,8 +828,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__colorchoice-1.0.4",
+        read_manifest = False,
         sha256 = "b05b61dc5112cbb17e4b6cd61790d9845d13888356391624cbe7e41efeac1e75",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/colorchoice/1.0.4/download"],
@@ -809,8 +839,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__core-foundation-sys-0.8.7",
+        read_manifest = False,
         sha256 = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/core-foundation-sys/0.8.7/download"],
@@ -819,8 +850,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__crc32fast-1.5.0",
+        read_manifest = False,
         sha256 = "9481c1c90cbf2ac953f07c8d4a58aa3945c425b7185c9154d67a65e4230da511",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crc32fast/1.5.0/download"],
@@ -829,8 +861,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__crossbeam-deque-0.8.6",
+        read_manifest = False,
         sha256 = "9dd111b7b7f7d55b72c0a6ae361660ee5853c9af73f70c3c2ef6858b950e2e51",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crossbeam-deque/0.8.6/download"],
@@ -839,8 +872,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__crossbeam-epoch-0.9.18",
+        read_manifest = False,
         sha256 = "5b82ac4a3c2ca9c3460964f020e1402edd5753411d7737aa39c3714ad1b5420e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crossbeam-epoch/0.9.18/download"],
@@ -849,8 +883,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__crossbeam-utils-0.8.21",
+        read_manifest = False,
         sha256 = "d0a5c400df2834b80a4c3327b3aad3a4c4cd4de0629063962b03235697506a28",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crossbeam-utils/0.8.21/download"],
@@ -859,8 +894,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__deranged-0.5.5",
+        read_manifest = False,
         sha256 = "ececcb659e7ba858fb4f10388c250a7252eb0a27373f1a72b8748afdd248e587",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/deranged/0.5.5/download"],
@@ -869,8 +905,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__displaydoc-0.2.5",
+        read_manifest = False,
         sha256 = "97369cbbc041bc366949bc74d34658d6cda5621039731c6310521892a3a20ae0",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/displaydoc/0.2.5/download"],
@@ -879,8 +916,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__either-1.15.0",
+        read_manifest = False,
         sha256 = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/either/1.15.0/download"],
@@ -889,8 +927,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__env_filter-0.1.4",
+        read_manifest = False,
         sha256 = "1bf3c259d255ca70051b30e2e95b5446cdb8949ac4cd22c0d7fd634d89f568e2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/env_filter/0.1.4/download"],
@@ -899,8 +938,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__env_logger-0.11.8",
+        read_manifest = False,
         sha256 = "13c863f0904021b108aa8b2f55046443e6b1ebde8fd4a15c399893aae4fa069f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/env_logger/0.11.8/download"],
@@ -909,8 +949,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__equivalent-1.0.2",
+        read_manifest = False,
         sha256 = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/equivalent/1.0.2/download"],
@@ -919,8 +960,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__errno-0.3.14",
+        read_manifest = False,
         sha256 = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/errno/0.3.14/download"],
@@ -929,8 +971,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__fallible-iterator-0.3.0",
+        read_manifest = False,
         sha256 = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/fallible-iterator/0.3.0/download"],
@@ -939,8 +982,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__fastrand-2.3.0",
+        read_manifest = False,
         sha256 = "37909eebbb50d72f9059c3b6d82c0463f2ff062c9e95845c43a6c9c0355411be",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/fastrand/2.3.0/download"],
@@ -949,8 +993,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__filetime-0.2.26",
+        read_manifest = False,
         sha256 = "bc0505cd1b6fa6580283f6bdf70a73fcf4aba1184038c90902b92b3dd0df63ed",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/filetime/0.2.26/download"],
@@ -959,8 +1004,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__find-msvc-tools-0.1.4",
+        read_manifest = False,
         sha256 = "52051878f80a721bb68ebfbc930e07b65ba72f2da88968ea5c06fd6ca3d3a127",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/find-msvc-tools/0.1.4/download"],
@@ -969,8 +1015,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__flate2-1.1.5",
+        read_manifest = False,
         sha256 = "bfe33edd8e85a12a67454e37f8c75e730830d83e313556ab9ebf9ee7fbeb3bfb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/flate2/1.1.5/download"],
@@ -979,8 +1026,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__foldhash-0.2.0",
+        read_manifest = False,
         sha256 = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/foldhash/0.2.0/download"],
@@ -989,8 +1037,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__form_urlencoded-1.2.2",
+        read_manifest = False,
         sha256 = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/form_urlencoded/1.2.2/download"],
@@ -999,8 +1048,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__futures-core-0.3.32",
+        read_manifest = False,
         sha256 = "7e3450815272ef58cec6d564423f6e755e25379b217b0bc688e295ba24df6b1d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-core/0.3.32/download"],
@@ -1009,8 +1059,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__futures-task-0.3.32",
+        read_manifest = False,
         sha256 = "037711b3d59c33004d3856fbdc83b99d4ff37a24768fa1be9ce3538a1cde4393",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-task/0.3.32/download"],
@@ -1019,8 +1070,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__futures-util-0.3.32",
+        read_manifest = False,
         sha256 = "389ca41296e6190b48053de0321d02a77f32f8a5d2461dd38762c0593805c6d6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-util/0.3.32/download"],
@@ -1029,8 +1081,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__getrandom-0.2.16",
+        read_manifest = False,
         sha256 = "335ff9f135e4384c8150d6f27c6daed433577f86b4750418338c01a1a2528592",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/getrandom/0.2.16/download"],
@@ -1039,8 +1092,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__getrandom-0.3.4",
+        read_manifest = False,
         sha256 = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/getrandom/0.3.4/download"],
@@ -1049,8 +1103,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__gimli-0.32.3",
+        read_manifest = False,
         sha256 = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/gimli/0.32.3/download"],
@@ -1059,8 +1114,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__hashbrown-0.16.1",
+        read_manifest = False,
         sha256 = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/hashbrown/0.16.1/download"],
@@ -1069,8 +1125,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__hashbrown-0.17.1",
+        read_manifest = False,
         sha256 = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/hashbrown/0.17.1/download"],
@@ -1079,8 +1136,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__heck-0.5.0",
+        read_manifest = False,
         sha256 = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/heck/0.5.0/download"],
@@ -1089,8 +1147,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__hermit-abi-0.5.2",
+        read_manifest = False,
         sha256 = "fc0fef456e4baa96da950455cd02c081ca953b141298e41db3fc7e36b1da849c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/hermit-abi/0.5.2/download"],
@@ -1099,8 +1158,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__http-1.4.0",
+        read_manifest = False,
         sha256 = "e3ba2a386d7f85a81f119ad7498ebe444d2e22c2af0b86b069416ace48b3311a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/http/1.4.0/download"],
@@ -1109,8 +1169,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__httparse-1.10.1",
+        read_manifest = False,
         sha256 = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/httparse/1.10.1/download"],
@@ -1119,8 +1180,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__httpdate-1.0.3",
+        read_manifest = False,
         sha256 = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/httpdate/1.0.3/download"],
@@ -1129,8 +1191,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__iana-time-zone-0.1.64",
+        read_manifest = False,
         sha256 = "33e57f83510bb73707521ebaffa789ec8caf86f9657cad665b092b581d40e9fb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/iana-time-zone/0.1.64/download"],
@@ -1139,8 +1202,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__iana-time-zone-haiku-0.1.2",
+        read_manifest = False,
         sha256 = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/iana-time-zone-haiku/0.1.2/download"],
@@ -1149,8 +1213,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_collections-2.0.0",
+        read_manifest = False,
         sha256 = "200072f5d0e3614556f94a9930d5dc3e0662a652823904c3a75dc3b0af7fee47",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_collections/2.0.0/download"],
@@ -1159,8 +1224,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_locale_core-2.0.0",
+        read_manifest = False,
         sha256 = "0cde2700ccaed3872079a65fb1a78f6c0a36c91570f28755dda67bc8f7d9f00a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_locale_core/2.0.0/download"],
@@ -1169,8 +1235,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_normalizer-2.0.0",
+        read_manifest = False,
         sha256 = "436880e8e18df4d7bbc06d58432329d6458cc84531f7ac5f024e93deadb37979",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_normalizer/2.0.0/download"],
@@ -1179,8 +1246,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_normalizer_data-2.0.0",
+        read_manifest = False,
         sha256 = "00210d6893afc98edb752b664b8890f0ef174c8adbb8d0be9710fa66fbbf72d3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_normalizer_data/2.0.0/download"],
@@ -1189,8 +1257,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_properties-2.0.1",
+        read_manifest = False,
         sha256 = "016c619c1eeb94efb86809b015c58f479963de65bdb6253345c1a1276f22e32b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_properties/2.0.1/download"],
@@ -1199,8 +1268,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_properties_data-2.0.1",
+        read_manifest = False,
         sha256 = "298459143998310acd25ffe6810ed544932242d3f07083eee1084d83a71bd632",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_properties_data/2.0.1/download"],
@@ -1209,8 +1279,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__icu_provider-2.0.0",
+        read_manifest = False,
         sha256 = "03c80da27b5f4187909049ee2d72f276f0d9f99a42c306bd0131ecfe04d8e5af",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/icu_provider/2.0.0/download"],
@@ -1219,8 +1290,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__id-arena-2.3.0",
+        read_manifest = False,
         sha256 = "3d3067d79b975e8844ca9eb072e16b31c3c1c36928edf9c6789548c524d0d954",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/id-arena/2.3.0/download"],
@@ -1229,8 +1301,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__idna-1.1.0",
+        read_manifest = False,
         sha256 = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/idna/1.1.0/download"],
@@ -1239,8 +1312,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__idna_adapter-1.2.1",
+        read_manifest = False,
         sha256 = "3acae9609540aa318d1bc588455225fb2085b9ed0c4f6bd0d9d5bcd86f1a0344",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/idna_adapter/1.2.1/download"],
@@ -1249,8 +1323,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__indexmap-2.14.0",
+        read_manifest = False,
         sha256 = "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/indexmap/2.14.0/download"],
@@ -1259,8 +1334,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__is_terminal_polyfill-1.70.2",
+        read_manifest = False,
         sha256 = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/is_terminal_polyfill/1.70.2/download"],
@@ -1269,8 +1345,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__itoa-1.0.15",
+        read_manifest = False,
         sha256 = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/itoa/1.0.15/download"],
@@ -1279,8 +1356,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__jiff-0.2.15",
+        read_manifest = False,
         sha256 = "be1f93b8b1eb69c77f24bbb0afdf66f54b632ee39af40ca21c4365a1d7347e49",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/jiff/0.2.15/download"],
@@ -1289,8 +1367,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__jiff-static-0.2.15",
+        read_manifest = False,
         sha256 = "03343451ff899767262ec32146f6d559dd759fdadf42ff0e227c7c48f72594b4",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/jiff-static/0.2.15/download"],
@@ -1299,8 +1378,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__js-sys-0.3.98",
+        read_manifest = False,
         sha256 = "67df7112613f8bfd9150013a0314e196f4800d3201ae742489d999db2f979f08",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/js-sys/0.3.98/download"],
@@ -1309,8 +1389,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__leb128-0.2.5",
+        read_manifest = False,
         sha256 = "884e2677b40cc8c339eaefcb701c32ef1fd2493d71118dc0ca4b6a736c93bd67",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/leb128/0.2.5/download"],
@@ -1319,8 +1400,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__leb128fmt-0.1.0",
+        read_manifest = False,
         sha256 = "09edd9e8b54e49e587e4f6295a7d29c3ea94d469cb40ab8ca70b288248a81db2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/leb128fmt/0.1.0/download"],
@@ -1329,8 +1411,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__libc-0.2.177",
+        read_manifest = False,
         sha256 = "2874a2af47a2325c2001a6e6fad9b16a53b802102b528163885171cf92b15976",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libc/0.2.177/download"],
@@ -1339,8 +1422,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__libm-0.2.16",
+        read_manifest = False,
         sha256 = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libm/0.2.16/download"],
@@ -1349,8 +1433,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__libredox-0.1.10",
+        read_manifest = False,
         sha256 = "416f7e718bdb06000964960ffa43b4335ad4012ae8b99060261aa4a8088d5ccb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libredox/0.1.10/download"],
@@ -1359,8 +1444,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__linux-raw-sys-0.11.0",
+        read_manifest = False,
         sha256 = "df1d3c3b53da64cf5760482273a98e575c651a67eec7f77df96b5b642de8f039",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/linux-raw-sys/0.11.0/download"],
@@ -1369,8 +1455,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__litemap-0.8.0",
+        read_manifest = False,
         sha256 = "241eaef5fd12c88705a01fc1066c48c4b36e0dd4377dcdc7ec3942cea7a69956",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/litemap/0.8.0/download"],
@@ -1379,8 +1466,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__log-0.4.29",
+        read_manifest = False,
         sha256 = "5e5032e24019045c762d3c0f28f5b6b8bbf38563a65908389bf7978758920897",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/log/0.4.29/download"],
@@ -1389,8 +1477,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__memchr-2.7.6",
+        read_manifest = False,
         sha256 = "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/memchr/2.7.6/download"],
@@ -1399,8 +1488,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__mime-0.3.17",
+        read_manifest = False,
         sha256 = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/mime/0.3.17/download"],
@@ -1409,8 +1499,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__mime_guess-2.0.5",
+        read_manifest = False,
         sha256 = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/mime_guess/2.0.5/download"],
@@ -1419,8 +1510,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__minicov-0.3.8",
+        read_manifest = False,
         sha256 = "4869b6a491569605d66d3952bcdf03df789e5b536e5f0cf7758a7f08a55ae24d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/minicov/0.3.8/download"],
@@ -1429,8 +1521,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__miniz_oxide-0.8.9",
+        read_manifest = False,
         sha256 = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/miniz_oxide/0.8.9/download"],
@@ -1439,8 +1532,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__multipart-0.18.0",
+        read_manifest = False,
         sha256 = "00dec633863867f29cb39df64a397cdf4a6354708ddd7759f70c7fb51c5f9182",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/multipart/0.18.0/download"],
@@ -1449,8 +1543,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__nu-ansi-term-0.50.3",
+        read_manifest = False,
         sha256 = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/nu-ansi-term/0.50.3/download"],
@@ -1459,8 +1554,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__num-conv-0.1.0",
+        read_manifest = False,
         sha256 = "51d515d32fb182ee37cda2ccdcb92950d6a3c2893aa280e540671c2cd0f3b1d9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/num-conv/0.1.0/download"],
@@ -1469,8 +1565,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__num-traits-0.2.19",
+        read_manifest = False,
         sha256 = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/num-traits/0.2.19/download"],
@@ -1479,8 +1576,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__num_cpus-1.17.0",
+        read_manifest = False,
         sha256 = "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/num_cpus/1.17.0/download"],
@@ -1489,8 +1587,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__num_threads-0.1.7",
+        read_manifest = False,
         sha256 = "5c7398b9c8b70908f6371f47ed36737907c87c52af34c268fed0bf0ceb92ead9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/num_threads/0.1.7/download"],
@@ -1499,8 +1598,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__once_cell-1.21.3",
+        read_manifest = False,
         sha256 = "42f5e15c9953c5e4ccceeb2e7382a716482c34515315f7b03532b8b4e8393d2d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/once_cell/1.21.3/download"],
@@ -1509,8 +1609,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__once_cell_polyfill-1.70.2",
+        read_manifest = False,
         sha256 = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/once_cell_polyfill/1.70.2/download"],
@@ -1519,8 +1620,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__oorandom-11.1.5",
+        read_manifest = False,
         sha256 = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/oorandom/11.1.5/download"],
@@ -1529,8 +1631,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__percent-encoding-2.3.2",
+        read_manifest = False,
         sha256 = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/percent-encoding/2.3.2/download"],
@@ -1539,8 +1642,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__pin-project-lite-0.2.17",
+        read_manifest = False,
         sha256 = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pin-project-lite/0.2.17/download"],
@@ -1549,8 +1653,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__portable-atomic-1.11.1",
+        read_manifest = False,
         sha256 = "f84267b20a16ea918e43c6a88433c2d54fa145c92a811b5b047ccbe153674483",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/portable-atomic/1.11.1/download"],
@@ -1559,8 +1664,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__portable-atomic-util-0.2.4",
+        read_manifest = False,
         sha256 = "d8a2f0d8d040d7848a709caf78912debcc3f33ee4b3cac47d73d1e1069e83507",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/portable-atomic-util/0.2.4/download"],
@@ -1569,8 +1675,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__potential_utf-0.1.3",
+        read_manifest = False,
         sha256 = "84df19adbe5b5a0782edcab45899906947ab039ccf4573713735ee7de1e6b08a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/potential_utf/0.1.3/download"],
@@ -1579,8 +1686,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__powerfmt-0.2.0",
+        read_manifest = False,
         sha256 = "439ee305def115ba05938db6eb1644ff94165c5ab5e9420d1c1bcedbba909391",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/powerfmt/0.2.0/download"],
@@ -1589,8 +1697,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__ppv-lite86-0.2.21",
+        read_manifest = False,
         sha256 = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ppv-lite86/0.2.21/download"],
@@ -1599,8 +1708,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__proc-macro2-1.0.106",
+        read_manifest = False,
         sha256 = "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/proc-macro2/1.0.106/download"],
@@ -1609,8 +1719,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__quick-error-1.2.3",
+        read_manifest = False,
         sha256 = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/quick-error/1.2.3/download"],
@@ -1619,8 +1730,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__quote-1.0.45",
+        read_manifest = False,
         sha256 = "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/quote/1.0.45/download"],
@@ -1629,8 +1741,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__r-efi-5.3.0",
+        read_manifest = False,
         sha256 = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/r-efi/5.3.0/download"],
@@ -1639,8 +1752,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rand-0.8.5",
+        read_manifest = False,
         sha256 = "34af8d1a0e25924bc5b7c43c079c942339d8f0a8b57c39049bef581b46327404",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rand/0.8.5/download"],
@@ -1649,8 +1763,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rand_chacha-0.3.1",
+        read_manifest = False,
         sha256 = "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rand_chacha/0.3.1/download"],
@@ -1659,8 +1774,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rand_core-0.6.4",
+        read_manifest = False,
         sha256 = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rand_core/0.6.4/download"],
@@ -1669,8 +1785,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rayon-1.11.0",
+        read_manifest = False,
         sha256 = "368f01d005bf8fd9b1206fb6fa653e6c4a81ceb1466406b81792d87c5677a58f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rayon/1.11.0/download"],
@@ -1679,8 +1796,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rayon-core-1.13.0",
+        read_manifest = False,
         sha256 = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rayon-core/1.13.0/download"],
@@ -1689,8 +1807,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__redox_syscall-0.5.18",
+        read_manifest = False,
         sha256 = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/redox_syscall/0.5.18/download"],
@@ -1699,8 +1818,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__regex-1.12.2",
+        read_manifest = False,
         sha256 = "843bc0191f75f3e22651ae5f1e72939ab2f72a4bc30fa80a066bd66edefc24d4",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/regex/1.12.2/download"],
@@ -1709,8 +1829,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__regex-automata-0.4.13",
+        read_manifest = False,
         sha256 = "5276caf25ac86c8d810222b3dbb938e512c55c6831a10f3e6ed1c93b84041f1c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/regex-automata/0.4.13/download"],
@@ -1719,8 +1840,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__regex-syntax-0.8.8",
+        read_manifest = False,
         sha256 = "7a2d987857b319362043e95f5353c0535c1f58eec5336fdfcf626430af7def58",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/regex-syntax/0.8.8/download"],
@@ -1729,8 +1851,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__ring-0.17.14",
+        read_manifest = False,
         sha256 = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ring/0.17.14/download"],
@@ -1739,8 +1862,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rouille-3.6.2",
+        read_manifest = False,
         sha256 = "3716fbf57fc1084d7a706adf4e445298d123e4a44294c4e8213caf1b85fcc921",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rouille/3.6.2/download"],
@@ -1749,8 +1873,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rustc-demangle-0.1.26",
+        read_manifest = False,
         sha256 = "56f7d92ca342cea22a06f2121d944b4fd82af56988c270852495420f961d4ace",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rustc-demangle/0.1.26/download"],
@@ -1759,8 +1884,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rustix-1.1.2",
+        read_manifest = False,
         sha256 = "cd15f8a2c5551a84d56efdc1cd049089e409ac19a3072d5037a17fd70719ff3e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rustix/1.1.2/download"],
@@ -1769,8 +1895,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rustls-0.23.34",
+        read_manifest = False,
         sha256 = "6a9586e9ee2b4f8fab52a0048ca7334d7024eef48e2cb9407e3497bb7cab7fa7",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rustls/0.23.34/download"],
@@ -1779,8 +1906,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rustls-pki-types-1.13.0",
+        read_manifest = False,
         sha256 = "94182ad936a0c91c324cd46c6511b9510ed16af436d7b5bab34beab0afd55f7a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rustls-pki-types/1.13.0/download"],
@@ -1789,8 +1917,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rustls-webpki-0.103.7",
+        read_manifest = False,
         sha256 = "e10b3f4191e8a80e6b43eebabfac91e5dcecebb27a71f04e820c47ec41d314bf",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rustls-webpki/0.103.7/download"],
@@ -1799,8 +1928,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__rustversion-1.0.22",
+        read_manifest = False,
         sha256 = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/rustversion/1.0.22/download"],
@@ -1809,8 +1939,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__ryu-1.0.20",
+        read_manifest = False,
         sha256 = "28d3b2b1366ec20994f1fd18c3c594f05c5dd4bc44d8bb0c1c632c8d6829481f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ryu/1.0.20/download"],
@@ -1819,8 +1950,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__safemem-0.3.3",
+        read_manifest = False,
         sha256 = "ef703b7cb59335eae2eb93ceb664c0eb7ea6bf567079d843e09420219668e072",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/safemem/0.3.3/download"],
@@ -1829,8 +1961,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__same-file-1.0.6",
+        read_manifest = False,
         sha256 = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/same-file/1.0.6/download"],
@@ -1839,8 +1972,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__semver-1.0.27",
+        read_manifest = False,
         sha256 = "d767eb0aabc880b29956c35734170f26ed551a859dbd361d140cdbeca61ab1e2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/semver/1.0.27/download"],
@@ -1849,8 +1983,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__serde-1.0.228",
+        read_manifest = False,
         sha256 = "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde/1.0.228/download"],
@@ -1859,8 +1994,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__serde_core-1.0.228",
+        read_manifest = False,
         sha256 = "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_core/1.0.228/download"],
@@ -1869,8 +2005,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__serde_derive-1.0.228",
+        read_manifest = False,
         sha256 = "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_derive/1.0.228/download"],
@@ -1879,8 +2016,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__serde_json-1.0.145",
+        read_manifest = False,
         sha256 = "402a6f66d8c709116cf22f558eab210f5a50187f702eb4d7e5ef38d9a7f1c79c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_json/1.0.145/download"],
@@ -1889,8 +2027,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__sha1_smol-1.0.1",
+        read_manifest = False,
         sha256 = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/sha1_smol/1.0.1/download"],
@@ -1899,8 +2038,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__shlex-1.3.0",
+        read_manifest = False,
         sha256 = "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/shlex/1.3.0/download"],
@@ -1909,8 +2049,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__simd-adler32-0.3.7",
+        read_manifest = False,
         sha256 = "d66dc143e6b11c1eddc06d5c423cfc97062865baf299914ab64caa38182078fe",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/simd-adler32/0.3.7/download"],
@@ -1919,8 +2060,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__slab-0.4.12",
+        read_manifest = False,
         sha256 = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/slab/0.4.12/download"],
@@ -1929,8 +2071,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__smallvec-1.15.1",
+        read_manifest = False,
         sha256 = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/smallvec/1.15.1/download"],
@@ -1939,8 +2082,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__stable_deref_trait-1.2.1",
+        read_manifest = False,
         sha256 = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/stable_deref_trait/1.2.1/download"],
@@ -1949,8 +2093,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__strsim-0.11.1",
+        read_manifest = False,
         sha256 = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/strsim/0.11.1/download"],
@@ -1959,8 +2104,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__subtle-2.6.1",
+        read_manifest = False,
         sha256 = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/subtle/2.6.1/download"],
@@ -1969,8 +2115,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__syn-2.0.117",
+        read_manifest = False,
         sha256 = "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/syn/2.0.117/download"],
@@ -1979,8 +2126,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__synstructure-0.13.2",
+        read_manifest = False,
         sha256 = "728a70f3dbaf5bab7f0c4b1ac8d7ae5ea60a4b5549c8a5914361c99147a709d2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/synstructure/0.13.2/download"],
@@ -1989,8 +2137,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__tempfile-3.23.0",
+        read_manifest = False,
         sha256 = "2d31c77bdf42a745371d260a26ca7163f1e0924b64afa0b688e61b5a9fa02f16",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tempfile/3.23.0/download"],
@@ -1999,8 +2148,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__threadpool-1.8.1",
+        read_manifest = False,
         sha256 = "d050e60b33d41c19108b32cea32164033a9013fe3b46cbd4457559bfbf77afaa",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/threadpool/1.8.1/download"],
@@ -2009,8 +2159,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__time-0.3.44",
+        read_manifest = False,
         sha256 = "91e7d9e3bb61134e77bde20dd4825b97c010155709965fedf0f49bb138e52a9d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/time/0.3.44/download"],
@@ -2019,8 +2170,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__time-core-0.1.6",
+        read_manifest = False,
         sha256 = "40868e7c1d2f0b8d73e4a8c7f0ff63af4f6d19be117e90bd73eb1d62cf831c6b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/time-core/0.1.6/download"],
@@ -2029,8 +2181,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__tiny_http-0.12.0",
+        read_manifest = False,
         sha256 = "389915df6413a2e74fb181895f933386023c71110878cd0825588928e64cdc82",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tiny_http/0.12.0/download"],
@@ -2039,8 +2192,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__tinystr-0.8.1",
+        read_manifest = False,
         sha256 = "5d4f6d1145dcb577acf783d4e601bc1d76a13337bb54e6233add580b07344c8b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tinystr/0.8.1/download"],
@@ -2049,8 +2203,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__twoway-0.1.8",
+        read_manifest = False,
         sha256 = "59b11b2b5241ba34be09c3cc85a36e56e48f9888862e19cedf23336d35316ed1",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/twoway/0.1.8/download"],
@@ -2059,8 +2214,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__unicase-2.8.1",
+        read_manifest = False,
         sha256 = "75b844d17643ee918803943289730bec8aac480150456169e647ed0b576ba539",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/unicase/2.8.1/download"],
@@ -2069,8 +2225,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__unicode-ident-1.0.20",
+        read_manifest = False,
         sha256 = "462eeb75aeb73aea900253ce739c8e18a67423fadf006037cd3ff27e82748a06",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/unicode-ident/1.0.20/download"],
@@ -2079,8 +2236,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__untrusted-0.9.0",
+        read_manifest = False,
         sha256 = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/untrusted/0.9.0/download"],
@@ -2089,8 +2247,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__ureq-3.3.0",
+        read_manifest = False,
         sha256 = "dea7109cdcd5864d4eeb1b58a1648dc9bf520360d7af16ec26d0a9354bafcfc0",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ureq/3.3.0/download"],
@@ -2099,8 +2258,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__ureq-proto-0.6.0",
+        read_manifest = False,
         sha256 = "e994ba84b0bd1b1b0cf92878b7ef898a5c1760108fe7b6010327e274917a808c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ureq-proto/0.6.0/download"],
@@ -2109,8 +2269,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__url-2.5.7",
+        read_manifest = False,
         sha256 = "08bc136a29a3d1758e07a9cca267be308aeebf5cfd5a10f3f67ab2097683ef5b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/url/2.5.7/download"],
@@ -2119,8 +2280,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__utf8-zero-0.8.1",
+        read_manifest = False,
         sha256 = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/utf8-zero/0.8.1/download"],
@@ -2129,8 +2291,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__utf8_iter-1.0.4",
+        read_manifest = False,
         sha256 = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/utf8_iter/1.0.4/download"],
@@ -2139,8 +2302,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__utf8parse-0.2.2",
+        read_manifest = False,
         sha256 = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/utf8parse/0.2.2/download"],
@@ -2149,8 +2313,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__walkdir-2.5.0",
+        read_manifest = False,
         sha256 = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/walkdir/2.5.0/download"],
@@ -2159,8 +2324,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__walrus-0.26.1",
+        read_manifest = False,
         sha256 = "e151599d689dac80e85c66a7cfa6ffd1b2ab79220517f9161040a87a5041aee3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/walrus/0.26.1/download"],
@@ -2169,8 +2335,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__walrus-macro-0.26.0",
+        read_manifest = False,
         sha256 = "1a9b0525d7ea6e5f906aca581a172e5c91b4c595290dfa8ad4a2bc9ffef33b44",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/walrus-macro/0.26.0/download"],
@@ -2179,8 +2346,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasi-0.11.1-wasi-snapshot-preview1",
+        read_manifest = False,
         sha256 = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasi/0.11.1+wasi-snapshot-preview1/download"],
@@ -2189,8 +2357,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasip2-1.0.1-wasi-0.2.4",
+        read_manifest = False,
         sha256 = "0562428422c63773dad2c345a1882263bbf4d65cf3f42e90921f787ef5ad58e7",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasip2/1.0.1+wasi-0.2.4/download"],
@@ -2199,8 +2368,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-0.2.121",
+        read_manifest = False,
         sha256 = "49ace1d07c165b0864824eee619580c4689389afa9dc9ed3a4c75040d82e6790",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen/0.2.121/download"],
@@ -2209,8 +2379,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-cli-0.2.121",
+        read_manifest = False,
         sha256 = "798e989740602cfbbd28aab1597ef6cacbf50f0e08f739936bf5d0ab13d230b2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-cli/0.2.121/download"],
@@ -2219,8 +2390,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-cli-support-0.2.121",
+        read_manifest = False,
         sha256 = "4ea29d9c1f708939aba5ec705f9435af5d5e8ffbaeedff0561b8c9216780e3b5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-cli-support/0.2.121/download"],
@@ -2229,8 +2401,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-futures-0.4.71",
+        read_manifest = False,
         sha256 = "96492d0d3ffba25305a7dc88720d250b1401d7edca02cc3bcd50633b424673b8",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-futures/0.4.71/download"],
@@ -2239,8 +2412,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-macro-0.2.121",
+        read_manifest = False,
         sha256 = "8e68e6f4afd367a562002c05637acb8578ff2dea1943df76afb9e83d177c8578",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-macro/0.2.121/download"],
@@ -2249,8 +2423,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-macro-support-0.2.121",
+        read_manifest = False,
         sha256 = "d95a9ec35c64b2a7cb35d3fead40c4238d0940c86d107136999567a4703259f2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-macro-support/0.2.121/download"],
@@ -2259,8 +2434,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-shared-0.2.121",
+        read_manifest = False,
         sha256 = "c4e0100b01e9f0d03189a92b96772a1fb998639d981193d7dbab487302513441",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-shared/0.2.121/download"],
@@ -2269,8 +2445,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-test-0.3.71",
+        read_manifest = False,
         sha256 = "af5ec93229ad9ccd0a545a516dec76dc276613f278f6a91aa6b463d5b33d42d0",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-test/0.3.71/download"],
@@ -2279,8 +2456,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-test-macro-0.3.71",
+        read_manifest = False,
         sha256 = "3c81b9fef827e575e0e54431736d1baa0d700315d8c62cfef1f61fa3aad0cbeb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-test-macro/0.3.71/download"],
@@ -2289,8 +2467,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-bindgen-test-shared-0.2.121",
+        read_manifest = False,
         sha256 = "4f4d8ae7ad5440360e9799dfd42857d126454a88441ddf72d288ef83fa47f527",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-bindgen-test-shared/0.2.121/download"],
@@ -2299,8 +2478,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasm-encoder-0.245.1",
+        read_manifest = False,
         sha256 = "3f9dca005e69bf015e45577e415b9af8c67e8ee3c0e38b5b0add5aa92581ed5c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasm-encoder/0.245.1/download"],
@@ -2309,8 +2489,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wasmparser-0.245.1",
+        read_manifest = False,
         sha256 = "4f08c9adee0428b7bddf3890fc27e015ac4b761cc608c822667102b8bfd6995e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasmparser/0.245.1/download"],
@@ -2319,8 +2500,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__webpki-roots-1.0.3",
+        read_manifest = False,
         sha256 = "32b130c0d2d49f8b6889abc456e795e82525204f27c42cf767cf0d7734e089b8",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/webpki-roots/1.0.3/download"],
@@ -2329,8 +2511,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__winapi-util-0.1.11",
+        read_manifest = False,
         sha256 = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/winapi-util/0.1.11/download"],
@@ -2339,8 +2522,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-core-0.62.2",
+        read_manifest = False,
         sha256 = "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-core/0.62.2/download"],
@@ -2349,8 +2533,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-implement-0.60.2",
+        read_manifest = False,
         sha256 = "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-implement/0.60.2/download"],
@@ -2359,8 +2544,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-interface-0.59.3",
+        read_manifest = False,
         sha256 = "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-interface/0.59.3/download"],
@@ -2369,8 +2555,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-link-0.2.1",
+        read_manifest = False,
         sha256 = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-link/0.2.1/download"],
@@ -2379,8 +2566,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-result-0.4.1",
+        read_manifest = False,
         sha256 = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-result/0.4.1/download"],
@@ -2389,8 +2577,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-strings-0.5.1",
+        read_manifest = False,
         sha256 = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-strings/0.5.1/download"],
@@ -2399,8 +2588,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-sys-0.52.0",
+        read_manifest = False,
         sha256 = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-sys/0.52.0/download"],
@@ -2409,8 +2599,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-sys-0.60.2",
+        read_manifest = False,
         sha256 = "f2f500e4d28234f72040990ec9d39e3a6b950f9f22d3dba18416c35882612bcb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-sys/0.60.2/download"],
@@ -2419,8 +2610,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-sys-0.61.2",
+        read_manifest = False,
         sha256 = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-sys/0.61.2/download"],
@@ -2429,8 +2621,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-targets-0.52.6",
+        read_manifest = False,
         sha256 = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-targets/0.52.6/download"],
@@ -2439,8 +2632,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows-targets-0.53.5",
+        read_manifest = False,
         sha256 = "4945f9f551b88e0d65f3db0bc25c33b8acea4d9e41163edf90dcd0b19f9069f3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-targets/0.53.5/download"],
@@ -2449,8 +2643,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_aarch64_gnullvm-0.52.6",
+        read_manifest = False,
         sha256 = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_aarch64_gnullvm/0.52.6/download"],
@@ -2459,8 +2654,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_aarch64_gnullvm-0.53.1",
+        read_manifest = False,
         sha256 = "a9d8416fa8b42f5c947f8482c43e7d89e73a173cead56d044f6a56104a6d1b53",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_aarch64_gnullvm/0.53.1/download"],
@@ -2469,8 +2665,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_aarch64_msvc-0.52.6",
+        read_manifest = False,
         sha256 = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_aarch64_msvc/0.52.6/download"],
@@ -2479,8 +2676,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_aarch64_msvc-0.53.1",
+        read_manifest = False,
         sha256 = "b9d782e804c2f632e395708e99a94275910eb9100b2114651e04744e9b125006",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_aarch64_msvc/0.53.1/download"],
@@ -2489,8 +2687,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_i686_gnu-0.52.6",
+        read_manifest = False,
         sha256 = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_i686_gnu/0.52.6/download"],
@@ -2499,8 +2698,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_i686_gnu-0.53.1",
+        read_manifest = False,
         sha256 = "960e6da069d81e09becb0ca57a65220ddff016ff2d6af6a223cf372a506593a3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_i686_gnu/0.53.1/download"],
@@ -2509,8 +2709,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_i686_gnullvm-0.52.6",
+        read_manifest = False,
         sha256 = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_i686_gnullvm/0.52.6/download"],
@@ -2519,8 +2720,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_i686_gnullvm-0.53.1",
+        read_manifest = False,
         sha256 = "fa7359d10048f68ab8b09fa71c3daccfb0e9b559aed648a8f95469c27057180c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_i686_gnullvm/0.53.1/download"],
@@ -2529,8 +2731,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_i686_msvc-0.52.6",
+        read_manifest = False,
         sha256 = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_i686_msvc/0.52.6/download"],
@@ -2539,8 +2742,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_i686_msvc-0.53.1",
+        read_manifest = False,
         sha256 = "1e7ac75179f18232fe9c285163565a57ef8d3c89254a30685b57d83a38d326c2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_i686_msvc/0.53.1/download"],
@@ -2549,8 +2753,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_x86_64_gnu-0.52.6",
+        read_manifest = False,
         sha256 = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_x86_64_gnu/0.52.6/download"],
@@ -2559,8 +2764,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_x86_64_gnu-0.53.1",
+        read_manifest = False,
         sha256 = "9c3842cdd74a865a8066ab39c8a7a473c0778a3f29370b5fd6b4b9aa7df4a499",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_x86_64_gnu/0.53.1/download"],
@@ -2569,8 +2775,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_x86_64_gnullvm-0.52.6",
+        read_manifest = False,
         sha256 = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_x86_64_gnullvm/0.52.6/download"],
@@ -2579,8 +2786,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_x86_64_gnullvm-0.53.1",
+        read_manifest = False,
         sha256 = "0ffa179e2d07eee8ad8f57493436566c7cc30ac536a3379fdf008f47f6bb7ae1",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_x86_64_gnullvm/0.53.1/download"],
@@ -2589,8 +2797,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_x86_64_msvc-0.52.6",
+        read_manifest = False,
         sha256 = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_x86_64_msvc/0.52.6/download"],
@@ -2599,8 +2808,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__windows_x86_64_msvc-0.53.1",
+        read_manifest = False,
         sha256 = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows_x86_64_msvc/0.53.1/download"],
@@ -2609,8 +2819,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__wit-bindgen-0.46.0",
+        read_manifest = False,
         sha256 = "f17a85883d4e6d00e8a97c586de764dabcc06133f7f1d55dce5cdc070ad7fe59",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wit-bindgen/0.46.0/download"],
@@ -2619,8 +2830,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__writeable-0.6.1",
+        read_manifest = False,
         sha256 = "ea2f10b9bb0928dfb1b42b65e1f9e36f7f54dbdf08457afefb38afcdec4fa2bb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/writeable/0.6.1/download"],
@@ -2629,8 +2841,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__yoke-0.8.0",
+        read_manifest = False,
         sha256 = "5f41bb01b8226ef4bfd589436a297c53d118f65921786300e427be8d487695cc",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/yoke/0.8.0/download"],
@@ -2639,8 +2852,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__yoke-derive-0.8.0",
+        read_manifest = False,
         sha256 = "38da3c9736e16c5d3c8c597a9aaa5d1fa565d0532ae05e27c24aa62fb32c0ab6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/yoke-derive/0.8.0/download"],
@@ -2649,8 +2863,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerocopy-0.8.27",
+        read_manifest = False,
         sha256 = "0894878a5fa3edfd6da3f88c4805f4c8558e2b996227a3d864f47fe11e38282c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerocopy/0.8.27/download"],
@@ -2659,8 +2874,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerocopy-derive-0.8.27",
+        read_manifest = False,
         sha256 = "88d2b8d9c68ad2b9e4340d7832716a4d21a22a1154777ad56ea55c51a9cf3831",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerocopy-derive/0.8.27/download"],
@@ -2669,8 +2885,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerofrom-0.1.6",
+        read_manifest = False,
         sha256 = "50cc42e0333e05660c3587f3bf9d0478688e15d870fab3346451ce7f8c9fbea5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerofrom/0.1.6/download"],
@@ -2679,8 +2896,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerofrom-derive-0.1.6",
+        read_manifest = False,
         sha256 = "d71e5d6e06ab090c67b5e44993ec16b72dcbaabc526db883a360057678b48502",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerofrom-derive/0.1.6/download"],
@@ -2689,8 +2907,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zeroize-1.8.2",
+        read_manifest = False,
         sha256 = "b97154e67e32c85465826e8bcc1c59429aaaf107c1e4a9e53c8d8ccd5eff88d0",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zeroize/1.8.2/download"],
@@ -2699,8 +2918,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerotrie-0.2.2",
+        read_manifest = False,
         sha256 = "36f0bbd478583f79edad978b407914f61b2972f5af6fa089686016be8f9af595",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerotrie/0.2.2/download"],
@@ -2709,8 +2929,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerovec-0.11.4",
+        read_manifest = False,
         sha256 = "e7aa2bd55086f1ab526693ecbe444205da57e25f4489879da80635a46d90e73b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerovec/0.11.4/download"],
@@ -2719,8 +2940,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rrwbd__zerovec-derive-0.11.1",
+        read_manifest = False,
         sha256 = "5b96237efa0c878c64bd89c436f661be4e46b2f3eff1ebb976f7ef2321d2f58f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zerovec-derive/0.11.1/download"],
