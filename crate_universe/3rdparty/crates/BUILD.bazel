@@ -172,15 +172,15 @@ alias(
 )
 
 alias(
-    name = "crates-index-3.7.0",
-    actual = "@cui__crates-index-3.7.0//:crates_index",
-    deprecation = "root aliases are deprecated, use `@cui//crates-index-3.7.0` instead.",
+    name = "crates-index-4.0.2",
+    actual = "@cui__crates-index-4.0.2//:crates_index",
+    deprecation = "root aliases are deprecated, use `@cui//crates-index-4.0.2` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "crates-index",
-    actual = "@cui__crates-index-3.7.0//:crates_index",
+    actual = "@cui__crates-index-4.0.2//:crates_index",
     deprecation = "root aliases are deprecated, use `@cui//crates-index` instead.",
     tags = ["manual"],
 )
@@ -270,15 +270,15 @@ alias(
 )
 
 alias(
-    name = "once_cell-1.21.3",
-    actual = "@cui__once_cell-1.21.3//:once_cell",
-    deprecation = "root aliases are deprecated, use `@cui//once_cell-1.21.3` instead.",
+    name = "once_cell-1.21.4",
+    actual = "@cui__once_cell-1.21.4//:once_cell",
+    deprecation = "root aliases are deprecated, use `@cui//once_cell-1.21.4` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "once_cell",
-    actual = "@cui__once_cell-1.21.3//:once_cell",
+    actual = "@cui__once_cell-1.21.4//:once_cell",
     deprecation = "root aliases are deprecated, use `@cui//once_cell` instead.",
     tags = ["manual"],
 )
@@ -410,15 +410,15 @@ alias(
 )
 
 alias(
-    name = "tempfile-3.19.1",
-    actual = "@cui__tempfile-3.19.1//:tempfile",
-    deprecation = "root aliases are deprecated, use `@cui//tempfile-3.19.1` instead.",
+    name = "tempfile-3.27.0",
+    actual = "@cui__tempfile-3.27.0//:tempfile",
+    deprecation = "root aliases are deprecated, use `@cui//tempfile-3.27.0` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "tempfile",
-    actual = "@cui__tempfile-3.19.1//:tempfile",
+    actual = "@cui__tempfile-3.27.0//:tempfile",
     deprecation = "root aliases are deprecated, use `@cui//tempfile` instead.",
     tags = ["manual"],
 )

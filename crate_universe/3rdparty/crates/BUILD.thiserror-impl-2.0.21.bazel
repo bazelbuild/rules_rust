@@ -111,6 +111,6 @@ rust_proc_macro(
     deps = [
         "@cui__proc-macro2-1.0.107//:proc_macro2",
         "@cui__quote-1.0.47//:quote",
-        "@cui__syn-3.0.3//:syn",
+        "@cui__syn-3.0.10//:syn",
     ],
 )

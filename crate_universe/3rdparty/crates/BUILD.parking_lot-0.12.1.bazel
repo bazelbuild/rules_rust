@@ -34,9 +34,6 @@ rust_library(
             "WORKSPACE.bazel",
         ],
     ),
-    crate_features = [
-        "default",
-    ],
     crate_root = "src/lib.rs",
     edition = "2018",
     rustc_env_files = [
@@ -112,7 +109,7 @@ rust_library(
     }),
     version = "0.12.1",
     deps = [
-        "@cui__lock_api-0.4.11//:lock_api",
-        "@cui__parking_lot_core-0.9.9//:parking_lot_core",
+        "@cui__lock_api-0.4.14//:lock_api",
+        "@cui__parking_lot_core-0.9.12//:parking_lot_core",
     ],
 )
