@@ -508,7 +508,7 @@ Whether to have one depends on where the module is used:
 | A module other modules depend on | Required. Consumers use it as it is and cannot regenerate it. |
 | Bazel without facts (Bazel 7), also when testing against several Bazel versions | Set it. Without one dependencies are resolved on every evaluation of the extension. |
 | `crates_repository` under `WORKSPACE` | Set it, for the same reason. |
-| A root module only built with a Bazel which has facts | Leave it out. The same content is kept in `MODULE.bazel.lock`, and there is one file fewer to commit. |
+| A root module only built with a Bazel which has facts | Leave it out. The same content is kept in `MODULE.bazel.lock`, a line per crate, and there is one file fewer to commit. |
 
 The file is generated. Never edit it by hand, a lockfile whose content does not match its
 checksum is an error.
@@ -926,11 +926,7 @@ def _generate_hub_and_spokes(
         # facts, which Bazel persists in `MODULE.bazel.lock`, so it is only
         # redone when its inputs change.
         lockfile = tag_path.get_child("cargo-bazel-lock.json")
-        cached = module_ctx.facts.get(cfg.name)
-        if type(cached) != "string":
-            # A fact another version of the rules wrote in another shape, or
-            # none; the repository is resolved again and the fact replaced.
-            cached = None
+        cached = _lockfile_of_fact(module_ctx.facts.get(cfg.name))
         module_ctx.file(lockfile, cached or "")
         record_fact = True
         repin = not cached or determine_repin(
@@ -1144,10 +1140,7 @@ def _generate_hub_and_spokes(
         checksum = json.decode(module_ctx.read(lockfile, watch = "no")).get("checksum")
 
     return struct(
-        # Bazel limits a fact's nesting to seven levels and drops its nulls, so
-        # the lockfile is kept as text, compacted: the whitespace of the file
-        # form is for reading a checked-in lockfile.
-        fact = json.encode(json.decode(module_ctx.read(lockfile))) if record_fact else None,
+        fact = _fact_of_lockfile(module_ctx.read(lockfile)) if record_fact else None,
         checksum = checksum,
         unused_annotations = json.decode(module_ctx.read(unused_annotations_output_file)),
     )
@@ -1338,6 +1331,58 @@ def _new_resolving_cargo_bazel_fn(module_ctx, generator, host_triple, cfg, host_
         )
 
     return _new
+
+def _fact_of_lockfile(content):
+    """The fact a lockfile is kept as in `MODULE.bazel.lock`.
+
+    Bazel limits a fact's nesting to seven levels and drops its nulls, so the
+    lockfile cannot be kept as it is, and as one string it would be a single
+    line of the whole resolution, which no diff shows and any two changes to
+    the dependencies conflict on. Each entry of a top-level map or list, a
+    crate above all, is a string of its own instead, compacted, which Bazel
+    writes on a line of its own.
+
+    Args:
+        content (str): The content of a `cargo-bazel-lock.json`.
+
+    Returns:
+        dict: The fact.
+    """
+    fact = {}
+    for key, value in json.decode(content).items():
+        if type(value) == "dict":
+            fact[key] = {name: json.encode(entry) for name, entry in value.items()}
+        elif type(value) == "list":
+            fact[key] = [json.encode(entry) for entry in value]
+        elif value != None:
+            fact[key] = value
+    return fact
+
+def _lockfile_of_fact(fact):
+    """The content of the lockfile a fact was made from, see `_fact_of_lockfile`.
+
+    Args:
+        fact (dict): A fact of this extension, or None.
+
+    Returns:
+        str: The content of a `cargo-bazel-lock.json`, or None for a fact
+            another version of the rules wrote in another shape, or none. The
+            repository is then resolved again and the fact replaced.
+    """
+    if type(fact) == "string":
+        # The whole lockfile as one string, as rules_rust 0.76.0 wrote it.
+        return fact
+    if type(fact) != "dict":
+        return None
+    lockfile = {}
+    for key, value in fact.items():
+        if type(value) == "dict":
+            lockfile[key] = {name: json.decode(entry) for name, entry in value.items()}
+        elif type(value) == "list":
+            lockfile[key] = [json.decode(entry) for entry in value]
+        else:
+            lockfile[key] = value
+    return json.encode(lockfile)
 
 def _update_annotations(store, crate, version, triples, annotation_select_dict):
     """Insert build-script data/env for each target triple if keys exist."""
