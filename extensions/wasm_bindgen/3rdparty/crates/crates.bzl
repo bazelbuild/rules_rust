@@ -1731,6 +1731,12 @@ def crate_repositories():
     maybe(
         http_archive,
         name = "rrwbd__ring-0.17.14",
+        patch_args = [
+            "-p1",
+        ],
+        patches = [
+            "@rules_rust_wasm_bindgen//3rdparty/patches:ring-0.17.14.patch",
+        ],
         sha256 = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ring/0.17.14/download"],
