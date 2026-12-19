@@ -1,0 +1,8 @@
+load(":crate_archive_test.bzl", "crate_archive_test_suite")
+
+exports_files(
+    ["cargo_lock.patch"],
+    visibility = ["//crate_universe/private:__pkg__"],
+)
+
+crate_archive_test_suite(name = "crate_archive_test_suite")
