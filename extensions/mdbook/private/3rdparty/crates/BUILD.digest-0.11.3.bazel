@@ -118,7 +118,7 @@ rust_library(
     }),
     version = "0.11.3",
     deps = [
-        "@rmdbi__block-buffer-0.12.2//:block_buffer",
+        "@rmdbi__block-buffer-0.12.3//:block_buffer",
         "@rmdbi__const-oid-0.10.3//:const_oid",
         "@rmdbi__crypto-common-0.2.2//:crypto_common",
     ],

@@ -628,12 +628,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__block-buffer-0.12.2",
-        sha256 = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7",
+        name = "rmdbi__block-buffer-0.12.3",
+        sha256 = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/block-buffer/0.12.2/download"],
-        strip_prefix = "block-buffer-0.12.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.block-buffer-0.12.2.bazel"),
+        urls = ["https://static.crates.io/crates/block-buffer/0.12.3/download"],
+        strip_prefix = "block-buffer-0.12.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.block-buffer-0.12.3.bazel"),
     )
 
     maybe(
@@ -658,12 +658,12 @@ def crate_repositories():
 
     maybe(
         http_archive,
-        name = "rmdbi__cc-1.14.0",
-        sha256 = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9",
+        name = "rmdbi__cc-1.15.0",
+        sha256 = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/cc/1.14.0/download"],
-        strip_prefix = "cc-1.14.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.cc-1.14.0.bazel"),
+        urls = ["https://static.crates.io/crates/cc/1.15.0/download"],
+        strip_prefix = "cc-1.15.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.cc-1.15.0.bazel"),
     )
 
     maybe(

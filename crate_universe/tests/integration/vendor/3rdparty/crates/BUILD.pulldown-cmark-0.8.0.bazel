@@ -80,6 +80,7 @@ rust_library(
         "@rules_rust//rust/platform:powerpc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv32imac-unknown-none-elf": [],
         "@rules_rust//rust/platform:riscv32imc-unknown-none-elf": [],
+        "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu": [],
         "@rules_rust//rust/platform:riscv64gc-unknown-none-elf": [],
         "@rules_rust//rust/platform:s390x-unknown-linux-gnu": [],
@@ -112,9 +113,9 @@ rust_library(
     }),
     version = "0.8.0",
     deps = [
+        ":build_script_build",
         "@crates_vendor__bitflags-1.3.2//:bitflags",
         "@crates_vendor__memchr-2.4.1//:memchr",
-        "@crates_vendor__pulldown-cmark-0.8.0//:build_script_build",
         "@crates_vendor__unicase-2.6.0//:unicase",
     ],
 )
@@ -125,6 +126,9 @@ cargo_build_script(
         include = ["**/*.rs"],
         allow_empty = True,
     ),
+    build_script_env_files = [
+        ":cargo_toml_env_vars",
+    ],
     compile_data = glob(
         include = ["**"],
         allow_empty = True,
