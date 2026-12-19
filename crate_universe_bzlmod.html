@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-10314d1b.js";
+            window.path_to_searchindex_js = "searchindex-e19e1d9d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -604,7 +604,7 @@ Whether to have one depends on where the module is used:</p>
 <tr><td>A module other modules depend on</td><td>Required. Consumers use it as it is and cannot regenerate it.</td></tr>
 <tr><td>Bazel without facts (Bazel 7), also when testing against several Bazel versions</td><td>Set it. Without one dependencies are resolved on every evaluation of the extension.</td></tr>
 <tr><td><code>crates_repository</code> under <code>WORKSPACE</code></td><td>Set it, for the same reason.</td></tr>
-<tr><td>A root module only built with a Bazel which has facts</td><td>Leave it out. The same content is kept in <code>MODULE.bazel.lock</code>, and there is one file fewer to commit.</td></tr>
+<tr><td>A root module only built with a Bazel which has facts</td><td>Leave it out. The same content is kept in <code>MODULE.bazel.lock</code>, a line per crate, and there is one file fewer to commit.</td></tr>
 </tbody>
 </table>
 </div>
