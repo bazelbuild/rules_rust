@@ -64,8 +64,9 @@ fn crate_purl(name: &str, version: &semver::Version) -> String {
 const EXTRACTED_PACKAGE_ENV: &str = ":cargo_toml_env_vars";
 
 /// The env file a registry crate's repository writes when it is fetched, see
-/// `crate_archive` in `crate_universe/private/crate_archive.bzl`. It has a
-/// package of its own so that no glob of the crate's sources picks it up.
+/// `crate_archive` (with `read_manifest = True`) in
+/// `crate_universe/private/crate_archive.bzl`. It has a package of its own so
+/// that no glob of the crate's sources picks it up.
 const FETCHED_PACKAGE_ENV: &str = "//cargo_manifest:env";
 
 /// The `.bzl` file the same repository writes, whose `LICENSE_FILE` is the
@@ -674,10 +675,12 @@ impl Renderer {
         }
     }
 
-    /// Whether the repository of `krate` is a `crate_archive`, which reads the
-    /// crate's manifest when the crate is fetched: a registry crate of a
-    /// build which declares its repositories so. Crates vendored with their
-    /// sources are not fetched at all.
+    /// Whether the build expects `krate`'s repository to read its manifest when
+    /// fetched. Assumes the repository declaration emits
+    /// `crate_archive(read_manifest = True)` (as the `crate` extension does
+    /// when `generate_cargo_toml_env_vars` or `generate_rules_license_metadata`
+    /// is enabled); `repo_http.j2` hardcodes `read_manifest = False`. Crates
+    /// vendored with their sources are not fetched at all.
     fn reads_manifest_when_fetched(&self, krate: &CrateContext) -> bool {
         self.config.package_env == PackageEnvSource::Repository
             && self.config.vendor_mode != Some(VendorMode::Local)
@@ -2223,6 +2226,144 @@ mod test {
         let crates_module = output.get(&PathBuf::from("crates.bzl")).unwrap();
         assert!(crates_module.contains("def crate_edition("));
         assert!(crates_module.contains(r#""mock_crate": "2021","#));
+    }
+
+    #[test]
+    fn crates_vendor_remote_and_crates_repository_use_crate_archive() {
+        let mut context = Context::default();
+        let make_crate = |name: &str, repository: SourceAnnotation| CrateContext {
+            name: name.to_owned(),
+            version: VERSION_ZERO_ONE_ZERO,
+            package_url: None,
+            repository: Some(repository),
+            targets: BTreeSet::from([Rule::Library(TargetAttributes {
+                crate_name: name.to_owned(),
+                ..mock_target_attributes()
+            })]),
+            library_target_name: None,
+            common_attrs: CommonAttributes::default(),
+            build_script_attrs: None,
+            license: None,
+            license_ids: BTreeSet::default(),
+            license_file: None,
+            package_env: None,
+            additive_build_file_content: None,
+            disable_pipelining: false,
+            extra_aliased_targets: BTreeMap::default(),
+            alias_rule: None,
+            override_targets: BTreeMap::default(),
+            package_metadata: None,
+        };
+
+        let patched_id = CrateId::new("mock_crate".to_owned(), VERSION_ZERO_ONE_ZERO);
+        context.crates.insert(
+            patched_id.clone(),
+            make_crate(
+                &patched_id.name,
+                SourceAnnotation::Http {
+                    url: "https://static.crates.io/crates/mock_crate/0.1.0/download".to_owned(),
+                    sha256: Some(
+                        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                            .to_owned(),
+                    ),
+                    patch_args: Some(vec!["--fuzz=3".to_owned()]),
+                    patch_tool: Some("patch".to_owned()),
+                    patches: Some(BTreeSet::from(["//:fix.patch".to_owned()])),
+                },
+            ),
+        );
+
+        let unpatched_id = CrateId::new("unpatched_crate".to_owned(), VERSION_ZERO_ONE_ZERO);
+        context.crates.insert(
+            unpatched_id.clone(),
+            make_crate(
+                &unpatched_id.name,
+                SourceAnnotation::Http {
+                    url: "https://static.crates.io/crates/unpatched_crate/0.1.0/download"
+                        .to_owned(),
+                    sha256: None,
+                    patch_args: None,
+                    patch_tool: None,
+                    patches: None,
+                },
+            ),
+        );
+
+        let expected_load = concat!(
+            r#"load("@rules_rust//crate_universe:defs.bzl", "#,
+            r#""crate_archive", "crates_vendor_remote_repository", "local_crate_mirror")"#,
+        );
+        let expected_patched = indoc! {r#"
+            maybe(
+                crate_archive,
+                name = "test_rendering__mock_crate-0.1.0",
+                read_manifest = False,
+                patch_args = [
+                    "--fuzz=3",
+                ],
+                patch_tool = "patch",
+                patches = [
+                    "//:fix.patch",
+                ],
+                sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                type = "tar.gz",
+                urls = ["https://static.crates.io/crates/mock_crate/0.1.0/download"],
+                strip_prefix = "mock_crate-0.1.0",
+                build_file = Label("//:BUILD.mock_crate-0.1.0.bazel"),
+            )
+        "#};
+        let expected_unpatched = indoc! {r#"
+            maybe(
+                crate_archive,
+                name = "test_rendering__unpatched_crate-0.1.0",
+                read_manifest = False,
+                type = "tar.gz",
+                urls = ["https://static.crates.io/crates/unpatched_crate/0.1.0/download"],
+                strip_prefix = "unpatched_crate-0.1.0",
+                build_file = Label("//:BUILD.unpatched_crate-0.1.0.bazel"),
+            )
+        "#};
+
+        for vendor_mode in [Some(VendorMode::Remote), None] {
+            let renderer = Renderer::new(
+                mock_render_config(vendor_mode),
+                mock_supported_platform_triples(),
+            );
+            let output = renderer.render(&context, None).unwrap();
+            let crates_module = output.get(&PathBuf::from("crates.bzl")).unwrap();
+
+            assert!(
+                crates_module.contains(expected_load),
+                "vendor_mode={vendor_mode:?}:\n{crates_module}"
+            );
+            for expected_repo in [expected_patched, expected_unpatched] {
+                let indented = format!("    {}", expected_repo.trim_end().replace('\n', "\n    "));
+                assert!(
+                    crates_module.contains(&indented),
+                    "vendor_mode={vendor_mode:?}:\n{crates_module}"
+                );
+            }
+            assert!(
+                !crates_module.contains("http_archive"),
+                "vendor_mode={vendor_mode:?}:\n{crates_module}"
+            );
+        }
+
+        let local_renderer = Renderer::new(
+            mock_render_config(Some(VendorMode::Local)),
+            mock_supported_platform_triples(),
+        );
+        let local_output = local_renderer.render(&context, None).unwrap();
+        let local_crates_module = local_output.get(&PathBuf::from("crates.bzl")).unwrap();
+        assert!(
+            !local_crates_module.contains("def crate_repositories():"),
+            "{local_crates_module}"
+        );
+        assert!(
+            !local_crates_module.contains("crate_archive,")
+                && !local_crates_module.contains("crate_archive("),
+            "{local_crates_module}"
+        );
     }
 
     #[test]
