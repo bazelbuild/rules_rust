@@ -1,6 +1,6 @@
 """The `crate_archive` repository rule: the sources of a crate from a registry."""
 
-load("@bazel_tools//tools/build_defs/repo:cache.bzl", "get_default_canonical_id")
+load("@bazel_tools//tools/build_defs/repo:cache.bzl", "DEFAULT_CANONICAL_ID_ENV", "get_default_canonical_id")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth", "patch", "workspace_and_buildfile")
 load("//crate_universe/private:generator.bzl", "host_cargo_bazel")
 
@@ -81,9 +81,10 @@ crate_archive = repository_rule(
 This is a private implementation detail of crate_universe, and should not be relied on in manually written code.
 
 Downloads a crate from a registry as `http_archive` does, with the attributes of `http_archive` that
-crate_universe uses, and then reads the crate's manifest, with the `cargo-bazel` binary the `crate`
-extension already runs. Two things come out of it, into the `//cargo_manifest` package of the
-repository, and neither has to be recorded in a lockfile:
+crate_universe uses, and then reads the crate's manifest when `read_manifest` is `True` (the
+default), with the `cargo-bazel` binary the `crate` extension already runs. Two things come out of
+it, into the `//cargo_manifest` package of the repository, and neither has to be recorded in a
+lockfile:
 
 * `//cargo_manifest:env`, the `CARGO_PKG_*` variables Cargo sets from the `[package]` table when it
   compiles a crate. They are the same in every configuration, so they are written once here rather
@@ -95,6 +96,7 @@ A manifest published to a registry defines every value itself, which one from gi
 not; those crates have what they need recorded in the lockfile instead.
 """,
     implementation = _crate_archive_impl,
+    environ = [DEFAULT_CANONICAL_ID_ENV],
     attrs = {
         "auth_patterns": attr.string_dict(
             doc = "See [http_archive.auth_patterns](https://bazel.build/rules/lib/repo/http#http_archive-auth_patterns).",
@@ -123,6 +125,10 @@ not; those crates have what they need recorded in the lockfile instead.
         ),
         "patch_cmds_win": attr.string_list(
             doc = "See [http_archive.patch_cmds_win](https://bazel.build/rules/lib/repo/http#http_archive-patch_cmds_win).",
+        ),
+        "patch_strip": attr.int(
+            doc = "See [http_archive.patch_strip](https://bazel.build/rules/lib/repo/http#http_archive-patch_strip).",
+            default = 0,
         ),
         "patch_tool": attr.string(
             doc = "See [http_archive.patch_tool](https://bazel.build/rules/lib/repo/http#http_archive-patch_tool).",
