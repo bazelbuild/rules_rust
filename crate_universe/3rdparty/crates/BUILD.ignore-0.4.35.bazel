@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "regex_automata",
+    name = "ignore",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -34,32 +34,8 @@ rust_library(
             "WORKSPACE.bazel",
         ],
     ),
-    crate_features = [
-        "alloc",
-        "dfa-onepass",
-        "hybrid",
-        "meta",
-        "nfa-backtrack",
-        "nfa-pikevm",
-        "nfa-thompson",
-        "perf-inline",
-        "perf-literal",
-        "perf-literal-multisubstring",
-        "perf-literal-substring",
-        "std",
-        "syntax",
-        "unicode",
-        "unicode-age",
-        "unicode-bool",
-        "unicode-case",
-        "unicode-gencat",
-        "unicode-perl",
-        "unicode-script",
-        "unicode-segment",
-        "unicode-word-boundary",
-    ],
     crate_root = "src/lib.rs",
-    edition = "2021",
+    edition = "2024",
     rustc_env_files = [
         ":cargo_toml_env_vars",
     ],
@@ -68,7 +44,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=regex-automata",
+        "crate-name=ignore",
         "manual",
         "noclippy",
         "norustfmt",
@@ -131,10 +107,25 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.4.8",
+    version = "0.4.35",
     deps = [
-        "@cui__aho-corasick-1.0.2//:aho_corasick",
+        "@cui__crossbeam-deque-0.8.8//:crossbeam_deque",
+        "@cui__globset-0.4.22//:globset",
+        "@cui__log-0.4.35//:log",
         "@cui__memchr-2.8.3//:memchr",
-        "@cui__regex-syntax-0.8.5//:regex_syntax",
-    ],
+        "@cui__regex-automata-0.4.19//:regex_automata",
+        "@cui__same-file-1.0.6//:same_file",
+        "@cui__walkdir-2.5.0//:walkdir",
+    ] + select({
+        "@rules_rust//rust/platform:aarch64-pc-windows-msvc": [
+            "@cui__winapi-util-0.1.5//:winapi_util",  # cfg(windows)
+        ],
+        "@rules_rust//rust/platform:i686-pc-windows-msvc": [
+            "@cui__winapi-util-0.1.5//:winapi_util",  # cfg(windows)
+        ],
+        "@rules_rust//rust/platform:x86_64-pc-windows-msvc": [
+            "@cui__winapi-util-0.1.5//:winapi_util",  # cfg(windows)
+        ],
+        "//conditions:default": [],
+    }),
 )

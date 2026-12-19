@@ -126,6 +126,6 @@ rust_library(
         "@cui__serde-untagged-0.1.9//:serde_untagged",
         "@cui__toml-1.2.1-spec-1.1.0//:toml",
         "@cui__tracing-0.1.44//:tracing",
-        "@cui__url-2.5.8//:url",
+        "@cui__url-2.5.9//:url",
     ],
 )

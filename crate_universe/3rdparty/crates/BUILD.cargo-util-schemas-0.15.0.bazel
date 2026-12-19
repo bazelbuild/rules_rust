@@ -117,6 +117,6 @@ rust_library(
         "@cui__thiserror-2.0.21//:thiserror",
         "@cui__toml-1.2.1-spec-1.1.0//:toml",
         "@cui__unicode-ident-1.0.27//:unicode_ident",
-        "@cui__url-2.5.8//:url",
+        "@cui__url-2.5.9//:url",
     ],
 )
