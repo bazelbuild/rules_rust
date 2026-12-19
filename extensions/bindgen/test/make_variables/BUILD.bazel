@@ -1,4 +1,8 @@
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+
+# `genrule.toolchains` only accepts a `toolchain_type` from Bazel 8.3.0.
+_COMPATIBLE_WITH = [] if bazel_features.toolchains.genrule_accepts_toolchain_types else ["@platforms//:incompatible"]
 
 # A `toolchain_type` in `toolchains` resolves to the registered
 # `rust_bindgen_toolchain`, whose Make variables expand here.
@@ -11,10 +15,12 @@ echo 'BINDGEN_RLOCATIONPATH=$(BINDGEN_RLOCATIONPATH)' >> $@
 echo 'CLANG=$(CLANG)' >> $@
 echo 'CLANG_RLOCATIONPATH=$(CLANG_RLOCATIONPATH)' >> $@
 """,
+    target_compatible_with = _COMPATIBLE_WITH,
     toolchains = ["//:toolchain_type"],
 )
 
 build_test(
     name = "make_variables_test",
+    target_compatible_with = _COMPATIBLE_WITH,
     targets = [":make_variables"],
 )
