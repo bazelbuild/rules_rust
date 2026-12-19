@@ -1,7 +1,9 @@
 """End to end tests for rust toolchains."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_library", "rust_shared_library")
 load("//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain")
 
@@ -11,89 +13,48 @@ CONFIG_FLAG = "after"
 CRATE_FLAGS = {"cdylib": ["cdylib_flag"], "rlib": ["rlib_flag"]}
 TARGET_FLAG = "-Ccodegen-units=1"
 
-def _toolchain_adds_rustc_flags_impl(ctx, crate_type):
-    """ Tests adding extra_rustc_flags on the toolchain, asserts that:
+_EXTRA_FLAGS_CONFIG_SETTINGS = {
+    str(Label("//rust/settings:extra_rustc_flags")): [CONFIG_FLAG],
+    str(Label("//rust/settings:toolchain_generated_sysroot")): True,
+}
 
+def _toolchain_adds_rustc_flags_impl(env, target):
+    """Tests adding extra_rustc_flags on the toolchain.
+
+    Asserts that:
     - extra_rustc_flags added by the toolchain are applied BEFORE flags added by a config on the commandline
     - The exec flags from the toolchain don't go on the commandline for a non-exec target
     - crate type rustc flags are added
     - target specific rustc flags are added AFTER the crate type rustc flags
+
+    Args:
+        env: Test environment.
+        target: Target under test.
     """
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
+    crate_type = env.ctx.attr.crate_type
     action = target[DepActionsInfo].actions[0]
+    action_subject = env.expect.that_action(action)
 
-    asserts.equals(env, "Rustc", action.mnemonic)
+    action_subject.mnemonic().equals("Rustc")
+    env.expect.that_collection(action.argv[-3:]).contains_exactly([
+        TOOLCHAIN_FLAG,
+        CONFIG_FLAG,
+        TARGET_FLAG,
+    ]).in_order()
+    env.expect.that_str(action.argv[-4]).equals(CRATE_FLAGS[crate_type][0])
 
-    asserts.true(
-        env,
-        action.argv[-3:] == [TOOLCHAIN_FLAG, CONFIG_FLAG, TARGET_FLAG],
-        "Unexpected rustc flags: {}\nShould have ended with: {}".format(
-            action.argv,
-            [TOOLCHAIN_FLAG, CONFIG_FLAG, TARGET_FLAG],
-        ),
-    )
-
-    asserts.true(
-        env,
-        action.argv[-4] == CRATE_FLAGS[crate_type][0],
-        "Unexpected rustc flags: {}\nShould have contained: {}".format(
-            action.argv,
-            CRATE_FLAGS["rlib"],
-        ),
-    )
-
-    for type in CRATE_FLAGS.keys():
-        if type == crate_type:
+    for other_type in CRATE_FLAGS.keys():
+        if other_type == crate_type:
             continue
-        asserts.false(
-            env,
-            CRATE_FLAGS[type][0] in action.argv,
-            "Unexpected rustc flags: {}\nShould not contain: {}".format(
-                action.argv,
-                CRATE_FLAGS[type],
-            ),
-        )
+        action_subject.not_contains_arg(CRATE_FLAGS[other_type][0])
 
-    asserts.true(
-        env,
-        EXEC_TOOLCHAIN_FLAG not in action.argv,
-        "Found exec toolchain flag ({}) in rustc flags: {}".format(EXEC_TOOLCHAIN_FLAG, action.argv),
+    action_subject.not_contains_arg(EXEC_TOOLCHAIN_FLAG)
+    action_subject.argv().contains_predicate(
+        matching.all(
+            matching.str_startswith("--sysroot"),
+            matching.str_endswith("test/toolchain/rust_extra_flags_toolchain"),
+        ),
     )
-
-    found_sysroot = False
-    for arg in action.argv:
-        if arg.startswith("--sysroot") and arg.endswith("test/toolchain/rust_extra_flags_toolchain"):
-            found_sysroot = True
-    asserts.true(
-        env,
-        found_sysroot,
-        "Missing --sysroot flag or --sysroot does not point to correct sysroot directory",
-    )
-
-    return analysistest.end(env)
-
-def _toolchain_adds_rustc_flags_lib_impl(ctx):
-    return _toolchain_adds_rustc_flags_impl(ctx, "rlib")
-
-def _toolchain_adds_rustc_flags_shared_lib_impl(ctx):
-    return _toolchain_adds_rustc_flags_impl(ctx, "cdylib")
-
-toolchain_adds_rustc_flags_lib_test = analysistest.make(
-    _toolchain_adds_rustc_flags_lib_impl,
-    config_settings = {
-        str(Label("//rust/settings:extra_rustc_flags")): [CONFIG_FLAG],
-        str(Label("//rust/settings:toolchain_generated_sysroot")): True,
-    },
-)
-
-toolchain_adds_rustc_flags_shared_lib_test = analysistest.make(
-    _toolchain_adds_rustc_flags_shared_lib_impl,
-    config_settings = {
-        str(Label("//rust/settings:extra_rustc_flags")): [CONFIG_FLAG],
-        str(Label("//rust/settings:toolchain_generated_sysroot")): True,
-    },
-)
 
 def _extra_toolchain_transition_impl(settings, _attr):
     return {"//command_line_option:extra_toolchains": [
@@ -137,49 +98,41 @@ extra_toolchain_wrapper = rule(
     cfg = _extra_toolchain_transition,
 )
 
-def _define_targets():
-    rust_library(
-        name = "lib",
-        srcs = ["lib.rs"],
-        edition = "2021",
-        rustc_flags = [TARGET_FLAG],
-    )
-
-    rust_shared_library(
-        name = "shared_lib",
-        srcs = ["lib.rs"],
-        edition = "2021",
-        rustc_flags = [TARGET_FLAG],
-    )
-
-    native.filegroup(
+def _define_shared_targets():
+    util.helper_target(
+        native.filegroup,
         name = "stdlib_srcs",
         srcs = ["config.txt"],
     )
-    rust_stdlib_filegroup(
+    util.helper_target(
+        rust_stdlib_filegroup,
         name = "std_libs",
         srcs = [":stdlib_srcs"],
     )
-    write_file(
+    util.helper_target(
+        write_file,
         name = "mock_rustc",
         out = "mock_rustc.exe",
         content = [],
         is_executable = True,
     )
-    write_file(
+    util.helper_target(
+        write_file,
         name = "mock_rustdoc",
         out = "mock_rustdoc.exe",
         content = [],
         is_executable = True,
     )
-    write_file(
+    util.helper_target(
+        write_file,
         name = "mock_rust_lld",
         out = "mock_rust_lld.exe",
         content = [],
         is_executable = True,
     )
 
-    rust_toolchain(
+    util.helper_target(
+        rust_toolchain,
         name = "rust_extra_flags_toolchain",
         binary_ext = "",
         dylib_ext = ".so",
@@ -203,56 +156,84 @@ def _define_targets():
         toolchain_type = "@rules_rust//rust:toolchain",
     )
 
-    extra_toolchain_wrapper(
-        name = "lib_with_extra_toolchain",
-        dep = ":lib",
+def _rust_stdlib_filegroup_provides_runfiles_test_impl(env, target):
+    runfiles = target[DefaultInfo].default_runfiles.files.to_list()
+    env.expect.where(
+        detail = "Expected non-empty default_runfiles",
+    ).that_bool(len(runfiles) > 0).equals(True)
+
+def _toolchain_adds_rustc_flags_lib_test(name):
+    util.helper_target(
+        rust_library,
+        name = name + "_lib",
+        srcs = ["lib.rs"],
+        edition = "2021",
+        rustc_flags = [TARGET_FLAG],
+    )
+    util.helper_target(
+        extra_toolchain_wrapper,
+        name = name + "_wrapper",
+        dep = ":" + name + "_lib",
+    )
+    analysis_test(
+        name = name,
+        impl = _toolchain_adds_rustc_flags_impl,
+        target = ":" + name + "_wrapper",
+        config_settings = _EXTRA_FLAGS_CONFIG_SETTINGS,
+        attrs = {
+            "crate_type": attr.string(mandatory = True),
+        },
+        attr_values = {
+            "crate_type": "rlib",
+        },
     )
 
-    extra_toolchain_wrapper(
-        name = "shared_lib_with_extra_toolchain",
-        dep = ":shared_lib",
+def _toolchain_adds_rustc_flags_shared_lib_test(name):
+    util.helper_target(
+        rust_shared_library,
+        name = name + "_shared_lib",
+        srcs = ["lib.rs"],
+        edition = "2021",
+        rustc_flags = [TARGET_FLAG],
+    )
+    util.helper_target(
+        extra_toolchain_wrapper,
+        name = name + "_wrapper",
+        dep = ":" + name + "_shared_lib",
+    )
+    analysis_test(
+        name = name,
+        impl = _toolchain_adds_rustc_flags_impl,
+        target = ":" + name + "_wrapper",
+        config_settings = _EXTRA_FLAGS_CONFIG_SETTINGS,
+        attrs = {
+            "crate_type": attr.string(mandatory = True),
+        },
+        attr_values = {
+            "crate_type": "cdylib",
+        },
     )
 
-def _rust_stdlib_filegroup_provides_runfiles_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    runfiles = target[DefaultInfo].default_runfiles
-    asserts.true(env, len(runfiles.files.to_list()) > 0)
-
-    return analysistest.end(env)
-
-rust_stdlib_filegroup_provides_runfiles_test = analysistest.make(
-    _rust_stdlib_filegroup_provides_runfiles_test_impl,
-)
+def _rust_stdlib_filegroup_provides_runfiles_test(name):
+    analysis_test(
+        name = name,
+        impl = _rust_stdlib_filegroup_provides_runfiles_test_impl,
+        target = ":std_libs",
+    )
 
 def toolchain_test_suite(name):
-    """ Instantiates tests for rust toolchains.
+    """Instantiates tests for rust toolchains.
 
     Args:
         name: a name for the test suite
     """
-    _define_targets()
+    _define_shared_targets()
 
-    toolchain_adds_rustc_flags_lib_test(
-        name = "toolchain_adds_rustc_flags_lib_test",
-        target_under_test = ":lib_with_extra_toolchain",
-    )
-
-    toolchain_adds_rustc_flags_shared_lib_test(
-        name = "toolchain_adds_rustc_flags_shared_lib_test",
-        target_under_test = ":shared_lib_with_extra_toolchain",
-    )
-
-    rust_stdlib_filegroup_provides_runfiles_test(
-        name = "rust_stdlib_filegroup_provides_runfiles_test",
-        target_under_test = ":std_libs",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":toolchain_adds_rustc_flags_lib_test",
-            ":toolchain_adds_rustc_flags_shared_lib_test",
-            ":rust_stdlib_filegroup_provides_runfiles_test",
+            _toolchain_adds_rustc_flags_lib_test,
+            _toolchain_adds_rustc_flags_shared_lib_test,
+            _rust_stdlib_filegroup_provides_runfiles_test,
         ],
     )
