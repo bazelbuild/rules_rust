@@ -17,9 +17,8 @@
 """
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository")
 
 ###############################################################################
 # MACROS API
@@ -459,8 +458,9 @@ def crate_repositories():
         crates_module = Label("//3rdparty/crates:crates.bzl"),
     )
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__anyhow-1.0.100",
+        read_manifest = False,
         sha256 = "a23eb6b1614318a8071c9b2521f36b424b2c83db5eb3a0fead4a6c0809af6e61",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anyhow/1.0.100/download"],
@@ -469,8 +469,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__goblin-0.10.1",
+        read_manifest = False,
         sha256 = "d6a80adfd63bd7ffd94fefc3d22167880c440a724303080e5aa686fa36abaa96",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/goblin/0.10.1/download"],
@@ -479,8 +480,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__heck-0.5.0",
+        read_manifest = False,
         sha256 = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/heck/0.5.0/download"],
@@ -489,8 +491,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__itoa-1.0.15",
+        read_manifest = False,
         sha256 = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/itoa/1.0.15/download"],
@@ -499,8 +502,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__libc-0.2.176",
+        read_manifest = False,
         sha256 = "58f929b4d672ea937a23a1ab494143d968337a5f47e56d0815df1e0890ddf174",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libc/0.2.176/download"],
@@ -509,8 +513,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__log-0.4.28",
+        read_manifest = False,
         sha256 = "34080505efa8e45a4b816c349525ebe327ceaa8559756f0356cba97ef3bf7432",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/log/0.4.28/download"],
@@ -519,8 +524,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__memchr-2.7.6",
+        read_manifest = False,
         sha256 = "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/memchr/2.7.6/download"],
@@ -529,8 +535,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__once_cell-1.21.3",
+        read_manifest = False,
         sha256 = "42f5e15c9953c5e4ccceeb2e7382a716482c34515315f7b03532b8b4e8393d2d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/once_cell/1.21.3/download"],
@@ -539,8 +546,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__plain-0.2.3",
+        read_manifest = False,
         sha256 = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/plain/0.2.3/download"],
@@ -549,8 +557,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__portable-atomic-1.11.1",
+        read_manifest = False,
         sha256 = "f84267b20a16ea918e43c6a88433c2d54fa145c92a811b5b047ccbe153674483",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/portable-atomic/1.11.1/download"],
@@ -559,8 +568,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__proc-macro2-1.0.101",
+        read_manifest = False,
         sha256 = "89ae43fd86e4158d6db51ad8e2b80f313af9cc74f5c0e03ccb87de09998732de",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/proc-macro2/1.0.101/download"],
@@ -569,8 +579,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__pyo3-0.29.0",
+        read_manifest = False,
         sha256 = "cd274650b21d4bfc26a0a47587962c1edb425f69287324355cd040c3ea66071c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pyo3/0.29.0/download"],
@@ -579,8 +590,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__pyo3-build-config-0.29.0",
+        read_manifest = False,
         sha256 = "c5e2a7d2f0d013342f295c048ad19237add5154a55b1c5a254c0ec93d4109078",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pyo3-build-config/0.29.0/download"],
@@ -589,8 +601,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__pyo3-ffi-0.29.0",
+        read_manifest = False,
         sha256 = "ca85c467da1bbc8d866eea5deff9cf29ea5f7785054a17da36e65bda9c05845b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pyo3-ffi/0.29.0/download"],
@@ -599,8 +612,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__pyo3-introspection-0.29.0",
+        read_manifest = False,
         sha256 = "7775fcc875acdce3872dcb91a4b7bd155ffba6e0ea8be88b8caab7d0b34539a6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pyo3-introspection/0.29.0/download"],
@@ -609,8 +623,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__pyo3-macros-0.29.0",
+        read_manifest = False,
         sha256 = "9ac53762fd065daa3194dd09337a38bd793a188100fd1a9304c4ab312d901771",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pyo3-macros/0.29.0/download"],
@@ -619,8 +634,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__pyo3-macros-backend-0.29.0",
+        read_manifest = False,
         sha256 = "4ca3a1557399783172dc5bf39cfca835157732532cba56b71d2292161e53b362",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pyo3-macros-backend/0.29.0/download"],
@@ -629,8 +645,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__quote-1.0.41",
+        read_manifest = False,
         sha256 = "ce25767e7b499d1b604768e7cde645d14cc8584231ea6b295e9c9eb22c02e1d1",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/quote/1.0.41/download"],
@@ -639,8 +656,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__ryu-1.0.20",
+        read_manifest = False,
         sha256 = "28d3b2b1366ec20994f1fd18c3c594f05c5dd4bc44d8bb0c1c632c8d6829481f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ryu/1.0.20/download"],
@@ -649,8 +667,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__scroll-0.13.0",
+        read_manifest = False,
         sha256 = "c1257cd4248b4132760d6524d6dda4e053bc648c9070b960929bf50cfb1e7add",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/scroll/0.13.0/download"],
@@ -659,8 +678,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__scroll_derive-0.13.1",
+        read_manifest = False,
         sha256 = "ed76efe62313ab6610570951494bdaa81568026e0318eaa55f167de70eeea67d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/scroll_derive/0.13.1/download"],
@@ -669,8 +689,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__serde-1.0.228",
+        read_manifest = False,
         sha256 = "9a8e94ea7f378bd32cbbd37198a4a91436180c5bb472411e48b5ec2e2124ae9e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde/1.0.228/download"],
@@ -679,8 +700,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__serde_core-1.0.228",
+        read_manifest = False,
         sha256 = "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_core/1.0.228/download"],
@@ -689,8 +711,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__serde_derive-1.0.228",
+        read_manifest = False,
         sha256 = "d540f220d3187173da220f885ab66608367b6574e925011a9353e4badda91d79",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_derive/1.0.228/download"],
@@ -699,8 +722,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__serde_json-1.0.145",
+        read_manifest = False,
         sha256 = "402a6f66d8c709116cf22f558eab210f5a50187f702eb4d7e5ef38d9a7f1c79c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_json/1.0.145/download"],
@@ -709,8 +733,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__syn-2.0.106",
+        read_manifest = False,
         sha256 = "ede7c438028d4436d71104916910f5bb611972c5cfd7f89b8300a8186e6fada6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/syn/2.0.106/download"],
@@ -719,8 +744,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__target-lexicon-0.13.3",
+        read_manifest = False,
         sha256 = "df7f62577c25e07834649fc3b39fafdc597c0a3527dc1c60129201ccfcbaa50c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/target-lexicon/0.13.3/download"],
@@ -729,8 +755,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rpyo3c__unicode-ident-1.0.19",
+        read_manifest = False,
         sha256 = "f63a545481291138910575129486daeaf8ac54aee4387fe7906919f7830c7d9d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/unicode-ident/1.0.19/download"],

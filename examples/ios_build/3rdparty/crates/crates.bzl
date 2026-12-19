@@ -17,9 +17,8 @@
 """
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository")
 
 ###############################################################################
 # MACROS API
@@ -456,8 +455,9 @@ def crate_repositories():
         crates_module = Label("//3rdparty/crates:crates.bzl"),
     )
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__cc-1.0.73",
+        read_manifest = False,
         sha256 = "2fff2a6927b3bb87f9595d67196a70493f627687a71d87a0d692242c33f58c11",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cc/1.0.73/download"],
@@ -466,8 +466,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__jobserver-0.1.25",
+        read_manifest = False,
         sha256 = "068b1ee6743e4d11fb9c6a1e6064b3693a1b600e7f5f5988047d98b3dc9fb90b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/jobserver/0.1.25/download"],
@@ -476,8 +477,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__libc-0.2.134",
+        read_manifest = False,
         sha256 = "329c933548736bc49fd575ee68c89e8be4d260064184389a5b77517cddd99ffb",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libc/0.2.134/download"],
@@ -486,8 +488,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__pkg-config-0.3.31",
+        read_manifest = False,
         sha256 = "953ec861398dccce10c670dfeaf3ec4911ca479e9c02154b3a215178c5f566f2",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pkg-config/0.3.31/download"],
@@ -496,8 +499,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__zstd-0.13.2",
+        read_manifest = False,
         sha256 = "fcf2b778a664581e31e389454a7072dab1647606d44f7feea22cd5abb9c9f3f9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zstd/0.13.2/download"],
@@ -506,8 +510,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__zstd-safe-7.2.1",
+        read_manifest = False,
         sha256 = "54a3ab4db68cea366acc5c897c7b4d4d1b8994a9cd6e6f841f8964566a419059",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zstd-safe/7.2.1/download"],
@@ -516,8 +521,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "ios_build__zstd-sys-2.0.13-zstd.1.5.6",
+        read_manifest = False,
         sha256 = "38ff0f21cfee8f97d94cef41359e0c89aa6113028ab0291aa8ca0038995a95aa",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zstd-sys/2.0.13+zstd.1.5.6/download"],
