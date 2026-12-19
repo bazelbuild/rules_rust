@@ -9,6 +9,7 @@ load(
     "//rust/private:repository_utils.bzl",
     "BUILD_for_cargo_toolchain",
     "BUILD_for_clippy_toolchain",
+    "BUILD_for_exec_tool_aliases",
     "BUILD_for_rust_analyzer_toolchain",
     "BUILD_for_rust_toolchain",
     "BUILD_for_rustdoc_toolchain",
@@ -28,6 +29,7 @@ load(
     "load_rust_stdlib",
     "load_rustc_dev_nightly",
     "load_rustfmt",
+    "sibling_libc_triple",
     "toolchain_repository_hub",
 )
 load("//rust/private:semver.bzl", "semver")
@@ -263,6 +265,7 @@ def rust_register_toolchains(
             urls = urls,
             versions = versions,
             aliases = dict(aliases),
+            libc_variants = True,
         )
 
         for toolchain in _get_toolchain_repositories(
@@ -273,10 +276,11 @@ def rust_register_toolchains(
             fallback_target_compatible_with = None,
             aliases = aliases,
             compact_windows_names = compact_windows_names,
+            libc_variants = True,
         ):
             toolchain_names.append(toolchain.name)
             toolchain_labels[toolchain.name] = "@{}//:{}".format(toolchain.name + "_tools", "rust_toolchain")
-            exec_compatible_with_by_toolchain[toolchain.name] = triple_to_constraint_set(exec_triple)
+            exec_compatible_with_by_toolchain[toolchain.name] = _libc_free_constraints(exec_triple)
             target_compatible_with_by_toolchain[toolchain.name] = toolchain.target_constraints
             toolchain_types[toolchain.name] = "@rules_rust//rust:toolchain"
             toolchain_target_settings[toolchain.name] = ["@rules_rust//rust/toolchain/channel:{}".format(toolchain.channel.name)] + target_settings
@@ -311,7 +315,9 @@ def rust_register_toolchains(
         )
         toolchain_names.append(rustfmt_repo_name)
         toolchain_labels[rustfmt_repo_name] = "@{}_tools//:rustfmt_toolchain".format(rustfmt_repo_name)
-        exec_compatible_with_by_toolchain[rustfmt_repo_name] = triple_to_constraint_set(exec_triple)
+
+        # Like the Rust toolchains, rustfmt runs on execution platforms of either libc.
+        exec_compatible_with_by_toolchain[rustfmt_repo_name] = _libc_free_constraints(exec_triple)
         target_compatible_with_by_toolchain[rustfmt_repo_name] = []
         toolchain_types[rustfmt_repo_name] = "@rules_rust//rust/rustfmt:toolchain_type"
 
@@ -400,6 +406,15 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
             "If absent, every rule is required to specify its `edition` attribute."
         ),
     ),
+    "exec_libc_anchors": attr.label_keyed_string_dict(
+        doc = (
+            "The component repositories of each libc the toolchain's tools are provided for, " +
+            "each a label to any file in it, mapped to `<libc>/<component>` (`rustc`, `cargo`, " +
+            "`clippy` or `llvm-tools`). Given, the tools become aliases selecting among them by the libc of the " +
+            "execution platform's C++ toolchain, with `exec_triple`'s libc as the default."
+        ),
+        default = {},
+    ),
     "exec_triple": attr.string(
         doc = "The Rust-style target that this compiler runs on",
         mandatory = True,
@@ -419,6 +434,21 @@ _RUST_TOOLCHAIN_REPOSITORY_ATTRS = {
             "`components`. The `rust_toolchain` declared here takes `llvm-cov`, `llvm-profdata` and their " +
             "libraries from there under `bazel coverage` only, so other builds do not fetch that repository."
         ),
+    ),
+    "libc_std_anchors": attr.label_keyed_string_dict(
+        doc = (
+            "The repositories holding the standard libraries of `libc_variants`, each a label to " +
+            "any file in it, mapped to the libc it serves."
+        ),
+        default = {},
+    ),
+    "libc_variants": attr.string_dict(
+        doc = (
+            "The target triples the `rust_toolchain` selects between by the libc of the target " +
+            "platform, keyed by libc (`glibc`, `musl`). `target_triple` must be one of them: it " +
+            "serves platforms declaring no libc, or a libc without a variant. See `//rust/private/libc`."
+        ),
+        default = {},
     ),
     "netrc": attr.string(
         doc = ".netrc file to use for authentication; mirrors the eponymous attribute from http_archive",
@@ -599,6 +629,25 @@ def _rust_toolchain_tools_repository_impl(ctx):
     rust_analyzer_anchor = None if COMPONENT.rust_analyzer in components else ctx.attr.rust_analyzer_anchor
     has_rustc = COMPONENT.rustc in components or bool(rustc_anchor)
     has_std = COMPONENT.rust_std in components or bool(std_anchor)
+
+    # The standard libraries the `rust_toolchain` selects between by the libc
+    # of the target platform, keyed by libc.
+    # The component repositories per libc of the execution platform; given,
+    # the toolchain's tools become aliases selecting among them.
+    exec_variants = {}
+    for anchor, key in ctx.attr.exec_libc_anchors.items():
+        libc, _, component = key.partition("/")
+        exec_variants.setdefault(libc, {})[component] = anchor.repo_name
+
+    libc_std_anchors = {libc: anchor for anchor, libc in ctx.attr.libc_std_anchors.items()}
+    libc_variants = {}
+    for libc, variant_triple in ctx.attr.libc_variants.items():
+        if libc not in libc_std_anchors:
+            fail("{}: `libc_std_anchors` names no repository for the {} standard library".format(ctx.name, libc))
+        libc_variants[libc] = struct(
+            target_triple = triple(variant_triple),
+            std_repository = libc_std_anchors[libc].repo_name,
+        )
     has_cargo = COMPONENT.cargo in components or bool(cargo_anchor)
     has_clippy = COMPONENT.clippy in components or bool(clippy_anchor)
     has_rust_analyzer = COMPONENT.rust_analyzer in components or bool(rust_analyzer_anchor)
@@ -745,6 +794,44 @@ def _rust_toolchain_tools_repository_impl(ctx):
         if "BAZEL_RUST_STDLIB_LINKFLAGS" in ctx.os.environ:
             stdlib_linkflags = ctx.os.environ["BAZEL_RUST_STDLIB_LINKFLAGS"].split(":")
 
+        # With exec libc variants the tools are aliases in this repository
+        # which select the compiler by the libc of the execution platform.
+        tools_repository = rustc_anchor.repo_name if rustc_anchor else None
+        llvm_tools_repository = llvm_tools_anchor.repo_name if llvm_tools_anchor else None
+        has_llvm_tools = include_llvm_tools and (COMPONENT.llvm_tools in components or bool(llvm_tools_anchor))
+        cargo_label = tool_label(cargo_anchor, "cargo")
+        clippy_driver_label = tool_label(clippy_anchor, "clippy_driver_bin")
+        cargo_clippy_label = tool_label(clippy_anchor, "cargo_clippy_bin")
+        rustdoc_label = tool_label(rustc_anchor, "rustdoc")
+        if exec_variants:
+            tools = {
+                "rustc": COMPONENT.rustc,
+                "rustc_lib": COMPONENT.rustc,
+                "rustdoc": COMPONENT.rustc,
+            }
+            if include_linker:
+                tools["rust-lld"] = COMPONENT.rustc
+            if include_objcopy:
+                tools["rust-objcopy"] = COMPONENT.rustc
+            if has_llvm_tools:
+                tools.update({
+                    "llvm_cov_bin": COMPONENT.llvm_tools,
+                    "llvm_lib": COMPONENT.llvm_tools,
+                    "llvm_profdata_bin": COMPONENT.llvm_tools,
+                })
+            if has_clippy:
+                tools["cargo_clippy_bin"] = COMPONENT.clippy
+                tools["clippy_driver_bin"] = COMPONENT.clippy
+            if has_cargo:
+                tools["cargo"] = COMPONENT.cargo
+            build_components.append(BUILD_for_exec_tool_aliases(tools, exec_triple, exec_variants))
+            tools_repository = None
+            llvm_tools_repository = None
+            cargo_label = tool_label(None, "cargo")
+            clippy_driver_label = tool_label(None, "clippy_driver_bin")
+            cargo_clippy_label = tool_label(None, "cargo_clippy_bin")
+            rustdoc_label = tool_label(None, "rustdoc")
+
         build_components.append(BUILD_for_rust_toolchain(
             name = "rust_toolchain",
             exec_triple = exec_triple,
@@ -754,10 +841,11 @@ def _rust_toolchain_tools_repository_impl(ctx):
             target_triple = target_triple,
             stdlib_linkflags = stdlib_linkflags,
             default_edition = ctx.attr.edition,
-            tools_repository = rustc_anchor.repo_name if rustc_anchor else None,
+            tools_repository = tools_repository,
             std_repository = std_anchor.repo_name if std_anchor else None,
-            llvm_tools_repository = llvm_tools_anchor.repo_name if llvm_tools_anchor else None,
-            include_llvm_tools = include_llvm_tools and (COMPONENT.llvm_tools in components or bool(llvm_tools_anchor)),
+            llvm_tools_repository = llvm_tools_repository,
+            libc_variants = libc_variants,
+            include_llvm_tools = has_llvm_tools,
             include_linker = include_linker,
             include_objcopy = include_objcopy,
             extra_rustc_flags = ctx.attr.extra_rustc_flags,
@@ -775,7 +863,7 @@ def _rust_toolchain_tools_repository_impl(ctx):
         if has_cargo:
             build_components.append(BUILD_for_cargo_toolchain(
                 name = "cargo_toolchain",
-                cargo = tool_label(cargo_anchor, "cargo"),
+                cargo = cargo_label,
                 version = toolchain_version,
                 channel = channel,
                 iso_date = iso_date,
@@ -784,14 +872,14 @@ def _rust_toolchain_tools_repository_impl(ctx):
         if has_clippy:
             build_components.append(BUILD_for_clippy_toolchain(
                 name = "clippy_toolchain",
-                clippy_driver = tool_label(clippy_anchor, "clippy_driver_bin"),
-                cargo_clippy = tool_label(clippy_anchor, "cargo_clippy_bin"),
+                clippy_driver = clippy_driver_label,
+                cargo_clippy = cargo_clippy_label,
                 rust_toolchain = "//:rust_toolchain",
             ))
 
         build_components.append(BUILD_for_rustdoc_toolchain(
             name = "rustdoc_toolchain",
-            rustdoc = tool_label(rustc_anchor, "rustdoc"),
+            rustdoc = rustdoc_label,
             rust_toolchain = "//:rust_toolchain",
         ))
 
@@ -916,14 +1004,15 @@ def _shared_anchors(shared):
         "rustc_anchor": shared[COMPONENT.rustc],
     }
 
-def _std_repository(*, toolchain_name, exec_triple, target_triple, version, dev_components, **kwargs):
+def _std_repository(*, toolchain_name, exec_triple, target_triple, version, dev_components, libc = None, **kwargs):
     """Declare the standard library repository of a target triple.
 
     `<toolchain_name>_std` holds the standard library of `target_triple`, the
     execution platform's included, and its `rustc-dev` with
     `dev_components`. The `rust_toolchain` in `_tools` names it beside the
     compiler repository, so a build fetches the two in parallel rather than
-    one after the other.
+    one after the other. A toolchain selecting between libc variants has one
+    per libc, `<toolchain_name>__<libc>_std`.
 
     Args:
         toolchain_name (str): The name of the toolchain, without the `_tools` suffix.
@@ -931,12 +1020,14 @@ def _std_repository(*, toolchain_name, exec_triple, target_triple, version, dev_
         target_triple (str): The Rust-style triple the toolchain builds for.
         version (str): The version of the release, as passed to `rust_toolchain_tools_repository`.
         dev_components (bool): Whether to download `rustc-dev` for `target_triple`.
+        libc (str, optional): The libc `target_triple` links, for a variant of a toolchain selecting
+            between them.
         **kwargs: Download settings for `rust_toolchain_tools_repository` (`sha256s`, `urls`, `auth`, ...).
 
     Returns:
         str: A label at the root of the repository, for `std_anchor`.
     """
-    std_repo_name = "{}_std".format(toolchain_name)
+    std_repo_name = "{}__{}_std".format(toolchain_name, libc) if libc else "{}_std".format(toolchain_name)
     rust_toolchain_tools_repository(
         name = std_repo_name,
         exec_triple = exec_triple,
@@ -1113,6 +1204,86 @@ def declare_host_cargo_repositories(*, exec_triples, sha256s, urls = DEFAULT_STA
             urls = urls,
         )
 
+# The libc of a Linux ABI by its prefix: `gnu`, `gnueabi`, `gnueabihf`,
+# `gnuabi64` and `gnux32` link glibc; `musl`, `musleabi`, `musleabihf` and
+# `muslabi64` link musl.
+_LINUX_LIBC_BY_ABI_PREFIX = {"gnu": "glibc", "musl": "musl"}
+
+def _linux_libc_variant(target_triple):
+    """Splits a Linux triple into the toolchain it belongs to and the libc it links.
+
+    Args:
+        target_triple (str): A Rust-style target triple.
+
+    Returns:
+        struct: `group`, the triple without its libc (`x86_64-unknown-linux`,
+            `arm-unknown-linux-eabihf`), and `libc` (`glibc` or `musl`); or `None`
+            for a triple without a libc variant.
+    """
+    parsed = triple(target_triple)
+    if parsed.system != "linux" or not parsed.abi:
+        return None
+    for prefix, libc in _LINUX_LIBC_BY_ABI_PREFIX.items():
+        if parsed.abi.startswith(prefix):
+            group = "{}-{}-{}".format(parsed.arch, parsed.vendor, parsed.system)
+            suffix = parsed.abi[len(prefix):]
+            if suffix:
+                group += "-" + suffix
+            return struct(group = group, libc = libc)
+    return None
+
+# The Linux CPUs Rust ships host tools (`rustc`, Cargo, Clippy, the LLVM tools)
+# for with musl as well as glibc, per the release manifests; s390x has glibc
+# host tools only.
+_MUSL_HOST_TOOLS_CPUS = ["aarch64", "loongarch64", "powerpc64le", "riscv64gc", "x86_64"]
+
+def linux_exec_libc_variants(exec_triple):
+    """The exec triples a Linux toolchain provides its tools for, keyed by libc.
+
+    The default toolchain of a Linux execution platform selects its compiler by
+    the libc the platform declares (see `//rust/private/libc`), so it carries the tools
+    of both libcs where Rust ships them.
+
+    Args:
+        exec_triple (str): The Rust-style triple the toolchain runs on.
+
+    Returns:
+        dict: `glibc` and `musl` mapped to their exec triples, or empty for an
+            execution platform without libc variants.
+    """
+    variant = _linux_libc_variant(exec_triple)
+    if not variant:
+        return {}
+    parsed = triple(exec_triple)
+    variants = {variant.libc: exec_triple}
+    for libc in _LINUX_LIBC_BY_ABI_PREFIX.values():
+        if libc != variant.libc and (libc == "glibc" or parsed.arch in _MUSL_HOST_TOOLS_CPUS):
+            variants[libc] = sibling_libc_triple(parsed, libc)
+    return variants
+
+def _libc_free_constraints(target_triple):
+    """The constraints of a triple without its libc: those its glibc and musl variants share.
+
+    A toolchain which picks the libc by the platform, for its target as well as
+    its execution platform, matches platforms of either libc. Which constraint
+    stands for the libc, if any, is known to `triple_mappings.bzl` alone, so it
+    is found by comparing the triple with its other libc variant.
+
+    Args:
+        target_triple (str): A Rust-style triple.
+
+    Returns:
+        list: The constraint labels, those of `triple_to_constraint_set` for a triple
+            without libc variants.
+    """
+    constraints = triple_to_constraint_set(target_triple)
+    variant = _linux_libc_variant(target_triple)
+    if not variant:
+        return constraints
+    other = [libc for libc in _LINUX_LIBC_BY_ABI_PREFIX.values() if libc != variant.libc][0]
+    sibling = triple_to_constraint_set(sibling_libc_triple(triple(target_triple), other))
+    return [c for c in constraints if c in sibling]
+
 def _get_toolchain_repositories(
         *,
         name,
@@ -1121,40 +1292,108 @@ def _get_toolchain_repositories(
         versions,
         fallback_target_compatible_with,
         compact_windows_names,
-        aliases):
-    """Compute the set of toolchain repository structs for the given parameters."""
+        aliases,
+        libc_variants = False,
+        platforms_contrib_constraints = False):
+    """Compute the set of toolchain repository structs for the given parameters.
+
+    With `libc_variants`, the glibc and musl triples of one Linux CPU make up a
+    single toolchain which picks its standard library by the libc of the target
+    platform (see `//rust/private/libc`). It is named after the triple without its libc,
+    e.g. `x86_64-unknown-linux`, and its `target_triple` is the variant used for
+    platforms declaring no libc: the one of the execution platform, else glibc.
+    The execution platform's own CPU gets both libcs without being asked, as its
+    toolchain also runs on both; other CPUs get the variants in
+    `extra_target_triples`.
+
+    Args:
+        name (str): The prefix of the toolchain names.
+        exec_triple (str): The Rust-style triple the tools run on.
+        extra_target_triples (list or dict): Further target triples, optionally mapped to their
+            `target_compatible_with` constraints.
+        versions (list): The toolchain versions, one per channel.
+        fallback_target_compatible_with (list): Constraints for triples without their own, or `None`
+            to derive them from the triple.
+        compact_windows_names (bool): Whether to hash the names of toolchains for Windows execution
+            platforms, to avoid MAX_PATH issues.
+        aliases (dict): Replacement toolchain names, keyed by the names computed here. Entries used
+            are removed.
+        libc_variants (bool): Whether to merge the Linux libc variants of a CPU into one toolchain.
+        platforms_contrib_constraints (bool): Whether the constraints derived from a triple include
+            those of `platforms_contrib`, see `triple_to_constraint_set`.
+
+    Returns:
+        list: A struct per toolchain with `name`, `target_triple`, `channel`,
+            `target_constraints` and `libc_variants` (the variant triples keyed by libc, or
+            empty).
+    """
     extra_target_triples_list = extra_target_triples.keys() if type(extra_target_triples) == "dict" else extra_target_triples
 
-    toolchain_repos = {}
-
-    for target_triple in depset([exec_triple] + extra_target_triples_list).to_list():
-        # Parse all provided versions while checking for duplicates
-        channels = {}
-        for version in versions:
-            if version.startswith(("beta", "nightly")):
-                channel, _, _ = version.partition("/")
-            else:
-                channel = "stable"
-
-            if channel in channels:
-                fail("Duplicate {} channels provided for {}: {}".format(channel, name, versions))
-
-            channels.update({channel: struct(
-                name = channel,
-                version = version,
-            )})
-
-        if type(extra_target_triples) == "dict" and target_triple in extra_target_triples:
-            target_constraints = extra_target_triples[target_triple]
-        elif fallback_target_compatible_with != None:
-            target_constraints = fallback_target_compatible_with
+    # Parse all provided versions while checking for duplicates
+    channels = {}
+    for version in versions:
+        if version.startswith(("beta", "nightly")):
+            channel, _, _ = version.partition("/")
         else:
-            target_constraints = triple_to_constraint_set(target_triple)
+            channel = "stable"
+
+        if channel in channels:
+            fail("Duplicate {} channels provided for {}: {}".format(channel, name, versions))
+
+        channels.update({channel: struct(
+            name = channel,
+            version = version,
+        )})
+
+    def target_constraints(target_triple):
+        if type(extra_target_triples) == "dict" and target_triple in extra_target_triples:
+            return extra_target_triples[target_triple]
+        elif fallback_target_compatible_with != None:
+            return fallback_target_compatible_with
+        elif libc_variants:
+            return _libc_free_constraints(target_triple)
+        return triple_to_constraint_set(target_triple, platforms_contrib = platforms_contrib_constraints)
+
+    # The execution platform's toolchain runs on both libcs of its CPU (see
+    # `linux_exec_libc_variants`), so it builds for both as well.
+    target_triples = [exec_triple] + extra_target_triples_list
+    if libc_variants:
+        target_triples += linux_exec_libc_variants(exec_triple).values()
+
+    # The triples of each toolchain, keyed by libc; `None` for a toolchain
+    # without libc variants.
+    groups = {}
+    for target_triple in depset(target_triples).to_list():
+        variant = _linux_libc_variant(target_triple) if libc_variants else None
+        if variant:
+            groups.setdefault(variant.group, {})[variant.libc] = target_triple
+        else:
+            groups[target_triple] = {None: target_triple}
+
+    exec_variant = _linux_libc_variant(exec_triple) if libc_variants else None
+
+    toolchain_repos = {}
+    for group, variants in groups.items():
+        if None in variants:
+            default_triple = variants[None]
+            variants = {}
+        elif exec_variant and exec_variant.libc in variants:
+            default_triple = variants[exec_variant.libc]
+        elif "glibc" in variants:
+            default_triple = variants["glibc"]
+        else:
+            default_triple = variants.values()[0]
+
+        # A toolchain selecting its libc by the platform carries the
+        # constraints its variants share.
+        constraints = target_constraints(default_triple)
+        for variant_triple in variants.values():
+            constraints = [c for c in constraints if c in target_constraints(variant_triple)]
 
         # Define toolchains for each requested version
         for channel in channels.values():
             # Check if this toolchain is requested to be aliased.
-            full_name = "{}__{}__{}".format(name, target_triple, channel.name)
+            full_name = "{}__{}__{}".format(name, group, channel.name)
             if full_name in aliases:
                 full_name = aliases.pop(full_name)
             elif compact_windows_names and "windows" in exec_triple:
@@ -1162,9 +1401,10 @@ def _get_toolchain_repositories(
 
             toolchain_repo = struct(
                 name = full_name,
-                target_triple = target_triple,
+                target_triple = default_triple,
                 channel = channel,
-                target_constraints = target_constraints,
+                target_constraints = constraints,
+                libc_variants = variants,
             )
 
             if full_name in toolchain_repos:
@@ -1213,7 +1453,9 @@ def rust_repository_set(
         exec_compatible_with = None,
         default_target_compatible_with = None,
         aliases = {},
-        compact_windows_names = _COMPACT_WINDOWS_NAMES):
+        compact_windows_names = _COMPACT_WINDOWS_NAMES,
+        libc_variants = False,
+        platforms_contrib_constraints = False):
     """Assembles the repositories for the given toolchain params and returns the details \
     the hub needs to declare their toolchains.
 
@@ -1224,6 +1466,12 @@ def rust_repository_set(
     `bazel coverage`), and per target triple `<name>__<target_triple>__<channel>_std`, its standard
     library, fetched in parallel with the compiler, and `<name>__<target_triple>__<channel>_tools`,
     the toolchain declarations.
+
+    With `libc_variants`, the glibc and musl triples of one Linux CPU make up a single toolchain,
+    `<name>__<triple without libc>__<channel>`, which selects its standard library by the libc of
+    the target platform; see `_get_toolchain_repositories`. Each of its libcs has a standard library
+    repository of its own, `<name>__<triple without libc>__<channel>__<libc>_std`, fetched only
+    once a platform selects it.
 
     Args:
         name (str): The name of the generated repository
@@ -1258,6 +1506,10 @@ def rust_repository_set(
         aliases (dict): Replacement names to use for toolchains created by this macro.
         compact_windows_names (bool): Whether or not to produce compact repository names for windows
             toolchains. This is to avoid MAX_PATH issues.
+        libc_variants (bool): Whether to merge the Linux libc variants of a CPU into one toolchain.
+        platforms_contrib_constraints (bool): Whether the constraints derived from a triple include
+            those of `platforms_contrib`, so that a `gnu` and a `musl` toolchain of one CPU stop
+            matching the same platforms. See `triple_to_constraint_set`.
 
     Returns:
         dict[str, dict]: A dict of information about all generated toolchains.
@@ -1265,6 +1517,8 @@ def rust_repository_set(
 
     all_toolchain_details = {}
     shared_by_channel = {}
+    variant_shared_by_channel = {}
+    exec_variants = linux_exec_libc_variants(exec_triple) if libc_variants else {}
     for toolchain in _get_toolchain_repositories(
         name = name,
         exec_triple = exec_triple,
@@ -1273,6 +1527,8 @@ def rust_repository_set(
         fallback_target_compatible_with = default_target_compatible_with,
         aliases = aliases,
         compact_windows_names = compact_windows_names,
+        libc_variants = libc_variants,
+        platforms_contrib_constraints = platforms_contrib_constraints,
     ):
         # The compiler, Cargo, Clippy and rust-analyzer of a release are the
         # same for every target triple: `<name>__<channel>__rustc` and
@@ -1293,21 +1549,89 @@ def rust_repository_set(
             )
         shared = shared_by_channel[toolchain.channel.name]
 
-        toolchain_extra_exec_rustc_flags = _get_flags_for_triple(
-            "extra_exec_rustc_flags",
-            extra_exec_rustc_flags,
-            toolchain.target_triple,
-        )
-        toolchain_extra_rustc_flags = _get_flags_for_triple(
-            "extra_rustc_flags",
-            extra_rustc_flags,
-            toolchain.target_triple,
-        )
+        # The compilers for the other libcs of the execution platform, also
+        # declared once per channel and only fetched by execution platforms
+        # declaring that libc.
+        if toolchain.channel.name not in variant_shared_by_channel:
+            variant_shared_by_channel[toolchain.channel.name] = {}
+            for libc, variant_exec_triple in exec_variants.items():
+                if variant_exec_triple == exec_triple:
+                    continue
+                variant_shared_by_channel[toolchain.channel.name][libc] = _shared_tool_repositories(
+                    name = "{}__{}__{}".format(name, toolchain.channel.name, libc),
+                    exec_triple = variant_exec_triple,
+                    version = toolchain.channel.version,
+                    dlltool = dlltool,
+                    aliases = aliases,
+                    compact_windows_names = compact_windows_names,
+                    sha256s = sha256s,
+                    urls = urls,
+                    auth = auth,
+                    netrc = netrc,
+                    auth_patterns = auth_patterns,
+                )
+        variant_shared = variant_shared_by_channel[toolchain.channel.name]
+        exec_anchors = {}
+        for libc, variant_exec_triple in exec_variants.items():
+            repositories = shared if variant_exec_triple == exec_triple else variant_shared[libc]
+            for component in (COMPONENT.rustc, COMPONENT.cargo, COMPONENT.clippy, COMPONENT.llvm_tools):
+                exec_anchors[repositories[component]] = "{}/{}".format(libc, component)
 
-        tc_exec_compatible_with = exec_compatible_with if exec_compatible_with != None else triple_to_constraint_set(exec_triple)
-        tc_target_compatible_with = toolchain.target_constraints if toolchain.target_constraints != None else triple_to_constraint_set(toolchain.target_triple)
+        variant_triples = toolchain.libc_variants.values() if toolchain.libc_variants else [toolchain.target_triple]
+
+        # Flags and levels belong to the toolchain, so its libc variants must agree on them.
+        def for_triple(attr_name, value, target_triple):
+            if attr_name in ("opt_level", "strip_level"):
+                return value.get(target_triple) if value != None else None
+            return _get_flags_for_triple(attr_name, value, target_triple)
+
+        per_toolchain = {}
+        for attr_name, value in {
+            "extra_exec_rustc_flags": extra_exec_rustc_flags,
+            "extra_rustc_flags": extra_rustc_flags,
+            "opt_level": opt_level,
+            "strip_level": strip_level,
+        }.items():
+            per_toolchain[attr_name] = for_triple(attr_name, value, toolchain.target_triple)
+            for variant_triple in variant_triples:
+                if for_triple(attr_name, value, variant_triple) != per_toolchain[attr_name]:
+                    fail("{}: `{}` differs between the libc variants {} of the `{}` toolchain. Configure them through `repository_set` instead.".format(
+                        name,
+                        attr_name,
+                        variant_triples,
+                        toolchain.name,
+                    ))
+
+        if exec_compatible_with != None:
+            tc_exec_compatible_with = exec_compatible_with
+        elif libc_variants:
+            # The tools select the compiler by the libc of the execution platform.
+            tc_exec_compatible_with = _libc_free_constraints(exec_triple)
+        else:
+            tc_exec_compatible_with = triple_to_constraint_set(exec_triple, platforms_contrib = platforms_contrib_constraints)
+        tc_target_compatible_with = toolchain.target_constraints if toolchain.target_constraints != None else triple_to_constraint_set(toolchain.target_triple, platforms_contrib = platforms_contrib_constraints)
+
+        # Every target triple has a standard library repository of its own; the
+        # one of a libc variant is only fetched once a platform selects it.
+        libc_by_triple = {variant_triple: libc for libc, variant_triple in toolchain.libc_variants.items()}
+        std_anchors = {
+            variant_triple: _std_repository(
+                toolchain_name = toolchain.name,
+                libc = libc_by_triple.get(variant_triple),
+                exec_triple = exec_triple,
+                target_triple = variant_triple,
+                version = toolchain.channel.version,
+                dev_components = dev_components,
+                sha256s = sha256s,
+                urls = urls,
+                auth = auth,
+                netrc = netrc,
+                auth_patterns = auth_patterns,
+            )
+            for variant_triple in variant_triples
+        }
+
         tools_repo_name = "{}_tools".format(toolchain.name)
-
         rust_toolchain_tools_repository(
             name = tools_repo_name,
             exec_triple = exec_triple,
@@ -1317,27 +1641,19 @@ def rust_repository_set(
             target_triple = toolchain.target_triple,
             version = toolchain.channel.version,
             edition = edition,
-            extra_rustc_flags = toolchain_extra_rustc_flags,
-            extra_exec_rustc_flags = toolchain_extra_exec_rustc_flags,
-            opt_level = opt_level.get(toolchain.target_triple) if opt_level != None else None,
-            strip_level = strip_level.get(toolchain.target_triple) if strip_level != None else None,
+            extra_rustc_flags = per_toolchain["extra_rustc_flags"],
+            extra_exec_rustc_flags = per_toolchain["extra_exec_rustc_flags"],
+            opt_level = per_toolchain["opt_level"],
+            strip_level = per_toolchain["strip_level"],
             sha256s = sha256s,
             urls = urls,
             auth = auth,
             netrc = netrc,
             auth_patterns = auth_patterns,
-            std_anchor = _std_repository(
-                toolchain_name = toolchain.name,
-                exec_triple = exec_triple,
-                target_triple = toolchain.target_triple,
-                version = toolchain.channel.version,
-                dev_components = dev_components,
-                sha256s = sha256s,
-                urls = urls,
-                auth = auth,
-                netrc = netrc,
-                auth_patterns = auth_patterns,
-            ),
+            std_anchor = std_anchors[toolchain.target_triple],
+            libc_variants = toolchain.libc_variants,
+            libc_std_anchors = {std_anchors[variant_triple]: libc for libc, variant_triple in toolchain.libc_variants.items()},
+            exec_libc_anchors = exec_anchors,
             # Every component is in a repository of its own.
             components = [],
             **_shared_anchors(shared)
@@ -1347,10 +1663,10 @@ def rust_repository_set(
         toolchain_type = "@rules_rust//rust:toolchain"
         companion_labels = _companion_toolchain_labels(tools_repo_name)
 
-        # A repository set registers exactly the toolchains it was given, with
-        # the constraints and settings it was given, and without the channel
-        # setting of the default toolchains: a set which only provides, say, a
-        # nightly resolves without `--@rules_rust//rust/toolchain/channel=nightly`,
+        # A repository set is the escape hatch: its toolchains carry exactly the
+        # constraints and settings it was given, neither the channel setting nor
+        # the libc setting of the default toolchains. A set which only provides,
+        # say, a nightly resolves without `--@rules_rust//rust/toolchain/channel=nightly`,
         # and modules rely on that.
         all_toolchain_details[toolchain.name] = {
             "exec_compatible_with": tc_exec_compatible_with,

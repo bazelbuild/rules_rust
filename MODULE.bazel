@@ -12,6 +12,7 @@ module(
 bazel_dep(name = "bazel_features", version = "1.50.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "platforms_contrib", version = "1.0.0-alpha.0")
 
 # `apple_support` must come before `rules_cc` so its Xcode C++ toolchain is
 # registered first and wins on macOS.
@@ -55,6 +56,8 @@ use_repo(
     # The Rust version crate_universe resolves against, and the stable Cargo
     # of each host platform it resolves with.
     "rules_rust_versions",
+    # The constraints the `//rust/platform:<triple>` settings are made of.
+    "rules_rust_platform_constraints",
     "rust_freebsd_x86_64__stable__cargo",
     "rust_linux_aarch64__stable__cargo",
     "rust_linux_loongarch64__stable__cargo",
