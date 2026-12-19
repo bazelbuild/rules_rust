@@ -17,9 +17,8 @@
 """
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository")
 
 ###############################################################################
 # MACROS API
@@ -455,8 +454,9 @@ def crate_repositories():
         crates_module = Label("//third-party-in-workspace/crates:crates.bzl"),
     )
     maybe(
-        http_archive,
+        crate_archive,
         name = "vendor__anyhow-1.0.77",
+        read_manifest = False,
         sha256 = "c9d19de80eff169429ac1e9f48fffb163916b448a44e8e046186232046d9e1f9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/anyhow/1.0.77/download"],

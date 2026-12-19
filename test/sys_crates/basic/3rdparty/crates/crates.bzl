@@ -17,9 +17,8 @@
 """
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository")
 
 ###############################################################################
 # MACROS API
@@ -455,8 +454,9 @@ def crate_repositories():
         crates_module = Label("//test/sys_crates/basic/3rdparty/crates:crates.bzl"),
     )
     maybe(
-        http_archive,
+        crate_archive,
         name = "basic_sys__bzip2-0.3.3",
+        read_manifest = False,
         sha256 = "42b7c3cbf0fa9c1b82308d57191728ca0256cb821220f4e2fd410a72ade26e3b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/bzip2/0.3.3/download"],
@@ -465,8 +465,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "basic_sys__bzip2-sys-0.1.11-1.0.8",
+        read_manifest = False,
         sha256 = "736a955f3fa7875102d57c82b8cac37ec45224a07fd32d58f9f7a186b6cd4cdc",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/bzip2-sys/0.1.11+1.0.8/download"],
@@ -475,8 +476,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "basic_sys__cc-1.0.77",
+        read_manifest = False,
         sha256 = "e9f73505338f7d905b19d18738976aae232eb46b8efc15554ffc56deb5d9ebe4",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cc/1.0.77/download"],
@@ -485,8 +487,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "basic_sys__libc-0.2.137",
+        read_manifest = False,
         sha256 = "fc7fcc620a3bff7cdd7a365be3376c97191aeaccc2a603e600951e452615bf89",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libc/0.2.137/download"],
@@ -495,8 +498,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "basic_sys__pkg-config-0.3.26",
+        read_manifest = False,
         sha256 = "6ac9a59f73473f1b8d852421e59e64809f025994837ef743615c6d0c5b305160",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pkg-config/0.3.26/download"],
