@@ -9,6 +9,7 @@ load("//cargo/private:cargo_bootstrap.bzl", "cargo_bootstrap_repository")
 load("//crate_universe/3rdparty:third_party_deps.bzl", "third_party_deps")
 load("//crate_universe/3rdparty/crates:crates.bzl", _vendor_crate_repositories = "crate_repositories")
 load("//crate_universe/private:bootstrap_utils.bzl", "cargo_bazel_bootstrap_cache_repository")
+load("//crate_universe/private:crate_archive.bzl", "crate_archive")
 load("//crate_universe/private:generator.bzl", "cargo_bazel_binaries")
 load("//crate_universe/private:spdx_license_kinds.bzl", "spdx_license_kinds_repository")
 load("//crate_universe/private:srcs.bzl", "CARGO_BAZEL_SRCS")
@@ -105,6 +106,30 @@ def _internal_dev_deps_impl(module_ctx):
         compressed_windows_toolchain_names = False,
     ))
 
+    # A crate from crates.io which ships a `Cargo.lock`, for the tests of
+    # `crate_archive` in `//crate_universe/private/tests/crate_archive`.
+    # The patch edits Cargo.lock to prove it is present when patch() runs;
+    # the test asserts it is removed afterwards.
+    crate_archive(
+        name = "rules_rust_test_crate_archive_cargo_lock",
+        build_file_content = """\
+filegroup(
+    name = "srcs",
+    srcs = glob(["**"], exclude = ["BUILD", "BUILD.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"]),
+    visibility = ["//visibility:public"],
+)
+""",
+        patch_args = ["-p1"],
+        patches = [Label("//crate_universe/private/tests/crate_archive:cargo_lock.patch")],
+        # Avoid bootstrapping cargo-bazel; this test only inspects //:srcs (not
+        # //cargo_manifest), and crate-info never reads Cargo.lock.
+        read_manifest = False,
+        sha256 = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f",
+        strip_prefix = "equivalent-1.0.2",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/equivalent/1.0.2/download"],
+    )
+
     # The SPDX license kinds `cargo-bazel` renders are recorded from this.
     spdx_license_kinds_repository(name = "spdx_license_kinds")
 
@@ -113,7 +138,10 @@ def _internal_dev_deps_impl(module_ctx):
     # by other MODULES.
     return module_ctx.extension_metadata(
         root_module_direct_deps = [],
-        root_module_direct_dev_deps = [repo.repo for repo in direct_deps] + ["spdx_license_kinds"],
+        root_module_direct_dev_deps = [repo.repo for repo in direct_deps] + [
+            "rules_rust_test_crate_archive_cargo_lock",
+            "spdx_license_kinds",
+        ],
     )
 
 # This is named a single character to reduce the size of path names when running build scripts, to reduce the chance
