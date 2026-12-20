@@ -215,8 +215,9 @@ pub(crate) enum PackageEnvSource {
     Action,
 
     /// No action. The repository of a registry crate writes them to an env
-    /// file when it is fetched, and a crate from git or a path takes them
-    /// from what the lockfile records.
+    /// file when it is fetched (with `crate_archive(read_manifest = True)`),
+    /// and a crate from git or a path takes them from what the lockfile
+    /// records.
     Repository,
 }
 
