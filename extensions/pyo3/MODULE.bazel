@@ -26,6 +26,7 @@ register_toolchains(
 )
 
 bazel_dep(name = "bazel_ci_rules", version = "1.0.0", dev_dependency = True)
+bazel_dep(name = "bazel_features", version = "1.50.0", dev_dependency = True)
 bazel_dep(name = "rules_cc", version = "0.2.4", dev_dependency = True)
 
 rust_ext_dev = use_extension(
