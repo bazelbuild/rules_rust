@@ -27,33 +27,37 @@ def _cbs_data_in_rustc_inputs_impl(ctx):
     # cargo_build_script `data` flows into BuildInfo.compile_data via
     # script_data. It is an input of the crate the build script belongs to
     # and of the actions which link it, and of no other action.
-    data_inputs = [i for i in rustc_action.inputs.to_list() if "cbs_data_dep.txt" in i.path]
+    input_basenames = [i.basename for i in rustc_action.inputs.to_list()]
     asserts.equals(
         env,
         ctx.attr.expect_data,
-        len(data_inputs) > 0,
+        "cbs_data_dep.txt" in input_basenames,
         "Unexpected presence of the CBS data file in the Rustc action inputs",
     )
 
+    asserts.equals(env, ctx.attr.expect_out_dir, "build_script.out_dir" in input_basenames)
+
     return analysistest.end(env)
 
-cbs_data_in_rustc_inputs_test = analysistest.make(
-    _cbs_data_in_rustc_inputs_impl,
-    attrs = {
-        "expect_data": attr.bool(default = True),
-    },
-)
+def _make_cbs_data_in_rustc_inputs_test(config_settings):
+    return analysistest.make(
+        _cbs_data_in_rustc_inputs_impl,
+        attrs = {
+            "expect_data": attr.bool(default = True),
+            "expect_out_dir": attr.bool(default = True),
+        },
+        config_settings = config_settings,
+    )
 
-# With the incompatible flag flipped off every dependent takes the data.
-cbs_data_in_rustc_inputs_legacy_test = analysistest.make(
-    _cbs_data_in_rustc_inputs_impl,
-    attrs = {
-        "expect_data": attr.bool(default = True),
-    },
-    config_settings = {
-        str(Label("//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs")): False,
-    },
-)
+_PROC_MACRO_BUILD_INFOS_FLAG = str(Label("//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos"))
+
+cbs_data_in_rustc_inputs_test = _make_cbs_data_in_rustc_inputs_test({_PROC_MACRO_BUILD_INFOS_FLAG: False})
+filtered_cbs_data_in_rustc_inputs_test = _make_cbs_data_in_rustc_inputs_test({_PROC_MACRO_BUILD_INFOS_FLAG: True})
+
+# With link input pruning disabled every dependent takes the data.
+cbs_data_in_rustc_inputs_legacy_test = _make_cbs_data_in_rustc_inputs_test({
+    str(Label("//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs")): False,
+})
 
 def _define_test_targets():
     write_file(
@@ -188,6 +192,18 @@ def transitive_cbs_data_test_suite(name):
         expect_data = False,
     )
 
+    filtered_cbs_data_in_rustc_inputs_test(
+        name = "cbs_data_in_proc_macro_compile_inputs_test",
+        target_under_test = ":proc_macro",
+    )
+
+    filtered_cbs_data_in_rustc_inputs_test(
+        name = "cbs_out_dir_not_in_proc_macro_user_compile_inputs_test",
+        target_under_test = ":macro_user",
+        expect_data = False,
+        expect_out_dir = False,
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -196,5 +212,7 @@ def transitive_cbs_data_test_suite(name):
             ":cbs_data_in_dependent_lib_compile_inputs_legacy_test",
             ":cbs_data_in_bin_compile_inputs_test",
             ":cbs_data_not_in_proc_macro_user_compile_inputs_test",
+            ":cbs_data_in_proc_macro_compile_inputs_test",
+            ":cbs_out_dir_not_in_proc_macro_user_compile_inputs_test",
         ],
     )

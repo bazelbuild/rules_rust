@@ -31,6 +31,7 @@ load(
     "incompatible_do_not_include_data_in_compile_data",
     "incompatible_do_not_include_link_inputs_in_rlib_compile_inputs",
     "incompatible_do_not_include_transitive_data_in_compile_inputs",
+    "incompatible_do_not_propagate_proc_macro_build_infos",
     "lto",
     "no_std",
     "per_crate_rustc_flag",
@@ -125,6 +126,8 @@ incompatible_do_not_include_data_in_compile_data()
 incompatible_do_not_include_link_inputs_in_rlib_compile_inputs()
 
 incompatible_do_not_include_transitive_data_in_compile_inputs()
+
+incompatible_do_not_propagate_proc_macro_build_infos()
 
 lto()
 

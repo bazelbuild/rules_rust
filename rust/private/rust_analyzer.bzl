@@ -111,7 +111,7 @@ def _output_groups(target, ctx, crates):
 
     proc_macro_dylibs = [crate.proc_macro_dylib for crate in crates if crate.proc_macro_dylib]
     transitive_proc_macro_dylibs = []
-    out_dirs = []
+    build_infos = []
     for crate in crates:
         if not crate.dep_info:
             continue
@@ -119,12 +119,12 @@ def _output_groups(target, ctx, crates):
         if outputs:
             transitive_proc_macro_dylibs.append(outputs)
 
-        # The build scripts of a crate and its dependencies are few.
-        out_dirs.extend([
-            build_info.out_dir
-            for build_info in crate.dep_info.transitive_build_infos.to_list()
-            if build_info.out_dir
-        ])
+        build_infos.append(crate.dep_info.transitive_build_infos)
+        proc_macro_build_infos = getattr(crate.dep_info, "transitive_proc_macro_build_infos", None)
+        if proc_macro_build_infos:
+            build_infos.append(proc_macro_build_infos)
+
+    out_dirs = [info.out_dir for info in depset(transitive = build_infos).to_list() if info.out_dir]
     return _new_output_groups(target, dict(
         rust_analyzer_proc_macro_dylib = depset(proc_macro_dylibs, transitive = transitive_proc_macro_dylibs),
         rust_analyzer_src = depset(out_dirs),

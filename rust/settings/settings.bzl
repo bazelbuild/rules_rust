@@ -609,6 +609,20 @@ def incompatible_do_not_include_link_inputs_in_rlib_compile_inputs():
     )
 
 # buildifier: disable=unnamed-macro
+def incompatible_do_not_propagate_proc_macro_build_infos():
+    """Exclude build scripts reached through proc-macros from downstream compilation.
+
+    Disabled by default. When enabled, a proc-macro still receives its build script outputs
+    when it is compiled. Declare files it reads during expansion in the macro's `data`.
+    rust-analyzer continues to receive generated sources in both modes.
+    """
+    incompatible_flag(
+        name = "incompatible_do_not_propagate_proc_macro_build_infos",
+        build_setting_default = False,
+        issue = "https://github.com/bazelbuild/rules_rust/issues/4660",
+    )
+
+# buildifier: disable=unnamed-macro
 def cap_lints_in_external_repositories():
     """A flag to compile targets outside the main repository with `--cap-lints=allow`.
 
