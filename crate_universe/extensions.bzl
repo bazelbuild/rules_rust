@@ -885,8 +885,14 @@ def _generate_hub_and_spokes(
     )
 
     # The workspace root when one is explicitly provided.
-    # buildifier: disable=canonical-repository
-    nonhermetic_root_bazel_workspace_dir = module_ctx.path(Label("@@//:MODULE.bazel")).dirname
+    if is_root:
+        # buildifier: disable=canonical-repository
+        nonhermetic_root_bazel_workspace_dir = module_ctx.path(Label("@@//:MODULE.bazel")).dirname
+    else:
+        # The lookup above needs root to be a package (e.g. a `BUILD.bazel` file in the root). External
+        # repos are never treated as part of the workspace (never writing lockfiles or
+        # watching paths).
+        nonhermetic_root_bazel_workspace_dir = tag_path
 
     # Files of other repositories are never modified. A `Cargo.lock` from one
     # is used as-is and the resolution must hold to it exactly; a lockfile
