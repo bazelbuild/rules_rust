@@ -3125,20 +3125,19 @@ def establish_cc_info(ctx, attr, crate_info, toolchain, cc_toolchain, feature_co
         # by creating a symlink to the .rlib with a .a extension.
         dot_a = make_static_lib_symlink(ctx.label.package, ctx.actions, crate_info.output)
 
-        if cc_toolchain:
-            kwargs = {}
-            if use_pic:
-                kwargs["pic_static_library"] = dot_a
-            else:
-                kwargs["static_library"] = dot_a
+        kwargs = {}
+        if use_pic:
+            kwargs["pic_static_library"] = dot_a
+        else:
+            kwargs["static_library"] = dot_a
 
-            library_to_link = cc_common.create_library_to_link(
-                actions = ctx.actions,
-                feature_configuration = feature_configuration,
-                cc_toolchain = cc_toolchain,
-                alwayslink = getattr(attr, "alwayslink", False),
-                **kwargs
-            )
+        library_to_link = cc_common.create_library_to_link(
+            actions = ctx.actions,
+            feature_configuration = feature_configuration,
+            cc_toolchain = cc_toolchain,
+            alwayslink = getattr(attr, "alwayslink", False),
+            **kwargs
+        )
     elif crate_info.type == "cdylib":
         if cc_toolchain:
             library_to_link = cc_common.create_library_to_link(
