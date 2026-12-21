@@ -1,7 +1,14 @@
 """Regression tests for toolchains that omit the optional stub dependency."""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//:defs.bzl", "pyo3_extension", "rust_pyo3_toolchain")
+
+# Before Bazel 8.0.0 the exec transition resets `--allow_analysis_failures`, so
+# a failure behind the `cfg = "exec"` stub generator fails the build instead of
+# reaching `expect_failure`. `bazel_features` has no flag for this, so this is
+# one for another change in the same release.
+_EXEC_KEEPS_ALLOW_ANALYSIS_FAILURES = bazel_features.apple.xcode_config_migrated
 
 def _stubs_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -76,10 +83,12 @@ def optional_introspection_test_suite(name):
                     "enabled" if global_stubs else "disabled",
                     "with" if introspection else "without",
                 )
+                expect_failure = enabled and not introspection
                 test_rule(
                     name = test_name,
                     target_under_test = ":" + target,
                     expect_stubs = enabled,
+                    target_compatible_with = [] if _EXEC_KEEPS_ALLOW_ANALYSIS_FAILURES or not expect_failure else ["@platforms//:incompatible"],
                 )
                 tests.append(test_name)
 
