@@ -469,6 +469,12 @@ def _linker_input_owner_test_impl(ctx):
 
     asserts.equals(env, expected_owner_label, linker_input.owner)
 
+    asserts.equals(
+        env,
+        ["lib{}.a".format(tut.label.name)],
+        [lib.static_library.basename for lib in linker_input.libraries],
+    )
+
     return analysistest.end(env)
 
 linker_input_owner_test = analysistest.make(
