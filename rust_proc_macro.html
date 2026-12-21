@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e1e2aa12.js";
+            window.path_to_searchindex_js = "searchindex-a7ed8220.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -191,6 +191,10 @@ rust_proc_macro(<a href="#rust_proc_macro-name">name</a>, <a href="#rust_proc_ma
 </pre>
 
 <p>Builds a Rust proc-macro crate.</p>
+<p>Declare files the macro reads during expansion in <code>data</code>. With
+<code>--@rules_rust//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos</code>
+enabled, include the <code>cargo_build_script</code> target in <code>data</code> if expansion
+requires files from its <code>OUT_DIR</code>.</p>
 <p><strong>ATTRIBUTES</strong></p>
 <div class="table-wrapper">
 <table>

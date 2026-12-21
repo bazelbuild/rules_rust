@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e1e2aa12.js";
+            window.path_to_searchindex_js = "searchindex-a7ed8220.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5bbc782f.js"></script>
@@ -772,6 +772,10 @@ rust_proc_macro(<a href="#rust_proc_macro-name">name</a>, <a href="#rust_proc_ma
 </pre>
 
 <p>Builds a Rust proc-macro crate.</p>
+<p>Declare files the macro reads during expansion in <code>data</code>. With
+<code>--@rules_rust//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos</code>
+enabled, include the <code>cargo_build_script</code> target in <code>data</code> if expansion
+requires files from its <code>OUT_DIR</code>.</p>
 <p><strong>ATTRIBUTES</strong></p>
 <div class="table-wrapper">
 <table>
@@ -2331,6 +2335,16 @@ which link.</p>
 </pre>
 
 <p>A flag to control whether transitive data dependencies are included in compile inputs.</p>
+<p><a id="incompatible_do_not_propagate_proc_macro_build_infos"></a></p>
+<h2 id="incompatible_do_not_propagate_proc_macro_build_infos-1"><a class="header" href="#incompatible_do_not_propagate_proc_macro_build_infos-1">incompatible_do_not_propagate_proc_macro_build_infos</a></h2>
+<pre>
+--@rules_rust//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos
+</pre>
+
+<p>Exclude build scripts reached through proc-macros from downstream compilation.</p>
+<p>Disabled by default. When enabled, a proc-macro still receives its build script outputs
+when it is compiled. Declare files it reads during expansion in the macro’s <code>data</code>.
+rust-analyzer continues to receive generated sources in both modes.</p>
 <p><a id="lto"></a></p>
 <h2 id="lto-1"><a class="header" href="#lto-1">lto</a></h2>
 <pre>
