@@ -155,11 +155,13 @@ mod test {
             license: None,
             license_ids: BTreeSet::default(),
             license_file: None,
+            package_env: None,
             additive_build_file_content: None,
             disable_pipelining: false,
             extra_aliased_targets: BTreeMap::default(),
             alias_rule: None,
             override_targets: BTreeMap::default(),
+            package_metadata: None,
         };
 
         let configurations =
@@ -214,11 +216,13 @@ mod test {
             license: None,
             license_ids: BTreeSet::default(),
             license_file: None,
+            package_env: None,
             additive_build_file_content: None,
             disable_pipelining: false,
             extra_aliased_targets: BTreeMap::default(),
             alias_rule: None,
             override_targets: BTreeMap::default(),
+            package_metadata: None,
         }
     }
 
@@ -301,11 +305,13 @@ mod test {
             license: None,
             license_ids: BTreeSet::default(),
             license_file: None,
+            package_env: None,
             additive_build_file_content: None,
             disable_pipelining: false,
             extra_aliased_targets: BTreeMap::default(),
             alias_rule: None,
             override_targets: BTreeMap::default(),
+            package_metadata: None,
         };
 
         let configurations =
@@ -368,11 +374,13 @@ mod test {
             license: None,
             license_ids: BTreeSet::default(),
             license_file: None,
+            package_env: None,
             additive_build_file_content: None,
             disable_pipelining: false,
             extra_aliased_targets: BTreeMap::default(),
             alias_rule: None,
             override_targets: BTreeMap::default(),
+            package_metadata: None,
         };
 
         let configurations =

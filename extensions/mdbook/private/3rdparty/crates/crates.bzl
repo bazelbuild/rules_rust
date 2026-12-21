@@ -17,9 +17,8 @@
 """
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository")
 
 ###############################################################################
 # MACROS API
@@ -318,16 +317,11 @@ _CRATE_EDITIONS = {
 
 _NORMAL_DEPENDENCIES = {
     "": {
-        _COMMON_CONDITION: {
-            "mdbook": Label("@rmdbi//mdbook-0.4.44"),
-        },
     },
 }
 
 _NORMAL_ALIASES = {
     "": {
-        _COMMON_CONDITION: {
-        },
     },
 }
 
@@ -387,7 +381,6 @@ _CONDITIONS = {
     "aarch64-apple-ios-macabi": ["@rules_rust//rust/platform:aarch64-apple-ios-macabi"],
     "aarch64-apple-ios-sim": ["@rules_rust//rust/platform:aarch64-apple-ios-sim"],
     "aarch64-linux-android": ["@rules_rust//rust/platform:aarch64-linux-android"],
-    "aarch64-pc-windows-gnullvm": [],
     "aarch64-pc-windows-msvc": ["@rules_rust//rust/platform:aarch64-pc-windows-msvc"],
     "aarch64-unknown-fuchsia": ["@rules_rust//rust/platform:aarch64-unknown-fuchsia"],
     "aarch64-unknown-linux-gnu": ["@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu"],
@@ -400,34 +393,32 @@ _CONDITIONS = {
     "arm64ec-pc-windows-msvc": [],
     "armv7-linux-androideabi": ["@rules_rust//rust/platform:armv7-linux-androideabi"],
     "armv7-unknown-linux-gnueabi": ["@rules_rust//rust/platform:armv7-unknown-linux-gnueabi"],
-    "cfg(all(any(target_arch = \"x86_64\", target_arch = \"arm64ec\"), target_env = \"msvc\", not(windows_raw_dylib)))": ["@rules_rust//rust/platform:x86_64-pc-windows-msvc"],
     "cfg(all(any(target_os = \"linux\", target_os = \"android\"), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": ["@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-linux-android"],
     "cfg(all(any(target_os = \"linux\", target_os = \"android\"), not(any(all(target_os = \"linux\", target_env = \"\"), getrandom_backend = \"custom\", getrandom_backend = \"linux_raw\", getrandom_backend = \"rdrand\", getrandom_backend = \"rndr\"))))": ["@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
     "cfg(all(not(rustix_use_libc), not(miri), target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\"))))": ["@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
     "cfg(all(not(windows), any(rustix_use_libc, miri, not(all(target_os = \"linux\", any(target_endian = \"little\", any(target_arch = \"s390x\", target_arch = \"powerpc\")), any(target_arch = \"arm\", all(target_arch = \"aarch64\", target_pointer_width = \"64\"), target_arch = \"riscv64\", all(rustix_use_experimental_asm, target_arch = \"powerpc\"), all(rustix_use_experimental_asm, target_arch = \"powerpc64\"), all(rustix_use_experimental_asm, target_arch = \"s390x\"), all(rustix_use_experimental_asm, target_arch = \"mips\"), all(rustix_use_experimental_asm, target_arch = \"mips32r6\"), all(rustix_use_experimental_asm, target_arch = \"mips64\"), all(rustix_use_experimental_asm, target_arch = \"mips64r6\"), target_arch = \"x86\", all(target_arch = \"x86_64\", target_pointer_width = \"64\")))))))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-unknown-fuchsia", "@rules_rust//rust/platform:aarch64-unknown-none", "@rules_rust//rust/platform:aarch64-unknown-nto-qnx710", "@rules_rust//rust/platform:aarch64-unknown-uefi", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv32imac-unknown-none-elf", "@rules_rust//rust/platform:riscv32imc-unknown-none-elf", "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia", "@rules_rust//rust/platform:riscv64gc-unknown-none-elf", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-netbsd", "@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:thumbv6m-none-eabi", "@rules_rust//rust/platform:thumbv7em-none-eabi", "@rules_rust//rust/platform:thumbv7em-none-eabihf", "@rules_rust//rust/platform:thumbv7m-none-eabi", "@rules_rust//rust/platform:thumbv8m.main-none-eabi", "@rules_rust//rust/platform:thumbv8m.main-none-eabihf", "@rules_rust//rust/platform:wasm32-unknown-emscripten", "@rules_rust//rust/platform:wasm32-unknown-unknown", "@rules_rust//rust/platform:wasm32-wasip1", "@rules_rust//rust/platform:wasm32-wasip1-threads", "@rules_rust//rust/platform:wasm32-wasip2", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-fuchsia", "@rules_rust//rust/platform:x86_64-unknown-none", "@rules_rust//rust/platform:x86_64-unknown-uefi"],
-    "cfg(all(target_arch = \"aarch64\", target_env = \"msvc\", not(windows_raw_dylib)))": ["@rules_rust//rust/platform:aarch64-pc-windows-msvc"],
+    "cfg(all(target_arch = \"aarch64\", target_os = \"android\"))": ["@rules_rust//rust/platform:aarch64-linux-android"],
     "cfg(all(target_arch = \"aarch64\", target_os = \"linux\"))": ["@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu"],
     "cfg(all(target_arch = \"aarch64\", target_vendor = \"apple\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim"],
     "cfg(all(target_arch = \"loongarch64\", target_os = \"linux\"))": ["@rules_rust//rust/platform:loongarch64-unknown-linux-gnu"],
-    "cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))": ["@rules_rust//rust/platform:wasm32-unknown-unknown"],
-    "cfg(all(target_arch = \"x86\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": ["@rules_rust//rust/platform:i686-unknown-linux-gnu"],
-    "cfg(all(target_arch = \"x86\", target_env = \"msvc\", not(windows_raw_dylib)))": ["@rules_rust//rust/platform:i686-pc-windows-msvc"],
-    "cfg(all(target_arch = \"x86_64\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": ["@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
+    "cfg(all(target_arch = \"wasm32\", target_os = \"wasi\", target_env = \"p2\"))": ["@rules_rust//rust/platform:wasm32-wasip2"],
     "cfg(all(target_os = \"uefi\", getrandom_backend = \"efi_rng\"))": [],
     "cfg(all(windows, not(target_arch = \"arm64ec\")))": ["@rules_rust//rust/platform:aarch64-pc-windows-msvc", "@rules_rust//rust/platform:i686-pc-windows-msvc", "@rules_rust//rust/platform:x86_64-pc-windows-msvc"],
     "cfg(any())": [],
     "cfg(any(target_arch = \"aarch64\", target_arch = \"x86\", target_arch = \"x86_64\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-pc-windows-msvc", "@rules_rust//rust/platform:aarch64-unknown-fuchsia", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:aarch64-unknown-none", "@rules_rust//rust/platform:aarch64-unknown-nto-qnx710", "@rules_rust//rust/platform:aarch64-unknown-uefi", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-pc-windows-msvc", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-pc-windows-msvc", "@rules_rust//rust/platform:x86_64-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-fuchsia", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu", "@rules_rust//rust/platform:x86_64-unknown-none", "@rules_rust//rust/platform:x86_64-unknown-uefi"],
+    "cfg(any(target_arch = \"aarch64\", target_arch = \"x86_64\", target_arch = \"x86\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-pc-windows-msvc", "@rules_rust//rust/platform:aarch64-unknown-fuchsia", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:aarch64-unknown-none", "@rules_rust//rust/platform:aarch64-unknown-nto-qnx710", "@rules_rust//rust/platform:aarch64-unknown-uefi", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-pc-windows-msvc", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-pc-windows-msvc", "@rules_rust//rust/platform:x86_64-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-fuchsia", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu", "@rules_rust//rust/platform:x86_64-unknown-none", "@rules_rust//rust/platform:x86_64-unknown-uefi"],
     "cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"hurd\", target_os = \"illumos\", target_os = \"cygwin\", all(target_os = \"horizon\", target_arch = \"arm\")))": ["@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-freebsd"],
+    "cfg(any(target_os = \"dragonfly\", target_os = \"freebsd\", target_os = \"hurd\", target_os = \"illumos\", target_os = \"cygwin\", target_os = \"nuttx\", all(target_os = \"horizon\", target_arch = \"arm\")))": ["@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-freebsd"],
     "cfg(any(target_os = \"freebsd\", target_os = \"openbsd\", target_os = \"netbsd\", target_os = \"dragonflybsd\", target_os = \"ios\"))": ["@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:sparc64-unknown-netbsd", "@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-unknown-freebsd"],
+    "cfg(any(target_os = \"haiku\", target_os = \"nto\", target_os = \"aix\", target_os = \"qnx\"))": ["@rules_rust//rust/platform:aarch64-unknown-nto-qnx710"],
     "cfg(any(target_os = \"haiku\", target_os = \"redox\", target_os = \"nto\", target_os = \"aix\"))": ["@rules_rust//rust/platform:aarch64-unknown-nto-qnx710"],
     "cfg(any(target_os = \"ios\", target_os = \"visionos\", target_os = \"watchos\", target_os = \"tvos\"))": ["@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi"],
     "cfg(any(target_os = \"linux\", target_os = \"android\"))": ["@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
+    "cfg(any(target_os = \"macos\", target_os = \"ios\", target_os = \"visionos\", target_os = \"watchos\", target_os = \"tvos\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi"],
     "cfg(any(target_os = \"macos\", target_os = \"openbsd\", target_os = \"vita\", target_os = \"emscripten\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:wasm32-unknown-emscripten", "@rules_rust//rust/platform:x86_64-apple-darwin"],
+    "cfg(any(target_os = \"openbsd\", target_os = \"vita\", target_os = \"emscripten\"))": ["@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:wasm32-unknown-emscripten"],
     "cfg(any(unix, target_os = \"hermit\", target_os = \"wasi\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-unknown-fuchsia", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:aarch64-unknown-nto-qnx710", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-netbsd", "@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:wasm32-unknown-emscripten", "@rules_rust//rust/platform:wasm32-wasip1", "@rules_rust//rust/platform:wasm32-wasip1-threads", "@rules_rust//rust/platform:wasm32-wasip2", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-fuchsia", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
     "cfg(any(unix, target_os = \"wasi\"))": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-unknown-fuchsia", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:aarch64-unknown-nto-qnx710", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-netbsd", "@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:wasm32-unknown-emscripten", "@rules_rust//rust/platform:wasm32-wasip1", "@rules_rust//rust/platform:wasm32-wasip1-threads", "@rules_rust//rust/platform:wasm32-wasip2", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-fuchsia", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
-    "cfg(not(target_has_atomic = \"ptr\"))": ["@rules_rust//rust/platform:riscv32imc-unknown-none-elf", "@rules_rust//rust/platform:thumbv6m-none-eabi"],
-    "cfg(target_os = \"android\")": ["@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:x86_64-linux-android"],
-    "cfg(target_os = \"haiku\")": [],
     "cfg(target_os = \"hermit\")": [],
     "cfg(target_os = \"linux\")": ["@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
     "cfg(target_os = \"macos\")": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-darwin"],
@@ -436,14 +427,10 @@ _CONDITIONS = {
     "cfg(target_os = \"solaris\")": [],
     "cfg(target_os = \"vxworks\")": [],
     "cfg(target_os = \"wasi\")": ["@rules_rust//rust/platform:wasm32-wasip1", "@rules_rust//rust/platform:wasm32-wasip1-threads", "@rules_rust//rust/platform:wasm32-wasip2"],
-    "cfg(target_os = \"windows\")": ["@rules_rust//rust/platform:aarch64-pc-windows-msvc", "@rules_rust//rust/platform:i686-pc-windows-msvc", "@rules_rust//rust/platform:x86_64-pc-windows-msvc"],
-    "cfg(target_vendor = \"apple\")": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi"],
     "cfg(unix)": ["@rules_rust//rust/platform:aarch64-apple-darwin", "@rules_rust//rust/platform:aarch64-apple-ios", "@rules_rust//rust/platform:aarch64-apple-ios-macabi", "@rules_rust//rust/platform:aarch64-apple-ios-sim", "@rules_rust//rust/platform:aarch64-linux-android", "@rules_rust//rust/platform:aarch64-unknown-fuchsia", "@rules_rust//rust/platform:aarch64-unknown-linux-gnu", "@rules_rust//rust/platform:aarch64-unknown-nixos-gnu", "@rules_rust//rust/platform:aarch64-unknown-nto-qnx710", "@rules_rust//rust/platform:arm-unknown-linux-gnueabi", "@rules_rust//rust/platform:arm-unknown-linux-musleabi", "@rules_rust//rust/platform:armv7-linux-androideabi", "@rules_rust//rust/platform:armv7-unknown-linux-gnueabi", "@rules_rust//rust/platform:i686-apple-darwin", "@rules_rust//rust/platform:i686-linux-android", "@rules_rust//rust/platform:i686-unknown-freebsd", "@rules_rust//rust/platform:i686-unknown-linux-gnu", "@rules_rust//rust/platform:loongarch64-unknown-linux-gnu", "@rules_rust//rust/platform:mips-unknown-linux-gnu", "@rules_rust//rust/platform:powerpc-unknown-linux-gnu", "@rules_rust//rust/platform:riscv64gc-unknown-fuchsia", "@rules_rust//rust/platform:riscv64gc-unknown-linux-gnu", "@rules_rust//rust/platform:s390x-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-linux-gnu", "@rules_rust//rust/platform:sparc64-unknown-netbsd", "@rules_rust//rust/platform:sparc64-unknown-openbsd", "@rules_rust//rust/platform:wasm32-unknown-emscripten", "@rules_rust//rust/platform:x86_64-apple-darwin", "@rules_rust//rust/platform:x86_64-apple-ios", "@rules_rust//rust/platform:x86_64-apple-ios-macabi", "@rules_rust//rust/platform:x86_64-linux-android", "@rules_rust//rust/platform:x86_64-unknown-freebsd", "@rules_rust//rust/platform:x86_64-unknown-fuchsia", "@rules_rust//rust/platform:x86_64-unknown-linux-gnu", "@rules_rust//rust/platform:x86_64-unknown-nixos-gnu"],
     "cfg(windows)": ["@rules_rust//rust/platform:aarch64-pc-windows-msvc", "@rules_rust//rust/platform:i686-pc-windows-msvc", "@rules_rust//rust/platform:x86_64-pc-windows-msvc"],
-    "cfg(windows_raw_dylib)": [],
     "i686-apple-darwin": ["@rules_rust//rust/platform:i686-apple-darwin"],
     "i686-linux-android": ["@rules_rust//rust/platform:i686-linux-android"],
-    "i686-pc-windows-gnullvm": [],
     "i686-pc-windows-msvc": ["@rules_rust//rust/platform:i686-pc-windows-msvc"],
     "i686-unknown-freebsd": ["@rules_rust//rust/platform:i686-unknown-freebsd"],
     "i686-unknown-linux-gnu": ["@rules_rust//rust/platform:i686-unknown-linux-gnu"],
@@ -474,7 +461,6 @@ _CONDITIONS = {
     "x86_64-apple-ios": ["@rules_rust//rust/platform:x86_64-apple-ios"],
     "x86_64-apple-ios-macabi": ["@rules_rust//rust/platform:x86_64-apple-ios-macabi"],
     "x86_64-linux-android": ["@rules_rust//rust/platform:x86_64-linux-android"],
-    "x86_64-pc-windows-gnullvm": [],
     "x86_64-pc-windows-msvc": ["@rules_rust//rust/platform:x86_64-pc-windows-msvc"],
     "x86_64-unknown-freebsd": ["@rules_rust//rust/platform:x86_64-unknown-freebsd"],
     "x86_64-unknown-fuchsia": ["@rules_rust//rust/platform:x86_64-unknown-fuchsia"],
@@ -500,8 +486,9 @@ def crate_repositories():
         crates_module = Label("//private/3rdparty/crates:crates.bzl"),
     )
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__aho-corasick-1.1.5",
+        read_manifest = False,
         sha256 = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/aho-corasick/1.1.5/download"],
@@ -510,118 +497,130 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__ammonia-4.2.4",
-        sha256 = "1f45dfa685e1ec33b1bf1a3b93b8047cbdbef41b6040deebbe6bea7720a45574",
+        crate_archive,
+        name = "rmdbi__anstream-1.0.1",
+        read_manifest = False,
+        sha256 = "85c097ce94629611e0a15ef1078a2fe2ce3b4a0f4b44708e85eeb09dd5f188eb",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/ammonia/4.2.4/download"],
-        strip_prefix = "ammonia-4.2.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.ammonia-4.2.4.bazel"),
+        urls = ["https://static.crates.io/crates/anstream/1.0.1/download"],
+        strip_prefix = "anstream-1.0.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.anstream-1.0.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__android_system_properties-0.1.6",
-        sha256 = "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc",
+        crate_archive,
+        name = "rmdbi__anstyle-1.0.15",
+        read_manifest = False,
+        sha256 = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/android_system_properties/0.1.6/download"],
-        strip_prefix = "android_system_properties-0.1.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.android_system_properties-0.1.6.bazel"),
+        urls = ["https://static.crates.io/crates/anstyle/1.0.15/download"],
+        strip_prefix = "anstyle-1.0.15",
+        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-1.0.15.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__anstream-1.0.0",
-        sha256 = "824a212faf96e9acacdbd09febd34438f8f711fb84e09a8916013cd7815ca28d",
+        crate_archive,
+        name = "rmdbi__anstyle-parse-1.0.1",
+        read_manifest = False,
+        sha256 = "a0571a23d2188b4aae7adc1df454cc81d6232cf37674fa717ac119f6c74d0dc1",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/anstream/1.0.0/download"],
-        strip_prefix = "anstream-1.0.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.anstream-1.0.0.bazel"),
+        urls = ["https://static.crates.io/crates/anstyle-parse/1.0.1/download"],
+        strip_prefix = "anstyle-parse-1.0.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-parse-1.0.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__anstyle-1.0.14",
-        sha256 = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000",
+        crate_archive,
+        name = "rmdbi__anstyle-query-1.1.6",
+        read_manifest = False,
+        sha256 = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/anstyle/1.0.14/download"],
-        strip_prefix = "anstyle-1.0.14",
-        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-1.0.14.bazel"),
+        urls = ["https://static.crates.io/crates/anstyle-query/1.1.6/download"],
+        strip_prefix = "anstyle-query-1.1.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-query-1.1.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__anstyle-parse-1.0.0",
-        sha256 = "52ce7f38b242319f7cabaa6813055467063ecdc9d355bbb4ce0c68908cd8130e",
+        crate_archive,
+        name = "rmdbi__anstyle-wincon-3.0.12",
+        read_manifest = False,
+        sha256 = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/anstyle-parse/1.0.0/download"],
-        strip_prefix = "anstyle-parse-1.0.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-parse-1.0.0.bazel"),
+        urls = ["https://static.crates.io/crates/anstyle-wincon/3.0.12/download"],
+        strip_prefix = "anstyle-wincon-3.0.12",
+        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-wincon-3.0.12.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__anstyle-query-1.1.5",
-        sha256 = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc",
+        crate_archive,
+        name = "rmdbi__anyhow-1.0.105",
+        read_manifest = False,
+        sha256 = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/anstyle-query/1.1.5/download"],
-        strip_prefix = "anstyle-query-1.1.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-query-1.1.5.bazel"),
+        urls = ["https://static.crates.io/crates/anyhow/1.0.105/download"],
+        strip_prefix = "anyhow-1.0.105",
+        build_file = Label("//private/3rdparty/crates:BUILD.anyhow-1.0.105.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__anstyle-wincon-3.0.11",
-        sha256 = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d",
+        crate_archive,
+        name = "rmdbi__ar_archive_writer-0.5.5",
+        read_manifest = False,
+        sha256 = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/anstyle-wincon/3.0.11/download"],
-        strip_prefix = "anstyle-wincon-3.0.11",
-        build_file = Label("//private/3rdparty/crates:BUILD.anstyle-wincon-3.0.11.bazel"),
+        urls = ["https://static.crates.io/crates/ar_archive_writer/0.5.5/download"],
+        strip_prefix = "ar_archive_writer-0.5.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.ar_archive_writer-0.5.5.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__anyhow-1.0.104",
-        sha256 = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470",
+        crate_archive,
+        name = "rmdbi__atomic-waker-1.1.2",
+        read_manifest = False,
+        sha256 = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/anyhow/1.0.104/download"],
-        strip_prefix = "anyhow-1.0.104",
-        build_file = Label("//private/3rdparty/crates:BUILD.anyhow-1.0.104.bazel"),
+        urls = ["https://static.crates.io/crates/atomic-waker/1.1.2/download"],
+        strip_prefix = "atomic-waker-1.1.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.atomic-waker-1.1.2.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__autocfg-1.5.1",
-        sha256 = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53",
+        crate_archive,
+        name = "rmdbi__axum-0.8.9",
+        read_manifest = False,
+        sha256 = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/autocfg/1.5.1/download"],
-        strip_prefix = "autocfg-1.5.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.autocfg-1.5.1.bazel"),
+        urls = ["https://static.crates.io/crates/axum/0.8.9/download"],
+        strip_prefix = "axum-0.8.9",
+        build_file = Label("//private/3rdparty/crates:BUILD.axum-0.8.9.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__base64-0.21.7",
-        sha256 = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567",
+        crate_archive,
+        name = "rmdbi__axum-core-0.5.6",
+        read_manifest = False,
+        sha256 = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/base64/0.21.7/download"],
-        strip_prefix = "base64-0.21.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.base64-0.21.7.bazel"),
+        urls = ["https://static.crates.io/crates/axum-core/0.5.6/download"],
+        strip_prefix = "axum-core-0.5.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.axum-core-0.5.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__bitflags-1.3.2",
-        sha256 = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a",
+        crate_archive,
+        name = "rmdbi__base64-0.22.1",
+        read_manifest = False,
+        sha256 = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/bitflags/1.3.2/download"],
-        strip_prefix = "bitflags-1.3.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.bitflags-1.3.2.bazel"),
+        urls = ["https://static.crates.io/crates/base64/0.22.1/download"],
+        strip_prefix = "base64-0.22.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.base64-0.22.1.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__bitflags-2.13.2",
+        read_manifest = False,
         sha256 = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/bitflags/2.13.2/download"],
@@ -630,8 +629,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__block-buffer-0.10.4",
+        read_manifest = False,
         sha256 = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/block-buffer/0.10.4/download"],
@@ -640,58 +640,53 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__bstr-1.13.1",
-        sha256 = "6bb31b46c14244e20ee9984b11bf5c992b91fb6939fea616e3512c8baecdbe5f",
+        crate_archive,
+        name = "rmdbi__block-buffer-0.12.3",
+        read_manifest = False,
+        sha256 = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/bstr/1.13.1/download"],
-        strip_prefix = "bstr-1.13.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.bstr-1.13.1.bazel"),
+        urls = ["https://static.crates.io/crates/block-buffer/0.12.3/download"],
+        strip_prefix = "block-buffer-0.12.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.block-buffer-0.12.3.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__bumpalo-3.20.3",
-        sha256 = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649",
+        crate_archive,
+        name = "rmdbi__bstr-1.14.0",
+        read_manifest = False,
+        sha256 = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/bumpalo/3.20.3/download"],
-        strip_prefix = "bumpalo-3.20.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.bumpalo-3.20.3.bazel"),
+        urls = ["https://static.crates.io/crates/bstr/1.14.0/download"],
+        strip_prefix = "bstr-1.14.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.bstr-1.14.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__byteorder-1.5.0",
-        sha256 = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b",
+        crate_archive,
+        name = "rmdbi__bytes-1.12.2",
+        read_manifest = False,
+        sha256 = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/byteorder/1.5.0/download"],
-        strip_prefix = "byteorder-1.5.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.byteorder-1.5.0.bazel"),
+        urls = ["https://static.crates.io/crates/bytes/1.12.2/download"],
+        strip_prefix = "bytes-1.12.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.bytes-1.12.2.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__bytes-1.12.1",
-        sha256 = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04",
+        crate_archive,
+        name = "rmdbi__cc-1.15.0",
+        read_manifest = False,
+        sha256 = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/bytes/1.12.1/download"],
-        strip_prefix = "bytes-1.12.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.bytes-1.12.1.bazel"),
+        urls = ["https://static.crates.io/crates/cc/1.15.0/download"],
+        strip_prefix = "cc-1.15.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.cc-1.15.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__cc-1.9.0",
-        sha256 = "877bf67ac8e52449eb2f9e98a344ea163beb70dd1f9eebe3cc5357dcfeaee4df",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/cc/1.9.0/download"],
-        strip_prefix = "cc-1.9.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.cc-1.9.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__cfg-if-1.0.5",
+        read_manifest = False,
         sha256 = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cfg-if/1.0.5/download"],
@@ -700,78 +695,75 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__chrono-0.4.45",
-        sha256 = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327",
+        crate_archive,
+        name = "rmdbi__clap-4.6.10",
+        read_manifest = False,
+        sha256 = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/chrono/0.4.45/download"],
-        strip_prefix = "chrono-0.4.45",
-        build_file = Label("//private/3rdparty/crates:BUILD.chrono-0.4.45.bazel"),
+        urls = ["https://static.crates.io/crates/clap/4.6.10/download"],
+        strip_prefix = "clap-4.6.10",
+        build_file = Label("//private/3rdparty/crates:BUILD.clap-4.6.10.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__clap-4.6.7",
-        sha256 = "aa8876b300ab35ba921adea3dfd70157a46249b33f95c9084ae5709785478946",
+        crate_archive,
+        name = "rmdbi__clap_builder-4.6.10",
+        read_manifest = False,
+        sha256 = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/clap/4.6.7/download"],
-        strip_prefix = "clap-4.6.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.clap-4.6.7.bazel"),
+        urls = ["https://static.crates.io/crates/clap_builder/4.6.10/download"],
+        strip_prefix = "clap_builder-4.6.10",
+        build_file = Label("//private/3rdparty/crates:BUILD.clap_builder-4.6.10.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__clap_builder-4.6.7",
-        sha256 = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d",
+        crate_archive,
+        name = "rmdbi__clap_complete-4.6.12",
+        read_manifest = False,
+        sha256 = "6a35200383f20018d41c14d1ab19c1727c697f544492143f7d93aa39f0187848",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/clap_builder/4.6.7/download"],
-        strip_prefix = "clap_builder-4.6.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.clap_builder-4.6.7.bazel"),
+        urls = ["https://static.crates.io/crates/clap_complete/4.6.12/download"],
+        strip_prefix = "clap_complete-4.6.12",
+        build_file = Label("//private/3rdparty/crates:BUILD.clap_complete-4.6.12.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__clap_complete-4.6.11",
-        sha256 = "037e2a1a92236d0aff7e845093f64661d6df4c02c9fcc61a60e9e1d736fa392f",
+        crate_archive,
+        name = "rmdbi__clap_lex-1.1.2",
+        read_manifest = False,
+        sha256 = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/clap_complete/4.6.11/download"],
-        strip_prefix = "clap_complete-4.6.11",
-        build_file = Label("//private/3rdparty/crates:BUILD.clap_complete-4.6.11.bazel"),
+        urls = ["https://static.crates.io/crates/clap_lex/1.1.2/download"],
+        strip_prefix = "clap_lex-1.1.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.clap_lex-1.1.2.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__clap_lex-1.1.1",
-        sha256 = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486",
+        crate_archive,
+        name = "rmdbi__colorchoice-1.0.6",
+        read_manifest = False,
+        sha256 = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/clap_lex/1.1.1/download"],
-        strip_prefix = "clap_lex-1.1.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.clap_lex-1.1.1.bazel"),
+        urls = ["https://static.crates.io/crates/colorchoice/1.0.6/download"],
+        strip_prefix = "colorchoice-1.0.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.colorchoice-1.0.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__colorchoice-1.0.5",
-        sha256 = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570",
+        crate_archive,
+        name = "rmdbi__const-oid-0.10.3",
+        read_manifest = False,
+        sha256 = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/colorchoice/1.0.5/download"],
-        strip_prefix = "colorchoice-1.0.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.colorchoice-1.0.5.bazel"),
+        urls = ["https://static.crates.io/crates/const-oid/0.10.3/download"],
+        strip_prefix = "const-oid-0.10.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.const-oid-0.10.3.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__core-foundation-sys-0.8.7",
-        sha256 = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/core-foundation-sys/0.8.7/download"],
-        strip_prefix = "core-foundation-sys-0.8.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.core-foundation-sys-0.8.7.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__cpufeatures-0.2.17",
+        read_manifest = False,
         sha256 = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/cpufeatures/0.2.17/download"],
@@ -780,8 +772,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__cpufeatures-0.3.2",
+        read_manifest = False,
+        sha256 = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/cpufeatures/0.3.2/download"],
+        strip_prefix = "cpufeatures-0.3.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.cpufeatures-0.3.2.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__crossbeam-deque-0.8.8",
+        read_manifest = False,
         sha256 = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crossbeam-deque/0.8.8/download"],
@@ -790,8 +794,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__crossbeam-epoch-0.9.21",
+        read_manifest = False,
         sha256 = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crossbeam-epoch/0.9.21/download"],
@@ -800,8 +805,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__crossbeam-utils-0.8.23",
+        read_manifest = False,
         sha256 = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crossbeam-utils/0.8.23/download"],
@@ -810,8 +816,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__crypto-common-0.1.7",
+        read_manifest = False,
         sha256 = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/crypto-common/0.1.7/download"],
@@ -820,18 +827,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__cssparser-0.38.0",
-        sha256 = "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+        crate_archive,
+        name = "rmdbi__crypto-common-0.2.2",
+        read_manifest = False,
+        sha256 = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/cssparser/0.38.0/download"],
-        strip_prefix = "cssparser-0.38.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.cssparser-0.38.0.bazel"),
+        urls = ["https://static.crates.io/crates/crypto-common/0.2.2/download"],
+        strip_prefix = "crypto-common-0.2.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.crypto-common-0.2.2.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__darling-0.20.11",
+        read_manifest = False,
         sha256 = "fc7f46116c46ff9ab3eb1597a45688b6715c6e628b5c133e288e709a29bcb4ee",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/darling/0.20.11/download"],
@@ -840,8 +849,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__darling_core-0.20.11",
+        read_manifest = False,
         sha256 = "0d00b9596d185e565c2207a0b01f8bd1a135483d02d9b7b0a54b11da8d53412e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/darling_core/0.20.11/download"],
@@ -850,8 +860,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__darling_macro-0.20.11",
+        read_manifest = False,
         sha256 = "fc34b93ccb385b40dc71c6fceac4b2ad23662c7eeb248cf10d529b7e055b6ead",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/darling_macro/0.20.11/download"],
@@ -860,8 +871,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__data-encoding-2.11.1",
+        read_manifest = False,
         sha256 = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/data-encoding/2.11.1/download"],
@@ -870,48 +882,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__dbus-0.9.12",
-        sha256 = "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/dbus/0.9.12/download"],
-        strip_prefix = "dbus-0.9.12",
-        build_file = Label("//private/3rdparty/crates:BUILD.dbus-0.9.12.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__defmt-1.2.0",
-        sha256 = "e4a0795ac740cb54d7b3775c9c17345f6aaecf884c01733b39d6017738e0e3e1",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/defmt/1.2.0/download"],
-        strip_prefix = "defmt-1.2.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.defmt-1.2.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__defmt-macros-1.2.0",
-        sha256 = "840bb056bd99c495c9188198a258ab787c79f306d864db3e6e8451442d6d8366",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/defmt-macros/1.2.0/download"],
-        strip_prefix = "defmt-macros-1.2.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.defmt-macros-1.2.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__defmt-parser-1.1.0",
-        sha256 = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/defmt-parser/1.1.0/download"],
-        strip_prefix = "defmt-parser-1.1.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.defmt-parser-1.1.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__derive_builder-0.20.2",
+        read_manifest = False,
         sha256 = "507dfb09ea8b7fa618fcf76e953f4f5e192547945816d5358edffe39f6f94947",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/derive_builder/0.20.2/download"],
@@ -920,8 +893,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__derive_builder_core-0.20.2",
+        read_manifest = False,
         sha256 = "2d5bcf7b024d6835cfb3d473887cd966994907effbe9227e8c8219824d06c4e8",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/derive_builder_core/0.20.2/download"],
@@ -930,8 +904,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__derive_builder_macro-0.20.2",
+        read_manifest = False,
         sha256 = "ab63b0e2bf4d5928aff72e83a7dace85d7bba5fe12dcc3c5a572d78caffd3f3c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/derive_builder_macro/0.20.2/download"],
@@ -940,8 +915,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__digest-0.10.7",
+        read_manifest = False,
         sha256 = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/digest/0.10.7/download"],
@@ -950,38 +926,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__displaydoc-0.2.7",
-        sha256 = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8",
+        crate_archive,
+        name = "rmdbi__digest-0.11.3",
+        read_manifest = False,
+        sha256 = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/displaydoc/0.2.7/download"],
-        strip_prefix = "displaydoc-0.2.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.displaydoc-0.2.7.bazel"),
+        urls = ["https://static.crates.io/crates/digest/0.11.3/download"],
+        strip_prefix = "digest-0.11.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.digest-0.11.3.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__dtoa-1.0.11",
-        sha256 = "4c3cf4824e2d5f025c7b531afcb2325364084a16806f6d47fbc1f5fbd9960590",
+        crate_archive,
+        name = "rmdbi__ego-tree-0.11.1",
+        read_manifest = False,
+        sha256 = "7bd50d24b1b75aa817bb0339cb9f2e0e664bdfab1e160a69a0fda9145b77fab2",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/dtoa/1.0.11/download"],
-        strip_prefix = "dtoa-1.0.11",
-        build_file = Label("//private/3rdparty/crates:BUILD.dtoa-1.0.11.bazel"),
+        urls = ["https://static.crates.io/crates/ego-tree/0.11.1/download"],
+        strip_prefix = "ego-tree-0.11.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.ego-tree-0.11.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__dtoa-short-0.3.5",
-        sha256 = "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/dtoa-short/0.3.5/download"],
-        strip_prefix = "dtoa-short-0.3.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.dtoa-short-0.3.5.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__elasticlunr-rs-3.1.0",
+        read_manifest = False,
         sha256 = "2b40e20979244f65741f32baab82c0f12953b13ce78b15d644764556be123f09",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/elasticlunr-rs/3.1.0/download"],
@@ -990,28 +959,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__env_filter-2.0.0",
-        sha256 = "900d271a03799a1ee8d1ca9b19893b48ca674a9284fefcfb85f05e74ed314217",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/env_filter/2.0.0/download"],
-        strip_prefix = "env_filter-2.0.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.env_filter-2.0.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__env_logger-0.11.11",
-        sha256 = "de671bd27a75a797dc9ae289ba1e77276e75e2026408aab65185384e2d5cd3f6",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/env_logger/0.11.11/download"],
-        strip_prefix = "env_logger-0.11.11",
-        build_file = Label("//private/3rdparty/crates:BUILD.env_logger-0.11.11.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__equivalent-1.0.3",
+        read_manifest = False,
         sha256 = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/equivalent/1.0.3/download"],
@@ -1020,18 +970,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__errno-0.3.14",
-        sha256 = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb",
+        crate_archive,
+        name = "rmdbi__errno-0.3.15",
+        read_manifest = False,
+        sha256 = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/errno/0.3.14/download"],
-        strip_prefix = "errno-0.3.14",
-        build_file = Label("//private/3rdparty/crates:BUILD.errno-0.3.14.bazel"),
+        urls = ["https://static.crates.io/crates/errno/0.3.15/download"],
+        strip_prefix = "errno-0.3.15",
+        build_file = Label("//private/3rdparty/crates:BUILD.errno-0.3.15.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__fastrand-2.5.0",
+        read_manifest = False,
         sha256 = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/fastrand/2.5.0/download"],
@@ -1040,18 +992,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__find-msvc-tools-0.1.15",
-        sha256 = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48",
+        crate_archive,
+        name = "rmdbi__find-msvc-tools-0.1.18",
+        read_manifest = False,
+        sha256 = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/find-msvc-tools/0.1.15/download"],
-        strip_prefix = "find-msvc-tools-0.1.15",
-        build_file = Label("//private/3rdparty/crates:BUILD.find-msvc-tools-0.1.15.bazel"),
+        urls = ["https://static.crates.io/crates/find-msvc-tools/0.1.18/download"],
+        strip_prefix = "find-msvc-tools-0.1.18",
+        build_file = Label("//private/3rdparty/crates:BUILD.find-msvc-tools-0.1.18.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__fnv-1.0.7",
+        read_manifest = False,
         sha256 = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/fnv/1.0.7/download"],
@@ -1060,38 +1014,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__form_urlencoded-1.2.2",
-        sha256 = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
+        crate_archive,
+        name = "rmdbi__font-awesome-as-a-crate-0.3.1",
+        read_manifest = False,
+        sha256 = "b40fbe89eb7639971503bf5f17bd31c41338e8f92e03c5744d07f2e03d43f679",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/form_urlencoded/1.2.2/download"],
-        strip_prefix = "form_urlencoded-1.2.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.form_urlencoded-1.2.2.bazel"),
+        urls = ["https://static.crates.io/crates/font-awesome-as-a-crate/0.3.1/download"],
+        strip_prefix = "font-awesome-as-a-crate-0.3.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.font-awesome-as-a-crate-0.3.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__fsevent-sys-4.1.0",
-        sha256 = "76ee7a02da4d231650c7cea31349b889be2f45ddb3ef3032d2ec8185f6313fd2",
+        crate_archive,
+        name = "rmdbi__form_urlencoded-1.2.3",
+        read_manifest = False,
+        sha256 = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/fsevent-sys/4.1.0/download"],
-        strip_prefix = "fsevent-sys-4.1.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.fsevent-sys-4.1.0.bazel"),
+        urls = ["https://static.crates.io/crates/form_urlencoded/1.2.3/download"],
+        strip_prefix = "form_urlencoded-1.2.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.form_urlencoded-1.2.3.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__futures-channel-0.3.34",
-        sha256 = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/futures-channel/0.3.34/download"],
-        strip_prefix = "futures-channel-0.3.34",
-        build_file = Label("//private/3rdparty/crates:BUILD.futures-channel-0.3.34.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__futures-core-0.3.34",
+        read_manifest = False,
         sha256 = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-core/0.3.34/download"],
@@ -1100,8 +1047,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__futures-macro-0.3.34",
+        read_manifest = False,
         sha256 = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-macro/0.3.34/download"],
@@ -1110,8 +1058,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__futures-sink-0.3.34",
+        read_manifest = False,
         sha256 = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-sink/0.3.34/download"],
@@ -1120,8 +1069,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__futures-task-0.3.34",
+        read_manifest = False,
         sha256 = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-task/0.3.34/download"],
@@ -1130,8 +1080,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__futures-util-0.3.34",
+        read_manifest = False,
         sha256 = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/futures-util/0.3.34/download"],
@@ -1140,8 +1091,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__generic-array-0.14.7",
+        read_manifest = False,
         sha256 = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/generic-array/0.14.7/download"],
@@ -1150,48 +1102,42 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__getrandom-0.2.17",
-        sha256 = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0",
+        crate_archive,
+        name = "rmdbi__getrandom-0.3.4",
+        read_manifest = False,
+        sha256 = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/getrandom/0.2.17/download"],
-        strip_prefix = "getrandom-0.2.17",
-        build_file = Label("//private/3rdparty/crates:BUILD.getrandom-0.2.17.bazel"),
+        urls = ["https://static.crates.io/crates/getrandom/0.3.4/download"],
+        strip_prefix = "getrandom-0.3.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.getrandom-0.3.4.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__getrandom-0.4.3",
-        sha256 = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099",
+        crate_archive,
+        name = "rmdbi__getrandom-0.4.4",
+        read_manifest = False,
+        sha256 = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/getrandom/0.4.3/download"],
-        strip_prefix = "getrandom-0.4.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.getrandom-0.4.3.bazel"),
+        urls = ["https://static.crates.io/crates/getrandom/0.4.4/download"],
+        strip_prefix = "getrandom-0.4.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.getrandom-0.4.4.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__globset-0.4.20",
-        sha256 = "07c34a9410465b45bd9787443bc7370f37735bad04b0f0cd57ff1a3186c98988",
+        crate_archive,
+        name = "rmdbi__globset-0.4.22",
+        read_manifest = False,
+        sha256 = "71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/globset/0.4.20/download"],
-        strip_prefix = "globset-0.4.20",
-        build_file = Label("//private/3rdparty/crates:BUILD.globset-0.4.20.bazel"),
+        urls = ["https://static.crates.io/crates/globset/0.4.22/download"],
+        strip_prefix = "globset-0.4.22",
+        build_file = Label("//private/3rdparty/crates:BUILD.globset-0.4.22.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__h2-0.3.27",
-        sha256 = "0beca50380b1fc32983fc1cb4587bfa4bb9e78fc259aad4a0032d2080309222d",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/h2/0.3.27/download"],
-        strip_prefix = "h2-0.3.27",
-        build_file = Label("//private/3rdparty/crates:BUILD.h2-0.3.27.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__handlebars-6.4.4",
+        read_manifest = False,
         sha256 = "75c54236f9045c8004a77942bebc52145b4844639db934a5c70fe08617fbe61a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/handlebars/6.4.4/download"],
@@ -1200,78 +1146,86 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__hashbrown-0.17.1",
-        sha256 = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a",
+        crate_archive,
+        name = "rmdbi__hashbrown-0.17.2",
+        read_manifest = False,
+        sha256 = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/hashbrown/0.17.1/download"],
-        strip_prefix = "hashbrown-0.17.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.hashbrown-0.17.1.bazel"),
+        urls = ["https://static.crates.io/crates/hashbrown/0.17.2/download"],
+        strip_prefix = "hashbrown-0.17.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.hashbrown-0.17.2.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__headers-0.3.9",
-        sha256 = "06683b93020a07e3dbcf5f8c0f6d40080d725bea7936fc01ad345c01b97dc270",
+        crate_archive,
+        name = "rmdbi__hex-0.4.3",
+        read_manifest = False,
+        sha256 = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/headers/0.3.9/download"],
-        strip_prefix = "headers-0.3.9",
-        build_file = Label("//private/3rdparty/crates:BUILD.headers-0.3.9.bazel"),
+        urls = ["https://static.crates.io/crates/hex/0.4.3/download"],
+        strip_prefix = "hex-0.4.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.hex-0.4.3.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__headers-core-0.2.0",
-        sha256 = "e7f66481bfee273957b1f20485a4ff3362987f85b2c236580d81b4eb7a326429",
+        crate_archive,
+        name = "rmdbi__html5ever-0.39.0",
+        read_manifest = False,
+        sha256 = "46a1761807faccc9a19e86944bbf40610014066306f96edcdedc2fb714bcb7b8",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/headers-core/0.2.0/download"],
-        strip_prefix = "headers-core-0.2.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.headers-core-0.2.0.bazel"),
+        urls = ["https://static.crates.io/crates/html5ever/0.39.0/download"],
+        strip_prefix = "html5ever-0.39.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.html5ever-0.39.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__html5ever-0.40.1",
-        sha256 = "456a1a377e608e555d22ddab27ac0114bc7a7b4199078108e34c2aeae6c9b130",
+        crate_archive,
+        name = "rmdbi__http-1.6.0",
+        read_manifest = False,
+        sha256 = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/html5ever/0.40.1/download"],
-        strip_prefix = "html5ever-0.40.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.html5ever-0.40.1.bazel"),
+        urls = ["https://static.crates.io/crates/http/1.6.0/download"],
+        strip_prefix = "http-1.6.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.http-1.6.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__http-0.2.12",
-        sha256 = "601cbb57e577e2f5ef5be8e7b83f0f63994f25aa94d673e54a92d5c516d101f1",
+        crate_archive,
+        name = "rmdbi__http-body-1.1.0",
+        read_manifest = False,
+        sha256 = "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/http/0.2.12/download"],
-        strip_prefix = "http-0.2.12",
-        build_file = Label("//private/3rdparty/crates:BUILD.http-0.2.12.bazel"),
+        urls = ["https://static.crates.io/crates/http-body/1.1.0/download"],
+        strip_prefix = "http-body-1.1.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.http-body-1.1.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__http-1.5.0",
-        sha256 = "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0",
+        crate_archive,
+        name = "rmdbi__http-body-util-0.1.5",
+        read_manifest = False,
+        sha256 = "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/http/1.5.0/download"],
-        strip_prefix = "http-1.5.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.http-1.5.0.bazel"),
+        urls = ["https://static.crates.io/crates/http-body-util/0.1.5/download"],
+        strip_prefix = "http-body-util-0.1.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.http-body-util-0.1.5.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__http-body-0.4.6",
-        sha256 = "7ceab25649e9960c0311ea418d17bee82c0dcec1bd053b5f9a66e265a693bed2",
+        crate_archive,
+        name = "rmdbi__http-range-header-0.4.2",
+        read_manifest = False,
+        sha256 = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/http-body/0.4.6/download"],
-        strip_prefix = "http-body-0.4.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.http-body-0.4.6.bazel"),
+        urls = ["https://static.crates.io/crates/http-range-header/0.4.2/download"],
+        strip_prefix = "http-range-header-0.4.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.http-range-header-0.4.2.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__httparse-1.10.1",
+        read_manifest = False,
         sha256 = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/httparse/1.10.1/download"],
@@ -1280,118 +1234,53 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__httpdate-1.0.3",
-        sha256 = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9",
+        crate_archive,
+        name = "rmdbi__httpdate-1.0.4",
+        read_manifest = False,
+        sha256 = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/httpdate/1.0.3/download"],
-        strip_prefix = "httpdate-1.0.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.httpdate-1.0.3.bazel"),
+        urls = ["https://static.crates.io/crates/httpdate/1.0.4/download"],
+        strip_prefix = "httpdate-1.0.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.httpdate-1.0.4.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__hyper-0.14.32",
-        sha256 = "41dfc780fdec9373c01bae43289ea34c972e40ee3c9f6b3c8801a35f35586ce7",
+        crate_archive,
+        name = "rmdbi__hybrid-array-0.4.16",
+        read_manifest = False,
+        sha256 = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/hyper/0.14.32/download"],
-        strip_prefix = "hyper-0.14.32",
-        build_file = Label("//private/3rdparty/crates:BUILD.hyper-0.14.32.bazel"),
+        urls = ["https://static.crates.io/crates/hybrid-array/0.4.16/download"],
+        strip_prefix = "hybrid-array-0.4.16",
+        build_file = Label("//private/3rdparty/crates:BUILD.hybrid-array-0.4.16.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__iana-time-zone-0.1.65",
-        sha256 = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470",
+        crate_archive,
+        name = "rmdbi__hyper-1.13.1",
+        read_manifest = False,
+        sha256 = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/iana-time-zone/0.1.65/download"],
-        strip_prefix = "iana-time-zone-0.1.65",
-        build_file = Label("//private/3rdparty/crates:BUILD.iana-time-zone-0.1.65.bazel"),
+        urls = ["https://static.crates.io/crates/hyper/1.13.1/download"],
+        strip_prefix = "hyper-1.13.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.hyper-1.13.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__iana-time-zone-haiku-0.1.2",
-        sha256 = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f",
+        crate_archive,
+        name = "rmdbi__hyper-util-0.1.22",
+        read_manifest = False,
+        sha256 = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/iana-time-zone-haiku/0.1.2/download"],
-        strip_prefix = "iana-time-zone-haiku-0.1.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.iana-time-zone-haiku-0.1.2.bazel"),
+        urls = ["https://static.crates.io/crates/hyper-util/0.1.22/download"],
+        strip_prefix = "hyper-util-0.1.22",
+        build_file = Label("//private/3rdparty/crates:BUILD.hyper-util-0.1.22.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__icu_collections-2.3.0",
-        sha256 = "fa68d21081c4a05d5a901a1c62add574c77048b6a1c67be3b50ce0b60d4ca513",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_collections/2.3.0/download"],
-        strip_prefix = "icu_collections-2.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_collections-2.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__icu_locale_core-2.3.0",
-        sha256 = "d56e28588da92eee5c3201a6eff33fabdd49b62269c8938d4ff050ce4d900deb",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_locale_core/2.3.0/download"],
-        strip_prefix = "icu_locale_core-2.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_locale_core-2.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__icu_normalizer-2.3.0",
-        sha256 = "12f9cf5f235641ed274641dd81c3f28d870e276763d0797aeeab72317b1c646f",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_normalizer/2.3.0/download"],
-        strip_prefix = "icu_normalizer-2.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_normalizer-2.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__icu_normalizer_data-2.3.0",
-        sha256 = "1563da1ed3e0b3bf3d74c9b85917ac9c56464d2f57242270c09c9e752f8021a0",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_normalizer_data/2.3.0/download"],
-        strip_prefix = "icu_normalizer_data-2.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_normalizer_data-2.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__icu_properties-2.3.0",
-        sha256 = "7e7ca276ad3145661a65914e6daf131ca5120cd3dcee8f8f3214b8875184a148",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_properties/2.3.0/download"],
-        strip_prefix = "icu_properties-2.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_properties-2.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__icu_properties_data-2.3.0",
-        sha256 = "e590f038c1464a96894fd6d10127e90a8be4509f56ff7ecef851b15cee0b7caa",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_properties_data/2.3.0/download"],
-        strip_prefix = "icu_properties_data-2.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_properties_data-2.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__icu_provider-2.3.1",
-        sha256 = "d27bbb9d3abbefac45d55f647c9de1d44aafcd1186eb91879afef17c396c3e73",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/icu_provider/2.3.1/download"],
-        strip_prefix = "icu_provider-2.3.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.icu_provider-2.3.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__ident_case-1.0.1",
+        read_manifest = False,
         sha256 = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ident_case/1.0.1/download"],
@@ -1400,48 +1289,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__idna-1.1.0",
-        sha256 = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de",
+        crate_archive,
+        name = "rmdbi__ignore-0.4.35",
+        read_manifest = False,
+        sha256 = "df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/idna/1.1.0/download"],
-        strip_prefix = "idna-1.1.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.idna-1.1.0.bazel"),
+        urls = ["https://static.crates.io/crates/ignore/0.4.35/download"],
+        strip_prefix = "ignore-0.4.35",
+        build_file = Label("//private/3rdparty/crates:BUILD.ignore-0.4.35.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__idna_adapter-1.2.2",
-        sha256 = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714",
+        crate_archive,
+        name = "rmdbi__indexmap-2.15.0",
+        read_manifest = False,
+        sha256 = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/idna_adapter/1.2.2/download"],
-        strip_prefix = "idna_adapter-1.2.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.idna_adapter-1.2.2.bazel"),
+        urls = ["https://static.crates.io/crates/indexmap/2.15.0/download"],
+        strip_prefix = "indexmap-2.15.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.indexmap-2.15.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__ignore-0.4.33",
-        sha256 = "00b69833ed729dc5aa7d19541d96d6cf8e9137194207a04916d658e43168402f",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/ignore/0.4.33/download"],
-        strip_prefix = "ignore-0.4.33",
-        build_file = Label("//private/3rdparty/crates:BUILD.ignore-0.4.33.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__indexmap-2.14.2",
-        sha256 = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/indexmap/2.14.2/download"],
-        strip_prefix = "indexmap-2.14.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.indexmap-2.14.2.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__inotify-0.11.5",
+        read_manifest = False,
         sha256 = "4cc00ea907cab49550b7da656f80ebb97be1b997d931fbcd28d39734e17ce592",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/inotify/0.11.5/download"],
@@ -1450,8 +1322,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__inotify-sys-0.1.8",
+        read_manifest = False,
         sha256 = "c033f80b2c113cdf91ab7a33faa9cbc014726dcad99880c8609af2a370edf37d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/inotify-sys/0.1.8/download"],
@@ -1460,8 +1333,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__is_terminal_polyfill-1.70.2",
+        read_manifest = False,
         sha256 = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/is_terminal_polyfill/1.70.2/download"],
@@ -1470,58 +1344,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__itoa-1.0.18",
-        sha256 = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682",
+        crate_archive,
+        name = "rmdbi__itoa-1.0.19",
+        read_manifest = False,
+        sha256 = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/itoa/1.0.18/download"],
-        strip_prefix = "itoa-1.0.18",
-        build_file = Label("//private/3rdparty/crates:BUILD.itoa-1.0.18.bazel"),
+        urls = ["https://static.crates.io/crates/itoa/1.0.19/download"],
+        strip_prefix = "itoa-1.0.19",
+        build_file = Label("//private/3rdparty/crates:BUILD.itoa-1.0.19.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__jiff-0.2.38",
-        sha256 = "b2b005715dcbeb0089a3c0dab99f2ff1cc3b2525323552703d648585d342a383",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/jiff/0.2.38/download"],
-        strip_prefix = "jiff-0.2.38",
-        build_file = Label("//private/3rdparty/crates:BUILD.jiff-0.2.38.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__jiff-core-0.1.1",
-        sha256 = "5e52fe76043ccecc9005d2305ebaadf7d7fc0cc89ca6baa10a94d6bc68c7128c",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/jiff-core/0.1.1/download"],
-        strip_prefix = "jiff-core-0.1.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.jiff-core-0.1.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__jiff-static-0.2.38",
-        sha256 = "2cc9817253cf7c7ee4684451bd327e88d6f3658014e54a29198625590650695c",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/jiff-static/0.2.38/download"],
-        strip_prefix = "jiff-static-0.2.38",
-        build_file = Label("//private/3rdparty/crates:BUILD.jiff-static-0.2.38.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__js-sys-0.3.106",
-        sha256 = "7883d941dae510fb2d978fc3fe018c71c9e2892fd38854de3e8b92c2e5ad9cc5",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/js-sys/0.3.106/download"],
-        strip_prefix = "js-sys-0.3.106",
-        build_file = Label("//private/3rdparty/crates:BUILD.js-sys-0.3.106.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__kqueue-1.2.1",
+        read_manifest = False,
         sha256 = "8d763e5b24120b4ddf50de6c92308156765aabfbbccebf401da7cff2d70a41ea",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/kqueue/1.2.1/download"],
@@ -1530,8 +1366,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__kqueue-sys-1.1.2",
+        read_manifest = False,
         sha256 = "07293a4e297ac234359b510362495713f75ea345d5307140414f20c69ffeb087",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/kqueue-sys/1.1.2/download"],
@@ -1540,8 +1377,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__lazy_static-1.5.1",
+        read_manifest = False,
+        sha256 = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/lazy_static/1.5.1/download"],
+        strip_prefix = "lazy_static-1.5.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.lazy_static-1.5.1.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__libc-0.2.191",
+        read_manifest = False,
         sha256 = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/libc/0.2.191/download"],
@@ -1550,18 +1399,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__libdbus-sys-0.2.7",
-        sha256 = "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/libdbus-sys/0.2.7/download"],
-        strip_prefix = "libdbus-sys-0.2.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.libdbus-sys-0.2.7.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__linux-raw-sys-0.12.1",
+        read_manifest = False,
         sha256 = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/linux-raw-sys/0.12.1/download"],
@@ -1570,18 +1410,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__litemap-0.8.3",
-        sha256 = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/litemap/0.8.3/download"],
-        strip_prefix = "litemap-0.8.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.litemap-0.8.3.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__lock_api-0.4.14",
+        read_manifest = False,
         sha256 = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/lock_api/0.4.14/download"],
@@ -1590,68 +1421,163 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__log-0.4.34",
-        sha256 = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6",
+        crate_archive,
+        name = "rmdbi__log-0.4.35",
+        read_manifest = False,
+        sha256 = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/log/0.4.34/download"],
-        strip_prefix = "log-0.4.34",
-        build_file = Label("//private/3rdparty/crates:BUILD.log-0.4.34.bazel"),
+        urls = ["https://static.crates.io/crates/log/0.4.35/download"],
+        strip_prefix = "log-0.4.35",
+        build_file = Label("//private/3rdparty/crates:BUILD.log-0.4.35.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__maplit-1.0.2",
-        sha256 = "3e2e65a1a2e43cfcb47a895c4c8b10d1f4a61097f9f254f183aee60cad9c651d",
+        crate_archive,
+        name = "rmdbi__markup5ever-0.39.0",
+        read_manifest = False,
+        sha256 = "7122d987ec5f704ee56f6e5b41a7d93722e9aae27ae07cafa4036c4d3f9757de",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/maplit/1.0.2/download"],
-        strip_prefix = "maplit-1.0.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.maplit-1.0.2.bazel"),
+        urls = ["https://static.crates.io/crates/markup5ever/0.39.0/download"],
+        strip_prefix = "markup5ever-0.39.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.markup5ever-0.39.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__markup5ever-0.40.0",
-        sha256 = "0ab3dc68ac4a0f5719e560136778c1ee716e296030d75dbd4484e37e39e3a842",
+        crate_archive,
+        name = "rmdbi__matchers-0.2.0",
+        read_manifest = False,
+        sha256 = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/markup5ever/0.40.0/download"],
-        strip_prefix = "markup5ever-0.40.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.markup5ever-0.40.0.bazel"),
+        urls = ["https://static.crates.io/crates/matchers/0.2.0/download"],
+        strip_prefix = "matchers-0.2.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.matchers-0.2.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__mdbook-0.4.44",
-        sha256 = "f9da1e54401fe5d45a664c57e112e70f18e8c5a73e268c179305b932ee864574",
+        crate_archive,
+        name = "rmdbi__matchit-0.8.4",
+        read_manifest = False,
+        sha256 = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/mdbook/0.4.44/download"],
-        strip_prefix = "mdbook-0.4.44",
-        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-0.4.44.bazel"),
+        urls = ["https://static.crates.io/crates/matchit/0.8.4/download"],
+        strip_prefix = "matchit-0.8.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.matchit-0.8.4.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__memchr-2.8.3",
-        sha256 = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98",
+        crate_archive,
+        name = "rmdbi__mdbook-0.5.4",
+        read_manifest = False,
+        sha256 = "5f68ffebcd0b9a4eb72aaacc4342bc94e1d63c01893b7c921437f6ef02443699",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/memchr/2.8.3/download"],
-        strip_prefix = "memchr-2.8.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.memchr-2.8.3.bazel"),
+        urls = ["https://static.crates.io/crates/mdbook/0.5.4/download"],
+        strip_prefix = "mdbook-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-0.5.4.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__mime-0.3.17",
-        sha256 = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a",
+        crate_archive,
+        name = "rmdbi__mdbook-core-0.5.4",
+        read_manifest = False,
+        sha256 = "8725b7f8e94a5c40a00c907e4006301ba2fc06722de489a0cb19db1823fdf200",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/mime/0.3.17/download"],
-        strip_prefix = "mime-0.3.17",
-        build_file = Label("//private/3rdparty/crates:BUILD.mime-0.3.17.bazel"),
+        urls = ["https://static.crates.io/crates/mdbook-core/0.5.4/download"],
+        strip_prefix = "mdbook-core-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-core-0.5.4.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__mdbook-driver-0.5.4",
+        read_manifest = False,
+        sha256 = "485612ee2a91847760e742ce441673fa127306a43f44e666796f7d99d4592272",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mdbook-driver/0.5.4/download"],
+        strip_prefix = "mdbook-driver-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-driver-0.5.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__mdbook-html-0.5.4",
+        read_manifest = False,
+        sha256 = "8d25933e4d7cbaa342db9ab9f414c2a09b1c59becb63ad344520370d822ab28a",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mdbook-html/0.5.4/download"],
+        strip_prefix = "mdbook-html-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-html-0.5.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__mdbook-markdown-0.5.4",
+        read_manifest = False,
+        sha256 = "9ca553aa4330b15fa2c706aef373bc714cc719513d1da73c17be3dba208b9aab",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mdbook-markdown/0.5.4/download"],
+        strip_prefix = "mdbook-markdown-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-markdown-0.5.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__mdbook-preprocessor-0.5.4",
+        read_manifest = False,
+        sha256 = "f8e75b08763e31982701d5b2680124bd4bd9bed4a4e1b5a499381320ccae199f",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mdbook-preprocessor/0.5.4/download"],
+        strip_prefix = "mdbook-preprocessor-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-preprocessor-0.5.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__mdbook-renderer-0.5.4",
+        read_manifest = False,
+        sha256 = "75d378308f820f05c6c89e4ec552a3c64a0cc10ccab7dcc93a2baa3bc714ea1b",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mdbook-renderer/0.5.4/download"],
+        strip_prefix = "mdbook-renderer-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-renderer-0.5.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__mdbook-summary-0.5.4",
+        read_manifest = False,
+        sha256 = "2453622fa7236139365a9acd20314ab859ff747d57ba36ff0d476b64adc75cf8",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mdbook-summary/0.5.4/download"],
+        strip_prefix = "mdbook-summary-0.5.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.mdbook-summary-0.5.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__memchr-2.8.4",
+        read_manifest = False,
+        sha256 = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/memchr/2.8.4/download"],
+        strip_prefix = "memchr-2.8.4",
+        build_file = Label("//private/3rdparty/crates:BUILD.memchr-2.8.4.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__mime-0.3.18",
+        read_manifest = False,
+        sha256 = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/mime/0.3.18/download"],
+        strip_prefix = "mime-0.3.18",
+        build_file = Label("//private/3rdparty/crates:BUILD.mime-0.3.18.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__mime_guess-2.0.5",
+        read_manifest = False,
         sha256 = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/mime_guess/2.0.5/download"],
@@ -1660,18 +1586,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__mio-1.2.4",
-        sha256 = "1788edb87fdc09c7e26304471e2f5be8cdefb1b6930d6e3985fc02ff53bf86ee",
+        crate_archive,
+        name = "rmdbi__mio-1.2.6",
+        read_manifest = False,
+        sha256 = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/mio/1.2.4/download"],
-        strip_prefix = "mio-1.2.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.mio-1.2.4.bazel"),
+        urls = ["https://static.crates.io/crates/mio/1.2.6/download"],
+        strip_prefix = "mio-1.2.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.mio-1.2.6.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__new_debug_unreachable-1.0.6",
+        read_manifest = False,
         sha256 = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/new_debug_unreachable/1.0.6/download"],
@@ -1680,8 +1608,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__normpath-1.5.2",
+        read_manifest = False,
         sha256 = "b11ce00d2594068e8a27c9146fdc5cf9f3ac38eb42c7cd34d05fea618873ac9f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/normpath/1.5.2/download"],
@@ -1690,38 +1619,53 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__notify-8.2.0",
-        sha256 = "4d3d07927151ff8575b7087f245456e549fea62edf0ec4e565a5ee50c8402bc3",
+        crate_archive,
+        name = "rmdbi__notify-8.2.2",
+        read_manifest = False,
+        sha256 = "c41a04a5f59df9322cc657286dd2d79f90816119b22c5f847607c850110205ab",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/notify/8.2.0/download"],
-        strip_prefix = "notify-8.2.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.notify-8.2.0.bazel"),
+        urls = ["https://static.crates.io/crates/notify/8.2.2/download"],
+        strip_prefix = "notify-8.2.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.notify-8.2.2.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__notify-debouncer-mini-0.6.0",
-        sha256 = "a689eb4262184d9a1727f9087cd03883ea716682ab03ed24efec57d7716dccb8",
+        crate_archive,
+        name = "rmdbi__notify-debouncer-mini-0.7.0",
+        read_manifest = False,
+        sha256 = "17849edfaabd9a5fef1c606d99cfc615a8e99f7ac4366406d86c7942a3184cf2",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/notify-debouncer-mini/0.6.0/download"],
-        strip_prefix = "notify-debouncer-mini-0.6.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.notify-debouncer-mini-0.6.0.bazel"),
+        urls = ["https://static.crates.io/crates/notify-debouncer-mini/0.7.0/download"],
+        strip_prefix = "notify-debouncer-mini-0.7.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.notify-debouncer-mini-0.7.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__notify-types-2.1.0",
-        sha256 = "42b8cfee0e339a0337359f3c88165702ac6e600dc01c0cc9579a92d62b08477a",
+        crate_archive,
+        name = "rmdbi__notify-types-2.3.1",
+        read_manifest = False,
+        sha256 = "cbd044e85df3d939d8e32a1c35a3b737c7d0a4eeb7acd737bd207644e00f4e5f",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/notify-types/2.1.0/download"],
-        strip_prefix = "notify-types-2.1.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.notify-types-2.1.0.bazel"),
+        urls = ["https://static.crates.io/crates/notify-types/2.3.1/download"],
+        strip_prefix = "notify-types-2.3.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.notify-types-2.3.1.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__nu-ansi-term-0.50.3",
+        read_manifest = False,
+        sha256 = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/nu-ansi-term/0.50.3/download"],
+        strip_prefix = "nu-ansi-term-0.50.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.nu-ansi-term-0.50.3.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__num-modular-0.6.5",
+        read_manifest = False,
         sha256 = "bd8e500409e6cd603b03e477c26a6caecdc27ac58979a53e881c75eafc079f44",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/num-modular/0.6.5/download"],
@@ -1730,8 +1674,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__num-order-1.2.0",
+        read_manifest = False,
         sha256 = "537b596b97c40fcf8056d153049eb22f481c17ebce72a513ec9286e4986d1bb6",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/num-order/1.2.0/download"],
@@ -1740,18 +1685,42 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__num-traits-0.2.19",
-        sha256 = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841",
+        crate_archive,
+        name = "rmdbi__objc2-core-foundation-0.3.2",
+        read_manifest = False,
+        sha256 = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/num-traits/0.2.19/download"],
-        strip_prefix = "num-traits-0.2.19",
-        build_file = Label("//private/3rdparty/crates:BUILD.num-traits-0.2.19.bazel"),
+        urls = ["https://static.crates.io/crates/objc2-core-foundation/0.3.2/download"],
+        strip_prefix = "objc2-core-foundation-0.3.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.objc2-core-foundation-0.3.2.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__objc2-core-services-0.3.2",
+        read_manifest = False,
+        sha256 = "583300ad934cba24ff5292aee751ecc070f7ca6b39a574cc21b7b5e588e06a0b",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/objc2-core-services/0.3.2/download"],
+        strip_prefix = "objc2-core-services-0.3.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.objc2-core-services-0.3.2.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__object-0.39.1",
+        read_manifest = False,
+        sha256 = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/object/0.39.1/download"],
+        strip_prefix = "object-0.39.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.object-0.39.1.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__once_cell-1.21.4",
+        read_manifest = False,
         sha256 = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/once_cell/1.21.4/download"],
@@ -1760,8 +1729,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__once_cell_polyfill-1.70.2",
+        read_manifest = False,
         sha256 = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/once_cell_polyfill/1.70.2/download"],
@@ -1770,18 +1740,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__opener-0.7.2",
-        sha256 = "d0812e5e4df08da354c851a3376fead46db31c2214f849d3de356d774d057681",
+        crate_archive,
+        name = "rmdbi__opener-0.8.5",
+        read_manifest = False,
+        sha256 = "b2b03ff07a220d0d0ec9a1f0f238951b7967a5a2e96aefcd21a117b1083415e9",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/opener/0.7.2/download"],
-        strip_prefix = "opener-0.7.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.opener-0.7.2.bazel"),
+        urls = ["https://static.crates.io/crates/opener/0.8.5/download"],
+        strip_prefix = "opener-0.8.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.opener-0.8.5.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__parking_lot-0.12.5",
+        read_manifest = False,
         sha256 = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/parking_lot/0.12.5/download"],
@@ -1790,8 +1762,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__parking_lot_core-0.9.12",
+        read_manifest = False,
         sha256 = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/parking_lot_core/0.9.12/download"],
@@ -1800,8 +1773,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__pathdiff-0.2.3",
+        read_manifest = False,
         sha256 = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/pathdiff/0.2.3/download"],
@@ -1810,8 +1784,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__percent-encoding-2.3.2",
+        read_manifest = False,
         sha256 = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/percent-encoding/2.3.2/download"],
@@ -1820,158 +1795,119 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pest-2.9.4",
-        sha256 = "fd47a460a9cbc3b3429c7e22bf0d76653e779319bae45a499ca010c9a990bb23",
+        crate_archive,
+        name = "rmdbi__pest-2.9.7",
+        read_manifest = False,
+        sha256 = "44cf434b793f79ab490e99ae3b2f9acce4ef02cdac3eee541a69de78c1aadd7c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pest/2.9.4/download"],
-        strip_prefix = "pest-2.9.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.pest-2.9.4.bazel"),
+        urls = ["https://static.crates.io/crates/pest/2.9.7/download"],
+        strip_prefix = "pest-2.9.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.pest-2.9.7.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pest_derive-2.9.4",
-        sha256 = "203e46697708f7519ab1608393cf89239cafb46b8e6d08a8ffe359359b11ef44",
+        crate_archive,
+        name = "rmdbi__pest_derive-2.9.7",
+        read_manifest = False,
+        sha256 = "082f5f21b49230a02b9ee78a8a39d5771fd0ed6dc4d88ecc9fd583cb781e5751",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pest_derive/2.9.4/download"],
-        strip_prefix = "pest_derive-2.9.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.pest_derive-2.9.4.bazel"),
+        urls = ["https://static.crates.io/crates/pest_derive/2.9.7/download"],
+        strip_prefix = "pest_derive-2.9.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.pest_derive-2.9.7.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pest_generator-2.9.4",
-        sha256 = "e84ae6340a458d3d6cfc73cf328cf3cfe90b2484cd0de25eb66aa954615ed4d5",
+        crate_archive,
+        name = "rmdbi__pest_generator-2.9.7",
+        read_manifest = False,
+        sha256 = "5e4725db179c5bc5ea719d3312ce518f4b70d368139d630f4c9309d9117a3ac1",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pest_generator/2.9.4/download"],
-        strip_prefix = "pest_generator-2.9.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.pest_generator-2.9.4.bazel"),
+        urls = ["https://static.crates.io/crates/pest_generator/2.9.7/download"],
+        strip_prefix = "pest_generator-2.9.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.pest_generator-2.9.7.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pest_meta-2.9.4",
-        sha256 = "b57f92f32b3dbce6598fd8f5cdf1f06a6072570b8103fa21728fa9036923e710",
+        crate_archive,
+        name = "rmdbi__pest_meta-2.9.7",
+        read_manifest = False,
+        sha256 = "8363b5d48f0960fc3db68b1c8aa0bdc1a370d465a8c74287172ed5093a4cf293",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pest_meta/2.9.4/download"],
-        strip_prefix = "pest_meta-2.9.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.pest_meta-2.9.4.bazel"),
+        urls = ["https://static.crates.io/crates/pest_meta/2.9.7/download"],
+        strip_prefix = "pest_meta-2.9.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.pest_meta-2.9.7.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__phf-0.14.0",
-        sha256 = "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6",
+        crate_archive,
+        name = "rmdbi__pest_stack_guard-1.0.1",
+        read_manifest = False,
+        sha256 = "9ac6154fd4418b8f0b82532c59c26f303f9ca59a64c883e8ce3971fd82733439",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/phf/0.14.0/download"],
-        strip_prefix = "phf-0.14.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.phf-0.14.0.bazel"),
+        urls = ["https://static.crates.io/crates/pest_stack_guard/1.0.1/download"],
+        strip_prefix = "pest_stack_guard-1.0.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.pest_stack_guard-1.0.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__phf_codegen-0.14.0",
-        sha256 = "41b585a510fb76fdebead6897982ef2a03a21d8e6cbcca904999742a4afc6ffe",
+        crate_archive,
+        name = "rmdbi__phf-0.13.1",
+        read_manifest = False,
+        sha256 = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/phf_codegen/0.14.0/download"],
-        strip_prefix = "phf_codegen-0.14.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.phf_codegen-0.14.0.bazel"),
+        urls = ["https://static.crates.io/crates/phf/0.13.1/download"],
+        strip_prefix = "phf-0.13.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.phf-0.13.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__phf_generator-0.14.0",
-        sha256 = "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100",
+        crate_archive,
+        name = "rmdbi__phf_codegen-0.13.1",
+        read_manifest = False,
+        sha256 = "49aa7f9d80421bca176ca8dbfebe668cc7a2684708594ec9f3c0db0805d5d6e1",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/phf_generator/0.14.0/download"],
-        strip_prefix = "phf_generator-0.14.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.phf_generator-0.14.0.bazel"),
+        urls = ["https://static.crates.io/crates/phf_codegen/0.13.1/download"],
+        strip_prefix = "phf_codegen-0.13.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.phf_codegen-0.13.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__phf_shared-0.14.0",
-        sha256 = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89",
+        crate_archive,
+        name = "rmdbi__phf_generator-0.13.1",
+        read_manifest = False,
+        sha256 = "135ace3a761e564ec88c03a77317a7c6b80bb7f7135ef2544dbe054243b89737",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/phf_shared/0.14.0/download"],
-        strip_prefix = "phf_shared-0.14.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.phf_shared-0.14.0.bazel"),
+        urls = ["https://static.crates.io/crates/phf_generator/0.13.1/download"],
+        strip_prefix = "phf_generator-0.13.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.phf_generator-0.13.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pin-project-1.1.13",
-        sha256 = "2466b2336ed02bcdca6b294417127b90ec92038d1d5c4fbeac971a922e0e0924",
+        crate_archive,
+        name = "rmdbi__phf_shared-0.13.1",
+        read_manifest = False,
+        sha256 = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pin-project/1.1.13/download"],
-        strip_prefix = "pin-project-1.1.13",
-        build_file = Label("//private/3rdparty/crates:BUILD.pin-project-1.1.13.bazel"),
+        urls = ["https://static.crates.io/crates/phf_shared/0.13.1/download"],
+        strip_prefix = "phf_shared-0.13.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.phf_shared-0.13.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pin-project-internal-1.1.13",
-        sha256 = "c96395f0a926bc13b1c17622aaddda1ecb55d49c8f1bf9777e4d877800a43f8b",
+        crate_archive,
+        name = "rmdbi__pin-project-lite-0.2.19",
+        read_manifest = False,
+        sha256 = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pin-project-internal/1.1.13/download"],
-        strip_prefix = "pin-project-internal-1.1.13",
-        build_file = Label("//private/3rdparty/crates:BUILD.pin-project-internal-1.1.13.bazel"),
+        urls = ["https://static.crates.io/crates/pin-project-lite/0.2.19/download"],
+        strip_prefix = "pin-project-lite-0.2.19",
+        build_file = Label("//private/3rdparty/crates:BUILD.pin-project-lite-0.2.19.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pin-project-lite-0.2.17",
-        sha256 = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pin-project-lite/0.2.17/download"],
-        strip_prefix = "pin-project-lite-0.2.17",
-        build_file = Label("//private/3rdparty/crates:BUILD.pin-project-lite-0.2.17.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__pkg-config-0.3.34",
-        sha256 = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pkg-config/0.3.34/download"],
-        strip_prefix = "pkg-config-0.3.34",
-        build_file = Label("//private/3rdparty/crates:BUILD.pkg-config-0.3.34.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__portable-atomic-1.15.0",
-        sha256 = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/portable-atomic/1.15.0/download"],
-        strip_prefix = "portable-atomic-1.15.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.portable-atomic-1.15.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__portable-atomic-util-0.2.8",
-        sha256 = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/portable-atomic-util/0.2.8/download"],
-        strip_prefix = "portable-atomic-util-0.2.8",
-        build_file = Label("//private/3rdparty/crates:BUILD.portable-atomic-util-0.2.8.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__potential_utf-0.1.6",
-        sha256 = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/potential_utf/0.1.6/download"],
-        strip_prefix = "potential_utf-0.1.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.potential_utf-0.1.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__ppv-lite86-0.2.21",
+        read_manifest = False,
         sha256 = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ppv-lite86/0.2.21/download"],
@@ -1980,8 +1916,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__precomputed-hash-0.1.1",
+        read_manifest = False,
         sha256 = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/precomputed-hash/0.1.1/download"],
@@ -1990,8 +1927,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__proc-macro2-1.0.107",
+        read_manifest = False,
         sha256 = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/proc-macro2/1.0.107/download"],
@@ -2000,38 +1938,42 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__psm-0.1.24",
-        sha256 = "200b9ff220857e53e184257720a14553b2f4aa02577d2ed9842d45d4b9654810",
+        crate_archive,
+        name = "rmdbi__psm-0.1.32",
+        read_manifest = False,
+        sha256 = "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/psm/0.1.24/download"],
-        strip_prefix = "psm-0.1.24",
-        build_file = Label("//private/3rdparty/crates:BUILD.psm-0.1.24.bazel"),
+        urls = ["https://static.crates.io/crates/psm/0.1.32/download"],
+        strip_prefix = "psm-0.1.32",
+        build_file = Label("//private/3rdparty/crates:BUILD.psm-0.1.32.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pulldown-cmark-0.10.3",
-        sha256 = "76979bea66e7875e7509c4ec5300112b316af87fa7a252ca91c448b32dfe3993",
+        crate_archive,
+        name = "rmdbi__pulldown-cmark-0.13.6",
+        read_manifest = False,
+        sha256 = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pulldown-cmark/0.10.3/download"],
-        strip_prefix = "pulldown-cmark-0.10.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.pulldown-cmark-0.10.3.bazel"),
+        urls = ["https://static.crates.io/crates/pulldown-cmark/0.13.6/download"],
+        strip_prefix = "pulldown-cmark-0.13.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.pulldown-cmark-0.13.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__pulldown-cmark-escape-0.10.1",
-        sha256 = "bd348ff538bc9caeda7ee8cad2d1d48236a1f443c1fa3913c6a02fe0043b1dd3",
+        crate_archive,
+        name = "rmdbi__pulldown-cmark-escape-0.11.0",
+        read_manifest = False,
+        sha256 = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/pulldown-cmark-escape/0.10.1/download"],
-        strip_prefix = "pulldown-cmark-escape-0.10.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.pulldown-cmark-escape-0.10.1.bazel"),
+        urls = ["https://static.crates.io/crates/pulldown-cmark-escape/0.11.0/download"],
+        strip_prefix = "pulldown-cmark-escape-0.11.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.pulldown-cmark-escape-0.11.0.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__quote-1.0.47",
+        read_manifest = False,
         sha256 = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/quote/1.0.47/download"],
@@ -2040,48 +1982,64 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__r-efi-6.0.0",
-        sha256 = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf",
+        crate_archive,
+        name = "rmdbi__r-efi-5.3.0",
+        read_manifest = False,
+        sha256 = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/r-efi/6.0.0/download"],
-        strip_prefix = "r-efi-6.0.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.r-efi-6.0.0.bazel"),
+        urls = ["https://static.crates.io/crates/r-efi/5.3.0/download"],
+        strip_prefix = "r-efi-5.3.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.r-efi-5.3.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__rand-0.8.8",
-        sha256 = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c",
+        crate_archive,
+        name = "rmdbi__r-efi-7.2.0",
+        read_manifest = False,
+        sha256 = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/rand/0.8.8/download"],
-        strip_prefix = "rand-0.8.8",
-        build_file = Label("//private/3rdparty/crates:BUILD.rand-0.8.8.bazel"),
+        urls = ["https://static.crates.io/crates/r-efi/7.2.0/download"],
+        strip_prefix = "r-efi-7.2.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.r-efi-7.2.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__rand_chacha-0.3.1",
-        sha256 = "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88",
+        crate_archive,
+        name = "rmdbi__rand-0.9.5",
+        read_manifest = False,
+        sha256 = "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/rand_chacha/0.3.1/download"],
-        strip_prefix = "rand_chacha-0.3.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.rand_chacha-0.3.1.bazel"),
+        urls = ["https://static.crates.io/crates/rand/0.9.5/download"],
+        strip_prefix = "rand-0.9.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.rand-0.9.5.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__rand_core-0.6.4",
-        sha256 = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c",
+        crate_archive,
+        name = "rmdbi__rand_chacha-0.9.0",
+        read_manifest = False,
+        sha256 = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/rand_core/0.6.4/download"],
-        strip_prefix = "rand_core-0.6.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.rand_core-0.6.4.bazel"),
+        urls = ["https://static.crates.io/crates/rand_chacha/0.9.0/download"],
+        strip_prefix = "rand_chacha-0.9.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.rand_chacha-0.9.0.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__rand_core-0.9.5",
+        read_manifest = False,
+        sha256 = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/rand_core/0.9.5/download"],
+        strip_prefix = "rand_core-0.9.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.rand_core-0.9.5.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__redox_syscall-0.5.18",
+        read_manifest = False,
         sha256 = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/redox_syscall/0.5.18/download"],
@@ -2090,58 +2048,53 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__regex-1.13.1",
-        sha256 = "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d",
+        crate_archive,
+        name = "rmdbi__regex-1.13.2",
+        read_manifest = False,
+        sha256 = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/regex/1.13.1/download"],
-        strip_prefix = "regex-1.13.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.regex-1.13.1.bazel"),
+        urls = ["https://static.crates.io/crates/regex/1.13.2/download"],
+        strip_prefix = "regex-1.13.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.regex-1.13.2.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__regex-automata-0.4.18",
-        sha256 = "ad8553b9b26413251cbf30e620595c7a41b3887f03da04579c0e6b0d6a06b4b2",
+        crate_archive,
+        name = "rmdbi__regex-automata-0.4.19",
+        read_manifest = False,
+        sha256 = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/regex-automata/0.4.18/download"],
-        strip_prefix = "regex-automata-0.4.18",
-        build_file = Label("//private/3rdparty/crates:BUILD.regex-automata-0.4.18.bazel"),
+        urls = ["https://static.crates.io/crates/regex-automata/0.4.19/download"],
+        strip_prefix = "regex-automata-0.4.19",
+        build_file = Label("//private/3rdparty/crates:BUILD.regex-automata-0.4.19.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__regex-syntax-0.8.11",
-        sha256 = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4",
+        crate_archive,
+        name = "rmdbi__regex-syntax-0.8.12",
+        read_manifest = False,
+        sha256 = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/regex-syntax/0.8.11/download"],
-        strip_prefix = "regex-syntax-0.8.11",
-        build_file = Label("//private/3rdparty/crates:BUILD.regex-syntax-0.8.11.bazel"),
+        urls = ["https://static.crates.io/crates/regex-syntax/0.8.12/download"],
+        strip_prefix = "regex-syntax-0.8.12",
+        build_file = Label("//private/3rdparty/crates:BUILD.regex-syntax-0.8.12.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__rustix-1.1.5",
-        sha256 = "891efababe418670775f199f0d233d84843c227a0949a883ce15b37c78d6629d",
+        crate_archive,
+        name = "rmdbi__rustix-1.1.6",
+        read_manifest = False,
+        sha256 = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/rustix/1.1.5/download"],
-        strip_prefix = "rustix-1.1.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.rustix-1.1.5.bazel"),
+        urls = ["https://static.crates.io/crates/rustix/1.1.6/download"],
+        strip_prefix = "rustix-1.1.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.rustix-1.1.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__rustversion-1.0.23",
-        sha256 = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/rustversion/1.0.23/download"],
-        strip_prefix = "rustversion-1.0.23",
-        build_file = Label("//private/3rdparty/crates:BUILD.rustversion-1.0.23.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__ryu-1.0.23",
+        read_manifest = False,
         sha256 = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/ryu/1.0.23/download"],
@@ -2150,8 +2103,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__same-file-1.0.6",
+        read_manifest = False,
         sha256 = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/same-file/1.0.6/download"],
@@ -2160,18 +2114,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__scoped-tls-1.0.1",
-        sha256 = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/scoped-tls/1.0.1/download"],
-        strip_prefix = "scoped-tls-1.0.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.scoped-tls-1.0.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__scopeguard-1.2.0",
+        read_manifest = False,
         sha256 = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/scopeguard/1.2.0/download"],
@@ -2180,48 +2125,75 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__serde-1.0.229",
-        sha256 = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+        crate_archive,
+        name = "rmdbi__serde-1.0.230",
+        read_manifest = False,
+        sha256 = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde/1.0.229/download"],
-        strip_prefix = "serde-1.0.229",
-        build_file = Label("//private/3rdparty/crates:BUILD.serde-1.0.229.bazel"),
+        urls = ["https://static.crates.io/crates/serde/1.0.230/download"],
+        strip_prefix = "serde-1.0.230",
+        build_file = Label("//private/3rdparty/crates:BUILD.serde-1.0.230.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__serde_core-1.0.229",
-        sha256 = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+        crate_archive,
+        name = "rmdbi__serde_core-1.0.230",
+        read_manifest = False,
+        sha256 = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde_core/1.0.229/download"],
-        strip_prefix = "serde_core-1.0.229",
-        build_file = Label("//private/3rdparty/crates:BUILD.serde_core-1.0.229.bazel"),
+        urls = ["https://static.crates.io/crates/serde_core/1.0.230/download"],
+        strip_prefix = "serde_core-1.0.230",
+        build_file = Label("//private/3rdparty/crates:BUILD.serde_core-1.0.230.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__serde_derive-1.0.229",
-        sha256 = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+        crate_archive,
+        name = "rmdbi__serde_derive-1.0.230",
+        read_manifest = False,
+        sha256 = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde_derive/1.0.229/download"],
-        strip_prefix = "serde_derive-1.0.229",
-        build_file = Label("//private/3rdparty/crates:BUILD.serde_derive-1.0.229.bazel"),
+        urls = ["https://static.crates.io/crates/serde_derive/1.0.230/download"],
+        strip_prefix = "serde_derive-1.0.230",
+        build_file = Label("//private/3rdparty/crates:BUILD.serde_derive-1.0.230.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__serde_json-1.0.154",
-        sha256 = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
+        crate_archive,
+        name = "rmdbi__serde_json-1.0.157",
+        read_manifest = False,
+        sha256 = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/serde_json/1.0.154/download"],
-        strip_prefix = "serde_json-1.0.154",
-        build_file = Label("//private/3rdparty/crates:BUILD.serde_json-1.0.154.bazel"),
+        urls = ["https://static.crates.io/crates/serde_json/1.0.157/download"],
+        strip_prefix = "serde_json-1.0.157",
+        build_file = Label("//private/3rdparty/crates:BUILD.serde_json-1.0.157.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__serde_path_to_error-0.1.20",
+        read_manifest = False,
+        sha256 = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/serde_path_to_error/0.1.20/download"],
+        strip_prefix = "serde_path_to_error-0.1.20",
+        build_file = Label("//private/3rdparty/crates:BUILD.serde_path_to_error-0.1.20.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__serde_spanned-1.1.3",
+        read_manifest = False,
+        sha256 = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/serde_spanned/1.1.3/download"],
+        strip_prefix = "serde_spanned-1.1.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.serde_spanned-1.1.3.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__serde_urlencoded-0.7.1",
+        read_manifest = False,
         sha256 = "d3491c14715ca2294c4d6a88f15e84739788c1d030eed8c110436aafdaa2f3fd",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/serde_urlencoded/0.7.1/download"],
@@ -2230,8 +2202,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__sha1-0.10.7",
+        read_manifest = False,
         sha256 = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/sha1/0.10.7/download"],
@@ -2240,18 +2213,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__shlex-1.3.0",
-        sha256 = "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64",
+        crate_archive,
+        name = "rmdbi__sha2-0.11.3",
+        read_manifest = False,
+        sha256 = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/shlex/1.3.0/download"],
-        strip_prefix = "shlex-1.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.shlex-1.3.0.bazel"),
+        urls = ["https://static.crates.io/crates/sha2/0.11.3/download"],
+        strip_prefix = "sha2-0.11.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.sha2-0.11.3.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__sharded-slab-0.1.7",
+        read_manifest = False,
+        sha256 = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/sharded-slab/0.1.7/download"],
+        strip_prefix = "sharded-slab-0.1.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.sharded-slab-0.1.7.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__shlex-2.0.1",
+        read_manifest = False,
         sha256 = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/shlex/2.0.1/download"],
@@ -2260,18 +2246,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__siphasher-1.0.4",
-        sha256 = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256",
+        crate_archive,
+        name = "rmdbi__siphasher-1.0.5",
+        read_manifest = False,
+        sha256 = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/siphasher/1.0.4/download"],
-        strip_prefix = "siphasher-1.0.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.siphasher-1.0.4.bazel"),
+        urls = ["https://static.crates.io/crates/siphasher/1.0.5/download"],
+        strip_prefix = "siphasher-1.0.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.siphasher-1.0.5.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__slab-0.4.12",
+        read_manifest = False,
         sha256 = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/slab/0.4.12/download"],
@@ -2280,48 +2268,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__smallvec-1.16.3",
-        sha256 = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b",
+        crate_archive,
+        name = "rmdbi__smallvec-1.16.6",
+        read_manifest = False,
+        sha256 = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/smallvec/1.16.3/download"],
-        strip_prefix = "smallvec-1.16.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.smallvec-1.16.3.bazel"),
+        urls = ["https://static.crates.io/crates/smallvec/1.16.6/download"],
+        strip_prefix = "smallvec-1.16.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.smallvec-1.16.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__socket2-0.5.10",
-        sha256 = "e22376abed350d73dd1cd119b57ffccad95b4e585a7cda43e286245ce23c0678",
+        crate_archive,
+        name = "rmdbi__socket2-0.6.7",
+        read_manifest = False,
+        sha256 = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/socket2/0.5.10/download"],
-        strip_prefix = "socket2-0.5.10",
-        build_file = Label("//private/3rdparty/crates:BUILD.socket2-0.5.10.bazel"),
+        urls = ["https://static.crates.io/crates/socket2/0.6.7/download"],
+        strip_prefix = "socket2-0.6.7",
+        build_file = Label("//private/3rdparty/crates:BUILD.socket2-0.6.7.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__socket2-0.6.5",
-        sha256 = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/socket2/0.6.5/download"],
-        strip_prefix = "socket2-0.6.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.socket2-0.6.5.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__stable_deref_trait-1.2.1",
-        sha256 = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/stable_deref_trait/1.2.1/download"],
-        strip_prefix = "stable_deref_trait-1.2.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.stable_deref_trait-1.2.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__stacker-0.1.25",
+        read_manifest = False,
         sha256 = "707f49d46706bacf8a2b00d51dace3f9de527c13eec3778f570c411f89e69967",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/stacker/0.1.25/download"],
@@ -2330,28 +2301,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__string_cache-0.11.0",
-        sha256 = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6",
+        crate_archive,
+        name = "rmdbi__string_cache-0.9.0",
+        read_manifest = False,
+        sha256 = "a18596f8c785a729f2819c0f6a7eae6ebeebdfffbfe4214ae6b087f690e31901",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/string_cache/0.11.0/download"],
-        strip_prefix = "string_cache-0.11.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.string_cache-0.11.0.bazel"),
+        urls = ["https://static.crates.io/crates/string_cache/0.9.0/download"],
+        strip_prefix = "string_cache-0.9.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.string_cache-0.9.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__string_cache_codegen-0.11.2",
-        sha256 = "928dcdf75e47626b3617a976ec205d9f057584c371c1f23b782129268d0e6edc",
+        crate_archive,
+        name = "rmdbi__string_cache_codegen-0.6.1",
+        read_manifest = False,
+        sha256 = "585635e46db231059f76c5849798146164652513eb9e8ab2685939dd90f29b69",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/string_cache_codegen/0.11.2/download"],
-        strip_prefix = "string_cache_codegen-0.11.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.string_cache_codegen-0.11.2.bazel"),
+        urls = ["https://static.crates.io/crates/string_cache_codegen/0.6.1/download"],
+        strip_prefix = "string_cache_codegen-0.6.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.string_cache_codegen-0.6.1.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__strsim-0.11.1",
+        read_manifest = False,
         sha256 = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/strsim/0.11.1/download"],
@@ -2360,8 +2334,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__syn-2.0.119",
+        read_manifest = False,
         sha256 = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/syn/2.0.119/download"],
@@ -2370,28 +2345,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__syn-3.0.9",
-        sha256 = "d78c8dee4c7bf0e14673097256fed6142ce9d3b85a408189d07482442145823b",
+        crate_archive,
+        name = "rmdbi__syn-3.0.10",
+        read_manifest = False,
+        sha256 = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/syn/3.0.9/download"],
-        strip_prefix = "syn-3.0.9",
-        build_file = Label("//private/3rdparty/crates:BUILD.syn-3.0.9.bazel"),
+        urls = ["https://static.crates.io/crates/syn/3.0.10/download"],
+        strip_prefix = "syn-3.0.10",
+        build_file = Label("//private/3rdparty/crates:BUILD.syn-3.0.10.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__synstructure-0.14.0",
-        sha256 = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02",
+        crate_archive,
+        name = "rmdbi__sync_wrapper-1.0.3",
+        read_manifest = False,
+        sha256 = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/synstructure/0.14.0/download"],
-        strip_prefix = "synstructure-0.14.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.synstructure-0.14.0.bazel"),
+        urls = ["https://static.crates.io/crates/sync_wrapper/1.0.3/download"],
+        strip_prefix = "sync_wrapper-1.0.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.sync_wrapper-1.0.3.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__tempfile-3.27.0",
+        read_manifest = False,
         sha256 = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tempfile/3.27.0/download"],
@@ -2400,8 +2378,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__tendril-0.5.1",
+        read_manifest = False,
         sha256 = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tendril/0.5.1/download"],
@@ -2410,8 +2389,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__terminal_size-0.4.4",
+        read_manifest = False,
         sha256 = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/terminal_size/0.4.4/download"],
@@ -2420,18 +2400,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__thiserror-1.0.69",
-        sha256 = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/thiserror/1.0.69/download"],
-        strip_prefix = "thiserror-1.0.69",
-        build_file = Label("//private/3rdparty/crates:BUILD.thiserror-1.0.69.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__thiserror-2.0.21",
+        read_manifest = False,
         sha256 = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/thiserror/2.0.21/download"],
@@ -2440,18 +2411,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__thiserror-impl-1.0.69",
-        sha256 = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/thiserror-impl/1.0.69/download"],
-        strip_prefix = "thiserror-impl-1.0.69",
-        build_file = Label("//private/3rdparty/crates:BUILD.thiserror-impl-1.0.69.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__thiserror-impl-2.0.21",
+        read_manifest = False,
         sha256 = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/thiserror-impl/2.0.21/download"],
@@ -2460,28 +2422,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__tinystr-0.8.4",
-        sha256 = "b1e27c91459209c2986af3dcf603a5a74a4368754ce37414f59acc971167f643",
+        crate_archive,
+        name = "rmdbi__thread_local-1.1.10",
+        read_manifest = False,
+        sha256 = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tinystr/0.8.4/download"],
-        strip_prefix = "tinystr-0.8.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.tinystr-0.8.4.bazel"),
+        urls = ["https://static.crates.io/crates/thread_local/1.1.10/download"],
+        strip_prefix = "thread_local-1.1.10",
+        build_file = Label("//private/3rdparty/crates:BUILD.thread_local-1.1.10.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__tokio-1.54.0",
-        sha256 = "a0c168a474b95bfecfe908a65d4bdffc523144b649a74c09c286afb35d53e0bc",
+        crate_archive,
+        name = "rmdbi__tokio-1.54.2",
+        read_manifest = False,
+        sha256 = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tokio/1.54.0/download"],
-        strip_prefix = "tokio-1.54.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.tokio-1.54.0.bazel"),
+        urls = ["https://static.crates.io/crates/tokio/1.54.2/download"],
+        strip_prefix = "tokio-1.54.2",
+        build_file = Label("//private/3rdparty/crates:BUILD.tokio-1.54.2.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__tokio-macros-2.7.2",
+        read_manifest = False,
         sha256 = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tokio-macros/2.7.2/download"],
@@ -2490,18 +2455,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__tokio-tungstenite-0.21.0",
-        sha256 = "c83b561d025642014097b66e6c1bb422783339e0909e4429cde4749d1990bc38",
+        crate_archive,
+        name = "rmdbi__tokio-tungstenite-0.29.0",
+        read_manifest = False,
+        sha256 = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tokio-tungstenite/0.21.0/download"],
-        strip_prefix = "tokio-tungstenite-0.21.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.tokio-tungstenite-0.21.0.bazel"),
+        urls = ["https://static.crates.io/crates/tokio-tungstenite/0.29.0/download"],
+        strip_prefix = "tokio-tungstenite-0.29.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.tokio-tungstenite-0.29.0.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__tokio-util-0.7.20",
+        read_manifest = False,
         sha256 = "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tokio-util/0.7.20/download"],
@@ -2510,18 +2477,53 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__toml-0.5.11",
-        sha256 = "f4f7f0dd8d50a853a531c426359045b1998f04219d88799810762cd4ad314234",
+        crate_archive,
+        name = "rmdbi__toml-1.2.3-spec-1.1.0",
+        read_manifest = False,
+        sha256 = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/toml/0.5.11/download"],
-        strip_prefix = "toml-0.5.11",
-        build_file = Label("//private/3rdparty/crates:BUILD.toml-0.5.11.bazel"),
+        urls = ["https://static.crates.io/crates/toml/1.2.3+spec-1.1.0/download"],
+        strip_prefix = "toml-1.2.3+spec-1.1.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.toml-1.2.3+spec-1.1.0.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__toml_datetime-1.1.3-spec-1.1.0",
+        read_manifest = False,
+        sha256 = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/toml_datetime/1.1.3+spec-1.1.0/download"],
+        strip_prefix = "toml_datetime-1.1.3+spec-1.1.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.toml_datetime-1.1.3+spec-1.1.0.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__toml_parser-1.1.7-spec-1.1.0",
+        read_manifest = False,
+        sha256 = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/toml_parser/1.1.7+spec-1.1.0/download"],
+        strip_prefix = "toml_parser-1.1.7+spec-1.1.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.toml_parser-1.1.7+spec-1.1.0.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__toml_writer-1.2.0-spec-1.1.0",
+        read_manifest = False,
+        sha256 = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/toml_writer/1.2.0+spec-1.1.0/download"],
+        strip_prefix = "toml_writer-1.2.0+spec-1.1.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.toml_writer-1.2.0+spec-1.1.0.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__topological-sort-0.2.2",
+        read_manifest = False,
         sha256 = "ea68304e134ecd095ac6c3574494fc62b909f416c4fca77e440530221e549d3d",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/topological-sort/0.2.2/download"],
@@ -2530,8 +2532,42 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__tower-0.5.3",
+        read_manifest = False,
+        sha256 = "ebe5ef63511595f1344e2d5cfa636d973292adc0eec1f0ad45fae9f0851ab1d4",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/tower/0.5.3/download"],
+        strip_prefix = "tower-0.5.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.tower-0.5.3.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__tower-http-0.7.1",
+        read_manifest = False,
+        sha256 = "08a05a66a4fdd61cbbe0a1d755ffe0ca6aba159dd4820936a0ff8a8278245b9c",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/tower-http/0.7.1/download"],
+        strip_prefix = "tower-http-0.7.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.tower-http-0.7.1.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__tower-layer-0.3.3",
+        read_manifest = False,
+        sha256 = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/tower-layer/0.3.3/download"],
+        strip_prefix = "tower-layer-0.3.3",
+        build_file = Label("//private/3rdparty/crates:BUILD.tower-layer-0.3.3.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__tower-service-0.3.3",
+        read_manifest = False,
         sha256 = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/tower-service/0.3.3/download"],
@@ -2540,48 +2576,75 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__tracing-0.1.44",
-        sha256 = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
+        crate_archive,
+        name = "rmdbi__tracing-0.1.45",
+        read_manifest = False,
+        sha256 = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tracing/0.1.44/download"],
-        strip_prefix = "tracing-0.1.44",
-        build_file = Label("//private/3rdparty/crates:BUILD.tracing-0.1.44.bazel"),
+        urls = ["https://static.crates.io/crates/tracing/0.1.45/download"],
+        strip_prefix = "tracing-0.1.45",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-0.1.45.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__tracing-core-0.1.36",
-        sha256 = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a",
+        crate_archive,
+        name = "rmdbi__tracing-attributes-0.1.32",
+        read_manifest = False,
+        sha256 = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tracing-core/0.1.36/download"],
-        strip_prefix = "tracing-core-0.1.36",
-        build_file = Label("//private/3rdparty/crates:BUILD.tracing-core-0.1.36.bazel"),
+        urls = ["https://static.crates.io/crates/tracing-attributes/0.1.32/download"],
+        strip_prefix = "tracing-attributes-0.1.32",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-attributes-0.1.32.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__try-lock-0.2.5",
-        sha256 = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b",
+        crate_archive,
+        name = "rmdbi__tracing-core-0.1.37",
+        read_manifest = False,
+        sha256 = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/try-lock/0.2.5/download"],
-        strip_prefix = "try-lock-0.2.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.try-lock-0.2.5.bazel"),
+        urls = ["https://static.crates.io/crates/tracing-core/0.1.37/download"],
+        strip_prefix = "tracing-core-0.1.37",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-core-0.1.37.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__tungstenite-0.21.0",
-        sha256 = "9ef1a641ea34f399a848dea702823bbecfb4c486f911735368f1f137cb8257e1",
+        crate_archive,
+        name = "rmdbi__tracing-log-0.2.0",
+        read_manifest = False,
+        sha256 = "ee855f1f400bd0e5c02d150ae5de3840039a3f54b025156404e34c23c03f47c3",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/tungstenite/0.21.0/download"],
-        strip_prefix = "tungstenite-0.21.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.tungstenite-0.21.0.bazel"),
+        urls = ["https://static.crates.io/crates/tracing-log/0.2.0/download"],
+        strip_prefix = "tracing-log-0.2.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-log-0.2.0.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
+        name = "rmdbi__tracing-subscriber-0.3.24",
+        read_manifest = False,
+        sha256 = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/tracing-subscriber/0.3.24/download"],
+        strip_prefix = "tracing-subscriber-0.3.24",
+        build_file = Label("//private/3rdparty/crates:BUILD.tracing-subscriber-0.3.24.bazel"),
+    )
+
+    maybe(
+        crate_archive,
+        name = "rmdbi__tungstenite-0.29.0",
+        read_manifest = False,
+        sha256 = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8",
+        type = "tar.gz",
+        urls = ["https://static.crates.io/crates/tungstenite/0.29.0/download"],
+        strip_prefix = "tungstenite-0.29.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.tungstenite-0.29.0.bazel"),
+    )
+
+    maybe(
+        crate_archive,
         name = "rmdbi__typenum-1.20.1",
+        read_manifest = False,
         sha256 = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/typenum/1.20.1/download"],
@@ -2590,18 +2653,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__ucd-trie-0.1.7",
-        sha256 = "2896d95c02a80c6d6a5d6e953d479f5ddf2dfdb6a244441010e373ac0fb88971",
+        crate_archive,
+        name = "rmdbi__ucd-trie-0.1.8",
+        read_manifest = False,
+        sha256 = "8f20bdbfc9915686faa18fb5bbe8b4552778505defbf9f12289beefbc44092a6",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/ucd-trie/0.1.7/download"],
-        strip_prefix = "ucd-trie-0.1.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.ucd-trie-0.1.7.bazel"),
+        urls = ["https://static.crates.io/crates/ucd-trie/0.1.8/download"],
+        strip_prefix = "ucd-trie-0.1.8",
+        build_file = Label("//private/3rdparty/crates:BUILD.ucd-trie-0.1.8.bazel"),
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__unicase-2.10.0",
+        read_manifest = False,
         sha256 = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/unicase/2.10.0/download"],
@@ -2610,8 +2675,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__unicode-ident-1.0.27",
+        read_manifest = False,
         sha256 = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/unicode-ident/1.0.27/download"],
@@ -2620,38 +2686,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__url-2.5.8",
-        sha256 = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/url/2.5.8/download"],
-        strip_prefix = "url-2.5.8",
-        build_file = Label("//private/3rdparty/crates:BUILD.url-2.5.8.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__utf-8-0.7.6",
-        sha256 = "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/utf-8/0.7.6/download"],
-        strip_prefix = "utf-8-0.7.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.utf-8-0.7.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__utf8_iter-1.0.4",
-        sha256 = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/utf8_iter/1.0.4/download"],
-        strip_prefix = "utf8_iter-1.0.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.utf8_iter-1.0.4.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__utf8parse-0.2.2",
+        read_manifest = False,
         sha256 = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/utf8parse/0.2.2/download"],
@@ -2660,8 +2697,9 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__version_check-0.9.5",
+        read_manifest = False,
         sha256 = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/version_check/0.9.5/download"],
@@ -2670,38 +2708,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__walkdir-2.5.0",
-        sha256 = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b",
+        crate_archive,
+        name = "rmdbi__walkdir-2.5.1",
+        read_manifest = False,
+        sha256 = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/walkdir/2.5.0/download"],
-        strip_prefix = "walkdir-2.5.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.walkdir-2.5.0.bazel"),
+        urls = ["https://static.crates.io/crates/walkdir/2.5.1/download"],
+        strip_prefix = "walkdir-2.5.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.walkdir-2.5.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__want-0.3.2",
-        sha256 = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/want/0.3.2/download"],
-        strip_prefix = "want-0.3.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.want-0.3.2.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__warp-0.3.7",
-        sha256 = "4378d202ff965b011c64817db11d5829506d3404edeadb61f190d111da3f231c",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/warp/0.3.7/download"],
-        strip_prefix = "warp-0.3.7",
-        build_file = Label("//private/3rdparty/crates:BUILD.warp-0.3.7.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__wasi-0.11.1-wasi-snapshot-preview1",
+        read_manifest = False,
         sha256 = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/wasi/0.11.1+wasi-snapshot-preview1/download"],
@@ -2710,58 +2730,31 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__wasm-bindgen-0.2.129",
-        sha256 = "9bb54f33acc68fd454578d9820b0bde1a1a3d17aa17bb7b6595806d02886d409",
+        crate_archive,
+        name = "rmdbi__wasip2-1.0.4-wasi-0.2.12",
+        read_manifest = False,
+        sha256 = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/wasm-bindgen/0.2.129/download"],
-        strip_prefix = "wasm-bindgen-0.2.129",
-        build_file = Label("//private/3rdparty/crates:BUILD.wasm-bindgen-0.2.129.bazel"),
+        urls = ["https://static.crates.io/crates/wasip2/1.0.4+wasi-0.2.12/download"],
+        strip_prefix = "wasip2-1.0.4+wasi-0.2.12",
+        build_file = Label("//private/3rdparty/crates:BUILD.wasip2-1.0.4+wasi-0.2.12.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__wasm-bindgen-macro-0.2.129",
-        sha256 = "2e29d0c35b16e224a7eeb5cd2d25e3e1968fbd65604117b44d3b789d00ee8535",
+        crate_archive,
+        name = "rmdbi__web_atoms-0.2.6",
+        read_manifest = False,
+        sha256 = "ba8b815c1b593dc0baf78dd0f4fc8fdb2de53198fb1163738093e9a311c33fb3",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/wasm-bindgen-macro/0.2.129/download"],
-        strip_prefix = "wasm-bindgen-macro-0.2.129",
-        build_file = Label("//private/3rdparty/crates:BUILD.wasm-bindgen-macro-0.2.129.bazel"),
+        urls = ["https://static.crates.io/crates/web_atoms/0.2.6/download"],
+        strip_prefix = "web_atoms-0.2.6",
+        build_file = Label("//private/3rdparty/crates:BUILD.web_atoms-0.2.6.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__wasm-bindgen-macro-support-0.2.129",
-        sha256 = "6f501a8bc3719dba86ef8ae4728879c08001bea749eb1333ac5b91e040e2a6b7",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/wasm-bindgen-macro-support/0.2.129/download"],
-        strip_prefix = "wasm-bindgen-macro-support-0.2.129",
-        build_file = Label("//private/3rdparty/crates:BUILD.wasm-bindgen-macro-support-0.2.129.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__wasm-bindgen-shared-0.2.129",
-        sha256 = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/wasm-bindgen-shared/0.2.129/download"],
-        strip_prefix = "wasm-bindgen-shared-0.2.129",
-        build_file = Label("//private/3rdparty/crates:BUILD.wasm-bindgen-shared-0.2.129.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__web_atoms-0.3.0",
-        sha256 = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/web_atoms/0.3.0/download"],
-        strip_prefix = "web_atoms-0.3.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.web_atoms-0.3.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__winapi-util-0.1.11",
+        read_manifest = False,
         sha256 = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/winapi-util/0.1.11/download"],
@@ -2770,38 +2763,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows-core-0.62.2",
-        sha256 = "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb",
+        crate_archive,
+        name = "rmdbi__windows-link-0.101.0",
+        read_manifest = False,
+        sha256 = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-core/0.62.2/download"],
-        strip_prefix = "windows-core-0.62.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-core-0.62.2.bazel"),
+        urls = ["https://static.crates.io/crates/windows-link/0.101.0/download"],
+        strip_prefix = "windows-link-0.101.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.windows-link-0.101.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows-implement-0.60.2",
-        sha256 = "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-implement/0.60.2/download"],
-        strip_prefix = "windows-implement-0.60.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-implement-0.60.2.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows-interface-0.59.3",
-        sha256 = "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-interface/0.59.3/download"],
-        strip_prefix = "windows-interface-0.59.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-interface-0.59.3.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__windows-link-0.2.1",
+        read_manifest = False,
         sha256 = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-link/0.2.1/download"],
@@ -2810,58 +2785,20 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows-result-0.4.1",
-        sha256 = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5",
+        crate_archive,
+        name = "rmdbi__windows-sys-0.101.0",
+        read_manifest = False,
+        sha256 = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-result/0.4.1/download"],
-        strip_prefix = "windows-result-0.4.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-result-0.4.1.bazel"),
+        urls = ["https://static.crates.io/crates/windows-sys/0.101.0/download"],
+        strip_prefix = "windows-sys-0.101.0",
+        build_file = Label("//private/3rdparty/crates:BUILD.windows-sys-0.101.0.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows-strings-0.5.1",
-        sha256 = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-strings/0.5.1/download"],
-        strip_prefix = "windows-strings-0.5.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-strings-0.5.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows-sys-0.52.0",
-        sha256 = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-sys/0.52.0/download"],
-        strip_prefix = "windows-sys-0.52.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-sys-0.52.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows-sys-0.59.0",
-        sha256 = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-sys/0.59.0/download"],
-        strip_prefix = "windows-sys-0.59.0",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-sys-0.59.0.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows-sys-0.60.2",
-        sha256 = "f2f500e4d28234f72040990ec9d39e3a6b950f9f22d3dba18416c35882612bcb",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-sys/0.60.2/download"],
-        strip_prefix = "windows-sys-0.60.2",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-sys-0.60.2.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__windows-sys-0.61.2",
+        read_manifest = False,
         sha256 = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/windows-sys/0.61.2/download"],
@@ -2870,288 +2807,53 @@ def crate_repositories():
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows-targets-0.52.6",
-        sha256 = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973",
+        crate_archive,
+        name = "rmdbi__winnow-1.0.5",
+        read_manifest = False,
+        sha256 = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-targets/0.52.6/download"],
-        strip_prefix = "windows-targets-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-targets-0.52.6.bazel"),
+        urls = ["https://static.crates.io/crates/winnow/1.0.5/download"],
+        strip_prefix = "winnow-1.0.5",
+        build_file = Label("//private/3rdparty/crates:BUILD.winnow-1.0.5.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows-targets-0.53.5",
-        sha256 = "4945f9f551b88e0d65f3db0bc25c33b8acea4d9e41163edf90dcd0b19f9069f3",
+        crate_archive,
+        name = "rmdbi__wit-bindgen-0.57.1",
+        read_manifest = False,
+        sha256 = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows-targets/0.53.5/download"],
-        strip_prefix = "windows-targets-0.53.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows-targets-0.53.5.bazel"),
+        urls = ["https://static.crates.io/crates/wit-bindgen/0.57.1/download"],
+        strip_prefix = "wit-bindgen-0.57.1",
+        build_file = Label("//private/3rdparty/crates:BUILD.wit-bindgen-0.57.1.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows_aarch64_gnullvm-0.52.6",
-        sha256 = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3",
+        crate_archive,
+        name = "rmdbi__zerocopy-0.8.66",
+        read_manifest = False,
+        sha256 = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_aarch64_gnullvm/0.52.6/download"],
-        strip_prefix = "windows_aarch64_gnullvm-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_aarch64_gnullvm-0.52.6.bazel"),
+        urls = ["https://static.crates.io/crates/zerocopy/0.8.66/download"],
+        strip_prefix = "zerocopy-0.8.66",
+        build_file = Label("//private/3rdparty/crates:BUILD.zerocopy-0.8.66.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows_aarch64_gnullvm-0.53.1",
-        sha256 = "a9d8416fa8b42f5c947f8482c43e7d89e73a173cead56d044f6a56104a6d1b53",
+        crate_archive,
+        name = "rmdbi__zerocopy-derive-0.8.66",
+        read_manifest = False,
+        sha256 = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94",
         type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_aarch64_gnullvm/0.53.1/download"],
-        strip_prefix = "windows_aarch64_gnullvm-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_aarch64_gnullvm-0.53.1.bazel"),
+        urls = ["https://static.crates.io/crates/zerocopy-derive/0.8.66/download"],
+        strip_prefix = "zerocopy-derive-0.8.66",
+        build_file = Label("//private/3rdparty/crates:BUILD.zerocopy-derive-0.8.66.bazel"),
     )
 
     maybe(
-        http_archive,
-        name = "rmdbi__windows_aarch64_msvc-0.52.6",
-        sha256 = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_aarch64_msvc/0.52.6/download"],
-        strip_prefix = "windows_aarch64_msvc-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_aarch64_msvc-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_aarch64_msvc-0.53.1",
-        sha256 = "b9d782e804c2f632e395708e99a94275910eb9100b2114651e04744e9b125006",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_aarch64_msvc/0.53.1/download"],
-        strip_prefix = "windows_aarch64_msvc-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_aarch64_msvc-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_i686_gnu-0.52.6",
-        sha256 = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_i686_gnu/0.52.6/download"],
-        strip_prefix = "windows_i686_gnu-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_i686_gnu-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_i686_gnu-0.53.1",
-        sha256 = "960e6da069d81e09becb0ca57a65220ddff016ff2d6af6a223cf372a506593a3",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_i686_gnu/0.53.1/download"],
-        strip_prefix = "windows_i686_gnu-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_i686_gnu-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_i686_gnullvm-0.52.6",
-        sha256 = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_i686_gnullvm/0.52.6/download"],
-        strip_prefix = "windows_i686_gnullvm-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_i686_gnullvm-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_i686_gnullvm-0.53.1",
-        sha256 = "fa7359d10048f68ab8b09fa71c3daccfb0e9b559aed648a8f95469c27057180c",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_i686_gnullvm/0.53.1/download"],
-        strip_prefix = "windows_i686_gnullvm-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_i686_gnullvm-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_i686_msvc-0.52.6",
-        sha256 = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_i686_msvc/0.52.6/download"],
-        strip_prefix = "windows_i686_msvc-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_i686_msvc-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_i686_msvc-0.53.1",
-        sha256 = "1e7ac75179f18232fe9c285163565a57ef8d3c89254a30685b57d83a38d326c2",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_i686_msvc/0.53.1/download"],
-        strip_prefix = "windows_i686_msvc-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_i686_msvc-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_x86_64_gnu-0.52.6",
-        sha256 = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_x86_64_gnu/0.52.6/download"],
-        strip_prefix = "windows_x86_64_gnu-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_x86_64_gnu-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_x86_64_gnu-0.53.1",
-        sha256 = "9c3842cdd74a865a8066ab39c8a7a473c0778a3f29370b5fd6b4b9aa7df4a499",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_x86_64_gnu/0.53.1/download"],
-        strip_prefix = "windows_x86_64_gnu-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_x86_64_gnu-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_x86_64_gnullvm-0.52.6",
-        sha256 = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_x86_64_gnullvm/0.52.6/download"],
-        strip_prefix = "windows_x86_64_gnullvm-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_x86_64_gnullvm-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_x86_64_gnullvm-0.53.1",
-        sha256 = "0ffa179e2d07eee8ad8f57493436566c7cc30ac536a3379fdf008f47f6bb7ae1",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_x86_64_gnullvm/0.53.1/download"],
-        strip_prefix = "windows_x86_64_gnullvm-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_x86_64_gnullvm-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_x86_64_msvc-0.52.6",
-        sha256 = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_x86_64_msvc/0.52.6/download"],
-        strip_prefix = "windows_x86_64_msvc-0.52.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_x86_64_msvc-0.52.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__windows_x86_64_msvc-0.53.1",
-        sha256 = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/windows_x86_64_msvc/0.53.1/download"],
-        strip_prefix = "windows_x86_64_msvc-0.53.1",
-        build_file = Label("//private/3rdparty/crates:BUILD.windows_x86_64_msvc-0.53.1.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__writeable-0.6.4",
-        sha256 = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/writeable/0.6.4/download"],
-        strip_prefix = "writeable-0.6.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.writeable-0.6.4.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__yoke-0.8.3",
-        sha256 = "709fe23a0424b6a435d82152b1bd3fdfb0833487d5fa90d05d42762a9891fef5",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/yoke/0.8.3/download"],
-        strip_prefix = "yoke-0.8.3",
-        build_file = Label("//private/3rdparty/crates:BUILD.yoke-0.8.3.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__yoke-derive-0.8.4",
-        sha256 = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/yoke-derive/0.8.4/download"],
-        strip_prefix = "yoke-derive-0.8.4",
-        build_file = Label("//private/3rdparty/crates:BUILD.yoke-derive-0.8.4.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerocopy-0.8.63",
-        sha256 = "e5fe1f8f1b06191a00962174c61aa5005e0bb391a6d80d07e24d115c01a92ed8",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerocopy/0.8.63/download"],
-        strip_prefix = "zerocopy-0.8.63",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerocopy-0.8.63.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerocopy-derive-0.8.63",
-        sha256 = "863ad3ac83293fb4d740aedbfdc9240dd8d1a50c1099acd76ce80ce7c7230c7f",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerocopy-derive/0.8.63/download"],
-        strip_prefix = "zerocopy-derive-0.8.63",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerocopy-derive-0.8.63.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerofrom-0.1.8",
-        sha256 = "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerofrom/0.1.8/download"],
-        strip_prefix = "zerofrom-0.1.8",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerofrom-0.1.8.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerofrom-derive-0.1.8",
-        sha256 = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerofrom-derive/0.1.8/download"],
-        strip_prefix = "zerofrom-derive-0.1.8",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerofrom-derive-0.1.8.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerotrie-0.2.5",
-        sha256 = "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerotrie/0.2.5/download"],
-        strip_prefix = "zerotrie-0.2.5",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerotrie-0.2.5.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerovec-0.11.8",
-        sha256 = "bb0464e17806c1d976d5cba29399c7f08e516e279e2ba493f63123b5fca67dd8",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerovec/0.11.8/download"],
-        strip_prefix = "zerovec-0.11.8",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerovec-0.11.8.bazel"),
-    )
-
-    maybe(
-        http_archive,
-        name = "rmdbi__zerovec-derive-0.11.6",
-        sha256 = "34df6fc39dbd26ddc9c10e6a2984476e13acce22e64e4487636ef494369225da",
-        type = "tar.gz",
-        urls = ["https://static.crates.io/crates/zerovec-derive/0.11.6/download"],
-        strip_prefix = "zerovec-derive-0.11.6",
-        build_file = Label("//private/3rdparty/crates:BUILD.zerovec-derive-0.11.6.bazel"),
-    )
-
-    maybe(
-        http_archive,
+        crate_archive,
         name = "rmdbi__zmij-1.0.23",
+        read_manifest = False,
         sha256 = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
         type = "tar.gz",
         urls = ["https://static.crates.io/crates/zmij/1.0.23/download"],
@@ -3161,5 +2863,5 @@ def crate_repositories():
 
     return [
         struct(repo = "rmdbi", is_dev_dep = False),
-        struct(repo = "rmdbi__mdbook-0.4.44", is_dev_dep = False),
+        struct(repo = "rmdbi__mdbook-0.5.4", is_dev_dep = False),
     ]

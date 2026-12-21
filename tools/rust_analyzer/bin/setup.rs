@@ -10,8 +10,7 @@
 //!     (`discover_bazel_rust_project.exe`, `flycheck.exe`) — toolchain
 //!     JSON they consume is baked at compile time via
 //!     `gen_rust_project_lib`'s `rustc_env_files` wiring.
-//!   * **Launcher shims** (`rust_analyzer.exe`,
-//!     `rust_analyzer_proc_macro_srv.exe`, `rustfmt.exe`) — three
+//!   * **Launcher shims** (`rust_analyzer.exe`, `rustfmt.exe`) — two
 //!     byte-identical copies of `bin/launcher.rs` that look up the
 //!     real toolchain path in sibling `launcher_paths.json` and exec.
 //!   * **`launcher_paths.json`** — written from the runfiles-resolved
@@ -24,7 +23,7 @@
 //! requires it on Windows, and POSIX `execve` ignores file extensions
 //! — same filename works everywhere.
 
-use std::{fs, io, path::Path};
+use std::{fs, path::Path};
 
 use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -69,8 +68,9 @@ const LAUNCHER_SUBDIR: &str = ".rules_rust_analyzer";
 // Re-exported so install (setup) and consumer (rust_project.rs)
 // agree on the `.exe` filenames.
 use gen_rust_project_lib::{
-    bazel_command, bazel_info, flycheck_output_base, user_config, BazelInfo, ToolchainInfoSidecar,
-    CACHE_SUBDIR, DISCOVER_BINARY_FILENAME, FLYCHECK_BINARY_FILENAME, TOOLCHAIN_INFO_SIDECAR,
+    analyzer_server, bazel_command, flycheck_output_base, legacy_output_base, user_config,
+    ToolchainInfoSidecar, DISCOVER_BINARY_FILENAME, FLYCHECK_BINARY_FILENAME,
+    TOOLCHAIN_INFO_SIDECAR,
 };
 
 // `_opt` targets the `opt_executable` wrapper — these run on every
@@ -81,8 +81,15 @@ const FLYCHECK_BINARY_RLOCATION: &str = "rules_rust/tools/rust_analyzer/flycheck
 
 /// Install filename (`<name>.exe`) + `launcher_paths.json` key for
 /// each launcher. Keep in sync with [`toolchain_target_for`].
-const LAUNCHER_LOGICAL_NAMES: &[&str] =
-    &["rust_analyzer", "rust_analyzer_proc_macro_srv", "rustfmt"];
+const LAUNCHER_LOGICAL_NAMES: &[&str] = &["rust_analyzer", "rustfmt"];
+
+/// The shim earlier releases installed for the proc-macro server.
+/// rust-analyzer finds the server in the sysroot of each project
+/// (`libexec/rust-analyzer-proc-macro-srv`), where it always matches the
+/// `rustc` which built the proc macros; a path recorded at setup time
+/// goes stale when the Rust release changes and cannot serve crates of
+/// several releases.
+const STALE_PROC_MACRO_SRV_LAUNCHER: &str = "rust_analyzer_proc_macro_srv.exe";
 
 const LAUNCHER_PATHS_JSON: &str = "launcher_paths.json";
 
@@ -100,11 +107,6 @@ fn launcher_filename(logical: &str) -> String {
     about = "Bootstrap an editor at the Bazel rust-analyzer toolchain."
 )]
 struct Cli {
-    /// Skip the proc-macro server key. Useful when the editor's bundled
-    /// rust-analyzer already matches the Bazel rustc version.
-    #[arg(long, global = true)]
-    skip_proc_macro_server: bool,
-
     /// Skip the rustfmt override key. Useful when the workspace
     /// deliberately wants the host's rustfmt instead of the Bazel one.
     #[arg(long, global = true)]
@@ -133,20 +135,27 @@ struct Cli {
     #[arg(long, conflicts_with = "clippy", global = true)]
     no_clippy: bool,
 
-    /// Delete the discover cache (`<launcher-dir>/cache/`) AND wipe
-    /// flycheck's dedicated `output_base` (via `bazel clean --expunge
-    /// --output_base=<...>`). Use after a toolchain change. Reads the
-    /// flycheck base from the sidecar; a no-op for it if no sidecar
-    /// exists yet. Does not touch `user_config.json`.
+    /// Wipe the analyzer's Bazel server (via `bazel clean --expunge
+    /// --output_base=<...>`) and the cached `bazel info` of it. Use after
+    /// a toolchain change. Reads the server location from the sidecar; a
+    /// no-op if no discovery has run yet. Does not touch
+    /// `user_config.json`.
     #[arg(long, global = true)]
     clean: bool,
 
-    /// Persist a per-user override for flycheck's inner
-    /// `--output_base`, into `<launcher_dir>/user_config.json`. The
-    /// flycheck CLI flag still wins for one-off overrides. Clear by
-    /// hand-deleting the key from `user_config.json`.
+    /// Persist a per-user override for the analyzer server's
+    /// `--output_base`, which discovery and flycheck run against, into
+    /// `<launcher_dir>/user_config.json`. Their CLI flags still win for
+    /// one-off overrides. Clear by hand-deleting the key from
+    /// `user_config.json`.
     #[arg(long, global = true, value_name = "PATH")]
     output_base: Option<Utf8PathBuf>,
+
+    /// Persist a `bazel query` expression that selects the targets for
+    /// whole-workspace discovery (default `//...`), into
+    /// `<launcher_dir>/user_config.json`. Pass an empty string to clear it.
+    #[arg(long, global = true, value_name = "QUERY")]
+    root_target_query: Option<String>,
 
     #[command(subcommand)]
     ide: IdeCmd,
@@ -238,8 +247,13 @@ fn apply_user_config_edits(
     clippy: Option<bool>,
     per_package_workspaces: Option<bool>,
     output_base: Option<Utf8PathBuf>,
+    root_target_query: Option<String>,
 ) -> Result<()> {
-    if clippy.is_none() && per_package_workspaces.is_none() && output_base.is_none() {
+    if clippy.is_none()
+        && per_package_workspaces.is_none()
+        && output_base.is_none()
+        && root_target_query.is_none()
+    {
         return Ok(());
     }
     let mut config = user_config::load(launcher_dir);
@@ -252,10 +266,13 @@ fn apply_user_config_edits(
     if let Some(v) = output_base {
         config.output_base = Some(v);
     }
+    if let Some(v) = root_target_query {
+        config.root_target_query = Some(v).filter(|q| !q.trim().is_empty());
+    }
     user_config::save(launcher_dir, &config)?;
     info!(
-        "user_config: clippy={} per_package_workspaces={} output_base={:?}",
-        config.clippy, config.per_package_workspaces, config.output_base
+        "user_config: clippy={} per_package_workspaces={} output_base={:?} root_target_query={:?}",
+        config.clippy, config.per_package_workspaces, config.output_base, config.root_target_query
     );
     Ok(())
 }
@@ -263,7 +280,6 @@ fn apply_user_config_edits(
 fn main() -> Result<()> {
     env_logger::init();
     let Cli {
-        skip_proc_macro_server,
         skip_rustfmt,
         per_package_workspaces,
         no_per_package_workspaces,
@@ -271,6 +287,7 @@ fn main() -> Result<()> {
         no_clippy,
         clean,
         output_base,
+        root_target_query,
         ide,
     } = Cli::parse();
 
@@ -300,26 +317,28 @@ fn main() -> Result<()> {
         clean_cache(&launcher_dir, &workspace)?;
     }
 
-    let runfiles = Runfiles::create().context("creating Runfiles for setup")?;
+    let runfiles = Runfiles::current().context("creating Runfiles for setup")?;
     let toolchain = ToolchainBinaries {
-        rust_analyzer: lookup_canonical(&runfiles, env!("RUST_ANALYZER_RLOCATIONPATH"))?,
-        proc_macro_srv: lookup_canonical(
-            &runfiles,
-            env!("RUST_ANALYZER_PROC_MACRO_SRV_RLOCATIONPATH"),
-        )?,
-        rustfmt: lookup_canonical(&runfiles, env!("RUSTFMT_RLOCATIONPATH"))?,
+        rust_analyzer: lookup_canonical(runfiles, env!("RUST_ANALYZER_RLOCATIONPATH"))?,
+        rustfmt: lookup_canonical(runfiles, env!("RUSTFMT_RLOCATIONPATH"))?,
     };
 
-    install_source_binaries(&launcher_dir, &runfiles)?;
+    install_source_binaries(&launcher_dir, runfiles)?;
     // Only VSCode goes through launcher shims; other IDEs bake
     // absolute toolchain paths into their snippets.
     if matches!(ide, IdeCmd::Vscode(_)) {
-        install_toolchain_launchers(&launcher_dir, &runfiles, &toolchain)?;
+        install_toolchain_launchers(&launcher_dir, runfiles, &toolchain)?;
     }
 
     // Apply user_config edits before per-IDE dispatch so the runners
     // and any --dry-run flow see the same on-disk state.
-    apply_user_config_edits(&launcher_dir, pending_clippy, pending_ppw, output_base)?;
+    apply_user_config_edits(
+        &launcher_dir,
+        pending_clippy,
+        pending_ppw,
+        output_base,
+        root_target_query,
+    )?;
 
     // Pre-populate the flycheck server's bazel-info cache so the
     // steady-state clippy path never invokes `bazel info` on save.
@@ -329,7 +348,6 @@ fn main() -> Result<()> {
 
     let ctx = SetupCtx {
         launcher_dir,
-        skip_proc_macro_server,
         skip_rustfmt,
         toolchain,
     };
@@ -346,12 +364,11 @@ fn main() -> Result<()> {
 /// per-IDE runner.
 struct SetupCtx {
     /// Editor-specific dir setup copies source binaries into. Discover
-    /// self-locates its cache at `<launcher_dir>/cache/`; flycheck
+    /// self-locates its state in `<launcher_dir>`; flycheck
     /// derives its `--output_base` from the sidecar written here.
     launcher_dir: Utf8PathBuf,
-    skip_proc_macro_server: bool,
     skip_rustfmt: bool,
-    /// Canonical absolute paths of the three toolchain binaries,
+    /// Canonical absolute paths of the two toolchain binaries,
     /// written into `launcher_paths.json` for the launcher shims to
     /// read at LSP startup. See [`ToolchainBinaries`] for how they're
     /// resolved.
@@ -364,7 +381,6 @@ struct SetupCtx {
 /// `output_base/external/...` (only wiped by `--expunge`).
 struct ToolchainBinaries {
     rust_analyzer: Utf8PathBuf,
-    proc_macro_srv: Utf8PathBuf,
     rustfmt: Utf8PathBuf,
 }
 
@@ -568,125 +584,95 @@ fn run_print(ctx: &SetupCtx) -> Result<()> {
 // Source-binary install
 // ---------------------------------------------------------------------------
 
-/// Called on `--clean`. Deletes the discover-output cache under
-/// `launcher_dir`, the flycheck `bazel_info.json` cache (invalid
-/// once the flycheck server is expunged), AND expunges flycheck's
-/// dedicated `output_base` (`<sidecar.output_base>_rra`) via `bazel
-/// clean --expunge`. Leaves `user_config.json` alone (per-user prefs).
-/// All steps are idempotent: missing paths are fine, missing sidecar /
-/// missing bazel just skips the expunge with a warning.
+/// Called on `--clean`. Deletes the cached `bazel info` of the analyzer
+/// server (`bazel_info.json`, invalid once the server is expunged) and
+/// the sidecar, then expunges the analyzer server's `output_base` via
+/// `bazel clean --expunge`, along with the `_rra` sibling an earlier
+/// release left beside the user's output base. Leaves `user_config.json`
+/// alone (per-user prefs). All steps are idempotent: missing paths are
+/// fine, missing sidecar / missing bazel just skips the expunge with a
+/// warning.
 fn clean_cache(launcher_dir: &Utf8Path, workspace: &Utf8Path) -> Result<()> {
-    let cache = launcher_dir.join(CACHE_SUBDIR);
-    match fs::remove_dir_all(&cache) {
-        Ok(()) => eprintln!("cleared discover cache at {cache}"),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing discover cache at {cache}")),
-    }
+    let sidecar = fs::read(launcher_dir.join(TOOLCHAIN_INFO_SIDECAR))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<ToolchainInfoSidecar>(&b).ok());
     // The stored `execution_root` becomes meaningless once its server
     // is expunged below, so drop the cache first.
     let _ = fs::remove_file(launcher_dir.join(gen_rust_project_lib::BAZEL_INFO_FILENAME));
-    expunge_flycheck_output_base(launcher_dir, workspace);
+    let _ = fs::remove_file(launcher_dir.join(TOOLCHAIN_INFO_SIDECAR));
+    let Some(sidecar) = sidecar else {
+        eprintln!(
+            "no sidecar in {launcher_dir}; skipping the analyzer output_base expunge (nothing \
+             to clean before rust-analyzer discovery has run)"
+        );
+        return Ok(());
+    };
+    // The user's output base: recorded directly by older sidecars, the
+    // parent of the nested analyzer base in newer ones.
+    let outer = sidecar.output_base.clone().or_else(|| {
+        sidecar
+            .analyzer_output_base
+            .as_deref()
+            .and_then(Utf8Path::parent)
+            .map(Utf8Path::to_path_buf)
+    });
+    let mut bases: Vec<Utf8PathBuf> = sidecar.analyzer_output_base.into_iter().collect();
+    if let Some(outer) = outer {
+        bases.push(flycheck_output_base(&outer));
+        bases.push(legacy_output_base(&outer));
+    }
+    bases.dedup();
+    for base in bases {
+        expunge_output_base(&base, workspace);
+    }
     Ok(())
 }
 
-/// Best-effort `bazel --output_base=<...> clean --expunge` for
-/// flycheck's dedicated server. `--expunge` handles the server
-/// shutdown before removing the directory — no separate `bazel
-/// shutdown` step needed. Warns and continues on any failure: `--clean`
-/// is a nice-to-have wipe, not a load-bearing operation, and there's
-/// nothing to clean before discover has ever run.
-fn expunge_flycheck_output_base(launcher_dir: &Utf8Path, workspace: &Utf8Path) {
-    let sidecar_path = launcher_dir.join(TOOLCHAIN_INFO_SIDECAR);
-    let Some(outer) = fs::read(&sidecar_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<ToolchainInfoSidecar>(&b).ok())
-        .and_then(|s| s.output_base)
-    else {
-        eprintln!(
-            "no sidecar at {sidecar_path}; skipping flycheck output_base expunge (nothing to \
-             clean before rust-analyzer discovery has run)"
-        );
-        return;
-    };
-    let flycheck_base = flycheck_output_base(&outer);
-    if !flycheck_base.exists() {
+/// Best-effort `bazel --output_base=<...> clean --expunge` for an
+/// analyzer server. `--expunge` handles the server shutdown before
+/// removing the directory — no separate `bazel shutdown` step needed.
+/// Warns and continues on any failure: `--clean` is a nice-to-have wipe,
+/// not a load-bearing operation.
+fn expunge_output_base(output_base: &Utf8Path, workspace: &Utf8Path) {
+    if !output_base.exists() {
         return;
     }
-    let status = bazel_command(
-        Utf8Path::new("bazel"),
-        Some(workspace),
-        Some(&flycheck_base),
-    )
-    .arg("clean")
-    .arg("--expunge")
-    .status();
+    let status = bazel_command(Utf8Path::new("bazel"), Some(workspace), Some(output_base))
+        .arg("clean")
+        .arg("--expunge")
+        .status();
     match status {
-        Ok(s) if s.success() => eprintln!("expunged flycheck output_base at {flycheck_base}"),
+        Ok(s) if s.success() => eprintln!("expunged the analyzer output_base at {output_base}"),
         Ok(s) => eprintln!(
-            "bazel clean --expunge on flycheck output_base {flycheck_base} exited with {s}; \
+            "bazel clean --expunge on the analyzer output_base {output_base} exited with {s}; \
              leaving the directory as-is"
         ),
         Err(e) => eprintln!(
-            "could not invoke `bazel` to expunge flycheck output_base at {flycheck_base}: {e}; \
+            "could not invoke `bazel` to expunge the analyzer output_base at {output_base}: {e}; \
              delete it by hand if needed"
         ),
     }
 }
 
-/// Populate `<launcher_dir>/bazel_info.json` by invoking `bazel info`
-/// against flycheck's dedicated server. Setup runs before discover on
-/// a fresh checkout, so the sidecar may not exist yet — falls back to
-/// `bazel info output_base` against the outer server to derive the
-/// `_rra` sibling. Best-effort throughout: any failure logs and
-/// returns, and flycheck's first save will populate the cache instead.
+/// Populate `<launcher_dir>/bazel_info.json` by resolving the analyzer
+/// server once, which invokes `bazel info` against it. Setup runs before
+/// discover on a fresh checkout, so the sidecar may not exist yet; the
+/// resolution then derives the analyzer's from `bazel info output_base`
+/// against the user's server, the one time that happens. Best-effort
+/// throughout: any failure logs and returns, and the first discovery or
+/// save populates the cache instead.
 fn prepopulate_bazel_info(launcher_dir: &Utf8Path, workspace: &Utf8Path) {
     let bazel = Utf8Path::new("bazel");
     let user = user_config::load(launcher_dir);
-    let flycheck_base = match resolve_flycheck_output_base(bazel, workspace, launcher_dir, &user) {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!(
-                "flycheck bazel_info prepopulate: could not resolve output_base ({e:#}); \
-                 flycheck will populate on first save"
-            );
-            return;
-        }
-    };
-    match BazelInfo::try_new(bazel, workspace, &flycheck_base) {
-        Ok(info) => {
-            info.save(launcher_dir);
-            eprintln!("populated flycheck bazel_info cache at {launcher_dir}");
-        }
+    match analyzer_server(bazel, workspace, launcher_dir, &user, None, &[], &[]) {
+        Ok(info) => eprintln!(
+            "populated the analyzer server cache at {launcher_dir} ({})",
+            info.output_base
+        ),
         Err(e) => eprintln!(
-            "flycheck bazel_info prepopulate: {e:#}; flycheck will populate on first save"
+            "analyzer server bazel_info prepopulate: {e:#}; discovery will populate it instead"
         ),
     }
-}
-
-/// Same precedence flycheck uses on save (user_config, then sidecar's
-/// `_rra`, then a `bazel info output_base` against the outer server),
-/// minus the CLI override (setup doesn't take one).
-fn resolve_flycheck_output_base(
-    bazel: &Utf8Path,
-    workspace: &Utf8Path,
-    launcher_dir: &Utf8Path,
-    user: &user_config::UserConfig,
-) -> Result<Utf8PathBuf> {
-    if let Some(p) = user.output_base.clone() {
-        return Ok(p);
-    }
-    let sidecar_path = launcher_dir.join(TOOLCHAIN_INFO_SIDECAR);
-    if let Some(outer) = fs::read(&sidecar_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<ToolchainInfoSidecar>(&b).ok())
-        .and_then(|s| s.output_base)
-    {
-        return Ok(flycheck_output_base(&outer));
-    }
-    let outer = bazel_info(bazel, Some(workspace), None, &[], &[])?
-        .remove("output_base")
-        .context("outer `bazel info` returned no `output_base` line")?;
-    Ok(flycheck_output_base(Utf8Path::new(&outer)))
 }
 
 /// Copy discover + flycheck into `dir`. The runfiles originals live
@@ -720,6 +706,7 @@ fn install_toolchain_launchers(
             .with_context(|| format!("copying {launcher_src} -> {dest}"))?;
         set_executable(&dest)?;
     }
+    let _ = fs::remove_file(dir.join(STALE_PROC_MACRO_SRV_LAUNCHER));
     write_launcher_paths_json(&dir.join(LAUNCHER_PATHS_JSON), toolchain)
 }
 
@@ -746,7 +733,6 @@ fn write_launcher_paths_json(path: &Utf8Path, toolchain: &ToolchainBinaries) -> 
 fn toolchain_target_for<'a>(logical: &str, toolchain: &'a ToolchainBinaries) -> &'a Utf8PathBuf {
     match logical {
         "rust_analyzer" => &toolchain.rust_analyzer,
-        "rust_analyzer_proc_macro_srv" => &toolchain.proc_macro_srv,
         "rustfmt" => &toolchain.rustfmt,
         other => panic!("unknown launcher logical name `{other}` — keep LAUNCHER_LOGICAL_NAMES and ToolchainBinaries in sync"),
     }
@@ -807,6 +793,9 @@ fn launcher_dir_for(workspace: &Utf8Path, ide: &IdeCmd) -> Utf8PathBuf {
 enum ManagedValue {
     /// Overwrite the whole key.
     Replace(Value),
+    /// Drop a key an earlier release managed, when it still holds a
+    /// string ending in this suffix. A value of the user's own stays.
+    RemoveStale(&'static str),
     /// Dict-merge: add the listed sub-entries. Existing keys under
     /// the same glob are preserved (including explicit `false`) so
     /// users can opt out of individual excludes.
@@ -822,7 +811,6 @@ fn workspace_relative(filename: &str) -> String {
 
 fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
     let ra_path = workspace_relative("rust_analyzer.exe");
-    let pms_path = workspace_relative("rust_analyzer_proc_macro_srv.exe");
     let rustfmt_path = workspace_relative("rustfmt.exe");
     let discover_path = workspace_relative(DISCOVER_BINARY_FILENAME);
     let flycheck_path = workspace_relative(FLYCHECK_BINARY_FILENAME);
@@ -830,8 +818,9 @@ fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
     // Command is identical for every developer. Per-user knobs (clippy,
     // per-package-workspaces) live in the launcher-dir user_config, not
     // here. `{arg}` is always present; discover ignores it in
-    // whole-workspace mode.
-    let discover_command = json!([discover_path, "{arg}"]);
+    // whole-workspace mode. `--color-diagnostics` goes to discover as it
+    // does to flycheck below, so the two pass the same build settings.
+    let discover_command = json!([discover_path, "{arg}", "--color-diagnostics"]);
     let mut out = vec![
         (
             DISCOVER_CONFIG_KEY.to_string(),
@@ -852,12 +841,10 @@ fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
             ManagedValue::Replace(Value::String(ra_path)),
         ),
     ];
-    if !ctx.skip_proc_macro_server {
-        out.push((
-            PROC_MACRO_SRV_KEY.to_string(),
-            ManagedValue::Replace(Value::String(pms_path)),
-        ));
-    }
+    out.push((
+        PROC_MACRO_SRV_KEY.to_string(),
+        ManagedValue::RemoveStale(STALE_PROC_MACRO_SRV_LAUNCHER),
+    ));
     if !ctx.skip_rustfmt {
         out.push((
             RUSTFMT_OVERRIDE_KEY.to_string(),
@@ -869,7 +856,12 @@ fn vscode_managed_keys(ctx: &SetupCtx) -> Vec<(String, ManagedValue)> {
     // resolves the label from it.
     out.push((
         CHECK_OVERRIDE_KEY.to_string(),
-        ManagedValue::Replace(json!([flycheck_path, "--saved-file", "$saved_file"])),
+        ManagedValue::Replace(json!([
+            flycheck_path,
+            "--saved-file",
+            "$saved_file",
+            "--color-diagnostics"
+        ])),
     ));
     // All three exclude maps get the same glob, dict-merged so any
     // user entries survive.
@@ -948,7 +940,7 @@ fn replace_managed_file(
 ) -> Result<String> {
     let props: Vec<(String, CstInputValue)> = managed
         .iter()
-        .map(|(k, v)| (k.clone(), realize_managed_cst(v)))
+        .filter_map(|(k, v)| Some((k.clone(), realize_managed_cst(v)?)))
         .collect();
     // Without a settings_key we're wholesale-replacing the document;
     // no need to parse (and no need to inherit corruption from the
@@ -977,6 +969,7 @@ fn replace_managed_file(
 /// Mutate `target` per the [`ManagedValue`] strategy:
 ///
 /// * `Replace` — overwrite (creates the property if missing).
+/// * `RemoveStale` — drop the property if it holds what setup once wrote.
 /// * `InsertEntries` — dict-merge: add sub-entries that aren't
 ///   already present. If the existing value isn't an object, it's
 ///   overwritten (VSCode wouldn't accept a non-object here anyway).
@@ -988,6 +981,18 @@ fn apply_managed_cst(target: &CstObject, key: &str, value: &ManagedValue) {
                 Some(prop) => prop.set_value(cst_v),
                 None => {
                     target.append(key, cst_v);
+                }
+            }
+        }
+        ManagedValue::RemoveStale(suffix) => {
+            if let Some(prop) = target.get(key) {
+                let stale = prop
+                    .value()
+                    .and_then(|value| value.as_string_lit())
+                    .and_then(|lit| lit.decoded_value().ok())
+                    .is_some_and(|value| value.ends_with(suffix));
+                if stale {
+                    prop.remove();
                 }
             }
         }
@@ -1005,15 +1010,16 @@ fn apply_managed_cst(target: &CstObject, key: &str, value: &ManagedValue) {
 /// Materialize a managed value as a fresh CST input — used by the
 /// `--replace` path where there's no pre-existing structure to
 /// preserve.
-fn realize_managed_cst(value: &ManagedValue) -> CstInputValue {
+fn realize_managed_cst(value: &ManagedValue) -> Option<CstInputValue> {
     match value {
-        ManagedValue::Replace(v) => to_cst_input(v),
-        ManagedValue::InsertEntries(entries) => CstInputValue::Object(
+        ManagedValue::Replace(v) => Some(to_cst_input(v)),
+        ManagedValue::RemoveStale(_) => None,
+        ManagedValue::InsertEntries(entries) => Some(CstInputValue::Object(
             entries
                 .iter()
                 .map(|(k, v)| (k.clone(), to_cst_input(v)))
                 .collect(),
-        ),
+        )),
     }
 }
 
@@ -1047,10 +1053,9 @@ fn write_text(path: &Path, text: &str) -> Result<()> {
 // ---------------------------------------------------------------------------
 // Snippet generators for non-VSCode IDEs
 //
-// Each format has one main template constant and two optional sub-block
-// constants (proc-macro / rustfmt). The generator resolves each sub-block
-// to a string (substituted-or-empty) and then does a final pass on the
-// main template. Reads top-to-bottom in the format it's emitting —
+// Each format has one main template constant and one optional sub-block
+// constant (rustfmt). The generator resolves the sub-block to a string
+// (substituted-or-empty) and then does a final pass on the main template. Reads top-to-bottom in the format it's emitting —
 // `cargo expand` or `cat`-friendly during review.
 //
 // Placeholders are `__SHOUTING_SNAKE__` everywhere. The substitution is a
@@ -1061,10 +1066,8 @@ fn write_text(path: &Path, text: &str) -> Result<()> {
 // Universal placeholders used across all snippet templates.
 const TPL_RA_LAUNCHER: &str = "__RA_LAUNCHER__";
 const TPL_DISCOVER_LAUNCHER: &str = "__DISCOVER_LAUNCHER__";
-const TPL_PMS_LAUNCHER: &str = "__PMS_LAUNCHER__";
 const TPL_RUSTFMT_LAUNCHER: &str = "__RUSTFMT_LAUNCHER__";
-// Optional-block slots in the main templates.
-const TPL_OPT_PROC_MACRO: &str = "__OPT_PROC_MACRO__";
+// Optional-block slot in the main templates.
 const TPL_OPT_RUSTFMT: &str = "__OPT_RUSTFMT__";
 // The `, "{arg}"` after `__DISCOVER_LAUNCHER__` in each template is
 // literal, not a placeholder. Per-package-workspaces is per-user
@@ -1086,15 +1089,10 @@ const NEOVIM_LUA_TEMPLATE: &str = r#"require("lspconfig").rust_analyzer.setup({
           filesToWatch = { "BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel" },
         },
       },
-__OPT_PROC_MACRO____OPT_RUSTFMT__      lens = { enable = true },
+__OPT_RUSTFMT__      lens = { enable = true },
     },
   },
 })
-"#;
-
-const NEOVIM_LUA_PROC_MACRO: &str = r#"      procMacro = {
-        server = "__PMS_LAUNCHER__",
-      },
 "#;
 
 const NEOVIM_LUA_RUSTFMT: &str = r#"      rustfmt = {
@@ -1111,14 +1109,9 @@ command = "__RA_LAUNCHER__"
 command = ["__DISCOVER_LAUNCHER__", "{arg}"]
 progressLabel = "rules_rust"
 filesToWatch = ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"]
-__OPT_PROC_MACRO____OPT_RUSTFMT__
+__OPT_RUSTFMT__
 [language-server.rust-analyzer.config.lens]
 enable = true
-"#;
-
-const HELIX_TOML_PROC_MACRO: &str = r#"
-[language-server.rust-analyzer.config.procMacro]
-server = "__PMS_LAUNCHER__"
 "#;
 
 const HELIX_TOML_RUSTFMT: &str = r#"
@@ -1128,7 +1121,7 @@ overrideCommand = ["__RUSTFMT_LAUNCHER__"]
 
 // -- Editor-agnostic JSON (coc.nvim, vim-lsp, ALE, ...) --
 //
-// JSON's trailing-comma intolerance is the awkward part: each optional
+// JSON's trailing-comma intolerance is the awkward part: the optional
 // block ends with `,\n  ` so it slots between an existing comma-terminated
 // line and the next un-comma'd key. The final unconditional key
 // (`lens.enable`) has no trailing comma so the object closes cleanly
@@ -1141,12 +1134,9 @@ const SETTINGS_JSON_TEMPLATE: &str = r#"{
     "progressLabel": "rules_rust",
     "filesToWatch": ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"]
   },
-  __OPT_PROC_MACRO____OPT_RUSTFMT__"rust-analyzer.lens.enable": true
+  __OPT_RUSTFMT__"rust-analyzer.lens.enable": true
 }
 "#;
-
-const SETTINGS_JSON_PROC_MACRO: &str = r#""rust-analyzer.procMacro.server": "__PMS_LAUNCHER__",
-  "#;
 
 const SETTINGS_JSON_RUSTFMT: &str = r#""rust-analyzer.rustfmt.overrideCommand": ["__RUSTFMT_LAUNCHER__"],
   "#;
@@ -1183,7 +1173,6 @@ fn opt_block(enabled: bool, block: &str, substitute: impl FnOnce(&str) -> String
 /// strings instead of re-running `to_forward_slashes` each time.
 struct SnippetPaths {
     ra: String,
-    pms: String,
     rustfmt: String,
     discover: String,
 }
@@ -1192,34 +1181,28 @@ impl SnippetPaths {
     fn for_ctx(ctx: &SetupCtx, launcher_dir: &Utf8Path) -> Self {
         Self {
             ra: to_forward_slashes(ctx.toolchain.rust_analyzer.as_str()),
-            pms: to_forward_slashes(ctx.toolchain.proc_macro_srv.as_str()),
             rustfmt: to_forward_slashes(ctx.toolchain.rustfmt.as_str()),
             discover: to_forward_slashes(launcher_dir.join(DISCOVER_BINARY_FILENAME).as_str()),
         }
     }
 }
 
-/// Render a snippet `main_template` plus two optional sub-templates
-/// (proc-macro, rustfmt) under their `TPL_OPT_*` placeholders. Shared
+/// Render a snippet `main_template` plus the optional rustfmt
+/// sub-template under its `TPL_OPT_*` placeholder. Shared
 /// by the three per-editor generators — they differ only in their
 /// template constants.
 fn render_snippet(
     ctx: &SetupCtx,
     paths: &SnippetPaths,
     main_template: &str,
-    proc_macro_template: &str,
     rustfmt_template: &str,
 ) -> String {
-    let proc_macro = opt_block(!ctx.skip_proc_macro_server, proc_macro_template, |t| {
-        t.replace(TPL_PMS_LAUNCHER, &paths.pms)
-    });
     let rustfmt = opt_block(!ctx.skip_rustfmt, rustfmt_template, |t| {
         t.replace(TPL_RUSTFMT_LAUNCHER, &paths.rustfmt)
     });
     main_template
         .replace(TPL_RA_LAUNCHER, &paths.ra)
         .replace(TPL_DISCOVER_LAUNCHER, &paths.discover)
-        .replace(TPL_OPT_PROC_MACRO, &proc_macro)
         .replace(TPL_OPT_RUSTFMT, &rustfmt)
 }
 
@@ -1228,13 +1211,7 @@ fn render_snippet(
 /// time — re-run `setup neovim` if the workspace moves.
 fn generate_neovim_lua(ctx: &SetupCtx, launcher_dir: &Utf8Path) -> String {
     let paths = SnippetPaths::for_ctx(ctx, launcher_dir);
-    render_snippet(
-        ctx,
-        &paths,
-        NEOVIM_LUA_TEMPLATE,
-        NEOVIM_LUA_PROC_MACRO,
-        NEOVIM_LUA_RUSTFMT,
-    )
+    render_snippet(ctx, &paths, NEOVIM_LUA_TEMPLATE, NEOVIM_LUA_RUSTFMT)
 }
 
 /// Helix `languages.toml` snippet. Pasted under
@@ -1242,13 +1219,7 @@ fn generate_neovim_lua(ctx: &SetupCtx, launcher_dir: &Utf8Path) -> String {
 /// parser doesn't expand env or workspace vars).
 fn generate_helix_toml(ctx: &SetupCtx, launcher_dir: &Utf8Path) -> String {
     let paths = SnippetPaths::for_ctx(ctx, launcher_dir);
-    render_snippet(
-        ctx,
-        &paths,
-        HELIX_TOML_TEMPLATE,
-        HELIX_TOML_PROC_MACRO,
-        HELIX_TOML_RUSTFMT,
-    )
+    render_snippet(ctx, &paths, HELIX_TOML_TEMPLATE, HELIX_TOML_RUSTFMT)
 }
 
 /// Editor-agnostic JSON snippet using the standard `rust-analyzer.*`
@@ -1257,13 +1228,7 @@ fn generate_helix_toml(ctx: &SetupCtx, launcher_dir: &Utf8Path) -> String {
 /// as JSON.
 fn generate_settings_json(ctx: &SetupCtx, launcher_dir: &Utf8Path) -> String {
     let paths = SnippetPaths::for_ctx(ctx, launcher_dir);
-    render_snippet(
-        ctx,
-        &paths,
-        SETTINGS_JSON_TEMPLATE,
-        SETTINGS_JSON_PROC_MACRO,
-        SETTINGS_JSON_RUSTFMT,
-    )
+    render_snippet(ctx, &paths, SETTINGS_JSON_TEMPLATE, SETTINGS_JSON_RUSTFMT)
 }
 
 // ---------------------------------------------------------------------------
@@ -1278,7 +1243,6 @@ mod tests {
     fn dummy_toolchain() -> ToolchainBinaries {
         ToolchainBinaries {
             rust_analyzer: Utf8PathBuf::from("/obase/external/ra/rust-analyzer"),
-            proc_macro_srv: Utf8PathBuf::from("/obase/external/ra/proc-macro-srv"),
             rustfmt: Utf8PathBuf::from("/obase/external/rfmt/rustfmt"),
         }
     }
@@ -1294,7 +1258,6 @@ mod tests {
             .join(LAUNCHER_SUBDIR);
         let ctx = SetupCtx {
             launcher_dir: launcher_dir.clone(),
-            skip_proc_macro_server: false,
             skip_rustfmt: false,
             toolchain: dummy_toolchain(),
         };
@@ -1311,7 +1274,7 @@ mod tests {
             .unwrap_or_else(|| panic!("missing managed key {key}"));
         match &entry.1 {
             ManagedValue::Replace(v) => v,
-            ManagedValue::InsertEntries(_) => {
+            ManagedValue::RemoveStale(_) | ManagedValue::InsertEntries(_) => {
                 panic!("expected Replace strategy for {key}")
             }
         }
@@ -1363,23 +1326,39 @@ mod tests {
         let obj = parsed.as_object().unwrap();
         assert!(obj.contains_key(DISCOVER_CONFIG_KEY));
         assert!(obj.contains_key(SERVER_PATH_KEY));
-        assert!(obj.contains_key(PROC_MACRO_SRV_KEY));
+        assert!(!obj.contains_key(PROC_MACRO_SRV_KEY));
         assert!(obj.contains_key(RUSTFMT_OVERRIDE_KEY));
         assert!(obj.contains_key(FILES_WATCHER_EXCLUDE_KEY));
         assert!(obj.contains_key(SEARCH_EXCLUDE_KEY));
     }
 
+    /// A settings file written by an earlier release names the proc-macro
+    /// server shim. The key goes, so that rust-analyzer takes the server of
+    /// each project's sysroot; a server the user chose themselves stays.
     #[test]
-    fn skip_proc_macro_server_drops_one_key() {
-        let (mut ctx, _launcher_dir) = dummy_ctx();
-        let with_srv = vscode_managed_keys(&ctx);
-        ctx.skip_proc_macro_server = true;
-        let without_srv = vscode_managed_keys(&ctx);
-        // 5 rust-analyzer keys (discover, server, proc-macro, rustfmt,
-        // check.overrideCommand) + 2 exclude maps = 7 total.
-        assert_eq!(with_srv.len(), 7);
-        assert_eq!(without_srv.len(), 6);
-        assert!(!without_srv.iter().any(|(k, _)| k == PROC_MACRO_SRV_KEY));
+    fn merge_removes_the_proc_macro_server_shim_only() {
+        let (ctx, _launcher_dir) = dummy_ctx();
+        let tmp = std::env::temp_dir().join(format!("setup_test_pms_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let path = Utf8PathBuf::try_from(tmp.join("settings.json")).unwrap();
+        for (value, kept) in [
+            (
+                "${workspaceFolder}/.vscode/.rules_rust_analyzer/rust_analyzer_proc_macro_srv.exe",
+                false,
+            ),
+            ("/opt/tools/rust-analyzer-proc-macro-srv", true),
+        ] {
+            let content = format!("{{\n  // mine\n  \"{PROC_MACRO_SRV_KEY}\": \"{value}\",\n  \"editor.tabSize\": 2\n}}\n");
+            std::fs::write(&path, content).unwrap();
+            let merged = merge_file(&path, &vscode_managed_keys(&ctx), None).unwrap();
+            let parsed = parse_merged(&merged);
+            let obj = parsed.as_object().unwrap();
+            assert_eq!(obj.contains_key(PROC_MACRO_SRV_KEY), kept, "{merged}");
+            assert!(obj.contains_key("editor.tabSize"));
+            assert!(merged.contains("// mine"));
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
@@ -1391,8 +1370,7 @@ mod tests {
         assert_eq!(with_fmt.len(), 7);
         assert_eq!(without_fmt.len(), 6);
         assert!(!without_fmt.iter().any(|(k, _)| k == RUSTFMT_OVERRIDE_KEY));
-        // The proc-macro and check-override keys still ride along.
-        assert!(without_fmt.iter().any(|(k, _)| k == PROC_MACRO_SRV_KEY));
+        // The check-override key still rides along.
         assert!(without_fmt.iter().any(|(k, _)| k == CHECK_OVERRIDE_KEY));
     }
 
@@ -1410,19 +1388,40 @@ mod tests {
     }
 
     #[test]
+    fn check_override_asks_flycheck_for_colored_diagnostics() {
+        let (ctx, _launcher_dir) = dummy_ctx();
+        let keys = vscode_managed_keys(&ctx);
+        // Discover gets the flag too, or the two commands would discard the
+        // analyzer server's analysis cache in turns.
+        assert_eq!(
+            replace_value(&keys, DISCOVER_CONFIG_KEY)["command"],
+            json!([
+                "${workspaceFolder}/.vscode/.rules_rust_analyzer/discover_bazel_rust_project.exe",
+                "{arg}",
+                "--color-diagnostics"
+            ]),
+        );
+        assert_eq!(
+            *replace_value(&keys, CHECK_OVERRIDE_KEY),
+            json!([
+                "${workspaceFolder}/.vscode/.rules_rust_analyzer/flycheck.exe",
+                "--saved-file",
+                "$saved_file",
+                "--color-diagnostics"
+            ]),
+        );
+    }
+
+    #[test]
     fn vscode_managed_keys_emit_workspace_folder_refs_with_exe_suffix() {
         let (ctx, _launcher_dir) = dummy_ctx();
         let keys = vscode_managed_keys(&ctx);
-        // All four managed path keys reference the launcher dir via
+        // All managed path keys reference the launcher dir via
         // `${workspaceFolder}` so the committed settings file is
         // portable across developers and platforms.
         assert_eq!(
             replace_value(&keys, SERVER_PATH_KEY).as_str().unwrap(),
             "${workspaceFolder}/.vscode/.rules_rust_analyzer/rust_analyzer.exe"
-        );
-        assert_eq!(
-            replace_value(&keys, PROC_MACRO_SRV_KEY).as_str().unwrap(),
-            "${workspaceFolder}/.vscode/.rules_rust_analyzer/rust_analyzer_proc_macro_srv.exe"
         );
         let discover_cmd = replace_value(&keys, DISCOVER_CONFIG_KEY)
             .get("command")
@@ -1473,11 +1472,12 @@ mod tests {
                 clippy: false,
                 per_package_workspaces: true,
                 output_base: Some(Utf8PathBuf::from("/existing/base")),
+                root_target_query: Some("//rust/...".to_owned()),
             },
         )
         .unwrap();
 
-        apply_user_config_edits(&launcher_dir, Some(true), None, None).unwrap();
+        apply_user_config_edits(&launcher_dir, Some(true), None, None, None).unwrap();
 
         let loaded = user_config::load(&launcher_dir);
         assert!(loaded.clippy, "--clippy must land in the file");
@@ -1488,6 +1488,11 @@ mod tests {
         assert_eq!(
             loaded.output_base,
             Some(Utf8PathBuf::from("/existing/base")),
+            "unnamed fields must be preserved: got {loaded:?}",
+        );
+        assert_eq!(
+            loaded.root_target_query.as_deref(),
+            Some("//rust/..."),
             "unnamed fields must be preserved: got {loaded:?}",
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -1501,11 +1506,30 @@ mod tests {
         let launcher_dir = Utf8PathBuf::try_from(dir.clone()).unwrap();
         let path = Utf8PathBuf::from("/custom/flycheck/base");
 
-        apply_user_config_edits(&launcher_dir, None, None, Some(path.clone())).unwrap();
+        apply_user_config_edits(&launcher_dir, None, None, Some(path.clone()), None).unwrap();
 
         let loaded = user_config::load(&launcher_dir);
         assert_eq!(loaded.output_base, Some(path));
         assert!(!loaded.clippy, "unrelated fields must stay default");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_user_config_edits_sets_and_clears_root_target_query() {
+        let dir = std::env::temp_dir().join(format!("setup_uc_rtq_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let launcher_dir = Utf8PathBuf::try_from(dir.clone()).unwrap();
+        let query = r#"kind("rust_.* rule", //...)"#.to_owned();
+
+        apply_user_config_edits(&launcher_dir, None, None, None, Some(query.clone())).unwrap();
+        assert_eq!(
+            user_config::load(&launcher_dir).root_target_query,
+            Some(query)
+        );
+
+        apply_user_config_edits(&launcher_dir, None, None, None, Some(String::new())).unwrap();
+        assert_eq!(user_config::load(&launcher_dir).root_target_query, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1519,7 +1543,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let launcher_dir = Utf8PathBuf::try_from(dir.clone()).unwrap();
 
-        apply_user_config_edits(&launcher_dir, None, None, None).unwrap();
+        apply_user_config_edits(&launcher_dir, None, None, None, None).unwrap();
 
         assert!(!launcher_dir
             .join(user_config::USER_CONFIG_FILENAME)
@@ -1563,29 +1587,31 @@ mod tests {
     }
 
     #[test]
-    fn clean_cache_removes_cache_dir_and_leaves_siblings_alone() {
+    fn clean_cache_removes_server_state_and_leaves_siblings_alone() {
         let ws = make_workspace(
             "clean_cache",
             &[
                 ("user_config.json", r#"{"clippy":true}"#),
                 ("rust_analyzer.exe", ""),
+                (gen_rust_project_lib::BAZEL_INFO_FILENAME, "{}"),
             ],
         );
-        std::fs::create_dir_all(ws.join("cache")).unwrap();
-        std::fs::write(ws.join("cache").join("entry.json"), "{}").unwrap();
 
         // Second arg is workspace cwd for the bazel expunge step; with
         // no sidecar in `ws`, that step is a no-op — the test only
-        // exercises the discover-cache half.
+        // exercises the launcher-dir half.
         clean_cache(&ws, &ws).unwrap();
-        assert!(!ws.join("cache").exists(), "cache dir should be gone");
+        assert!(
+            !ws.join(gen_rust_project_lib::BAZEL_INFO_FILENAME).exists(),
+            "the cached bazel info should be gone"
+        );
         assert!(
             ws.join("user_config.json").exists(),
             "user_config preserved"
         );
         assert!(ws.join("rust_analyzer.exe").exists(), "launcher preserved");
 
-        // Idempotent: second call on now-missing dir is fine.
+        // Idempotent: second call on now-missing files is fine.
         clean_cache(&ws, &ws).unwrap();
         let _ = std::fs::remove_dir_all(&ws);
     }
@@ -1675,33 +1701,28 @@ mod tests {
         let obj = parsed.as_object().unwrap();
         assert!(obj.contains_key(SERVER_PATH_KEY));
         assert!(obj.contains_key(DISCOVER_CONFIG_KEY));
-        assert!(obj.contains_key(PROC_MACRO_SRV_KEY));
+        assert!(!obj.contains_key(PROC_MACRO_SRV_KEY));
         assert!(obj.contains_key(RUSTFMT_OVERRIDE_KEY));
         // Toolchain paths land in the right JSON keys.
         assert_eq!(
             obj.get(SERVER_PATH_KEY).unwrap().as_str().unwrap(),
             "/obase/external/ra/rust-analyzer"
         );
-        assert_eq!(
-            obj.get(PROC_MACRO_SRV_KEY).unwrap().as_str().unwrap(),
-            "/obase/external/ra/proc-macro-srv"
-        );
     }
 
     /// JSON's trailing-comma intolerance is the trickiest template-
-    /// substitution case; verify every combination of dropped optional
-    /// blocks still produces valid JSON.
+    /// substitution case; verify the snippet is valid JSON with and
+    /// without the optional block.
     #[test]
     fn print_snippet_is_valid_json_under_every_skip_combination() {
-        for &(skip_pms, skip_fmt) in &[(false, false), (true, false), (false, true), (true, true)] {
+        for skip_fmt in [false, true] {
             let (mut ctx, _) = dummy_ctx();
-            ctx.skip_proc_macro_server = skip_pms;
             ctx.skip_rustfmt = skip_fmt;
             let launcher_dir = Utf8PathBuf::from(DUMMY_WORKSPACE).join(LAUNCHER_SUBDIR);
             let snippet = generate_settings_json(&ctx, &launcher_dir);
             serde_json::from_str::<Value>(&snippet).unwrap_or_else(|e| {
                 panic!(
-                    "snippet not valid JSON for skip_pms={skip_pms} skip_fmt={skip_fmt}: {e}\n--- snippet ---\n{snippet}"
+                    "snippet not valid JSON for skip_fmt={skip_fmt}: {e}\n--- snippet ---\n{snippet}"
                 )
             });
         }
@@ -1715,15 +1736,10 @@ mod tests {
     #[test]
     fn skip_flags_drop_optional_blocks_from_all_snippets() {
         let (mut ctx, _) = dummy_ctx();
-        ctx.skip_proc_macro_server = true;
         ctx.skip_rustfmt = true;
         let launcher_dir = Utf8PathBuf::from(DUMMY_WORKSPACE).join(LAUNCHER_SUBDIR);
 
         let lua = generate_neovim_lua(&ctx, &launcher_dir);
-        assert!(
-            !lua.contains("procMacro"),
-            "lua: procMacro block leaked\n{lua}"
-        );
         assert!(
             !lua.contains("rustfmt = {"),
             "lua: rustfmt block leaked\n{lua}"
@@ -1732,10 +1748,6 @@ mod tests {
         assert!(lua.contains("discoverConfig"));
 
         let toml = generate_helix_toml(&ctx, &launcher_dir);
-        assert!(
-            !toml.contains("procMacro"),
-            "helix: procMacro block leaked\n{toml}"
-        );
         assert!(
             !toml.contains("rustfmt]"),
             "helix: rustfmt block leaked\n{toml}"
@@ -1767,8 +1779,8 @@ mod tests {
             .expect("command must be an array");
         assert_eq!(
             cmd.len(),
-            2,
-            "discover command should always be [binary, \"{{arg}}\"]; got {cmd:?}"
+            3,
+            "discover command should always be [binary, \"{{arg}}\", \"--color-diagnostics\"]; got {cmd:?}"
         );
         assert_eq!(cmd[1].as_str(), Some("{arg}"));
     }
@@ -1795,24 +1807,9 @@ mod tests {
             ("helix main", HELIX_TOML_TEMPLATE),
             ("json main", SETTINGS_JSON_TEMPLATE),
         ] {
-            for ph in [
-                TPL_RA_LAUNCHER,
-                TPL_DISCOVER_LAUNCHER,
-                TPL_OPT_PROC_MACRO,
-                TPL_OPT_RUSTFMT,
-            ] {
+            for ph in [TPL_RA_LAUNCHER, TPL_DISCOVER_LAUNCHER, TPL_OPT_RUSTFMT] {
                 assert!(body.contains(ph), "{name} missing {ph}");
             }
-        }
-        for (name, body) in [
-            ("neovim proc_macro", NEOVIM_LUA_PROC_MACRO),
-            ("helix proc_macro", HELIX_TOML_PROC_MACRO),
-            ("json proc_macro", SETTINGS_JSON_PROC_MACRO),
-        ] {
-            assert!(
-                body.contains(TPL_PMS_LAUNCHER),
-                "{name} missing {TPL_PMS_LAUNCHER}"
-            );
         }
         for (name, body) in [
             ("neovim rustfmt", NEOVIM_LUA_RUSTFMT),
@@ -2067,7 +2064,7 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn write_launcher_paths_json_emits_three_logical_names() {
+    fn write_launcher_paths_json_emits_the_logical_names() {
         let tmp = std::env::temp_dir().join(format!("setup_launcher_json_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
@@ -2079,13 +2076,7 @@ mod tests {
             obj.get("rust_analyzer").unwrap().as_str().unwrap(),
             "/obase/external/ra/rust-analyzer"
         );
-        assert_eq!(
-            obj.get("rust_analyzer_proc_macro_srv")
-                .unwrap()
-                .as_str()
-                .unwrap(),
-            "/obase/external/ra/proc-macro-srv"
-        );
+        assert!(!obj.contains_key("rust_analyzer_proc_macro_srv"));
         assert_eq!(
             obj.get("rustfmt").unwrap().as_str().unwrap(),
             "/obase/external/rfmt/rustfmt"

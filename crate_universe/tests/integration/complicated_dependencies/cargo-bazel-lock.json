@@ -1,42 +1,9 @@
 {
-  "checksum": "983c3f4af090371484810eba4573b35d47407da14ccf3853360e1bd2de59bb6c",
-  "conditions": {
-    "aarch64-apple-darwin": [
-      "aarch64-apple-darwin"
-    ],
-    "aarch64-unknown-linux-gnu": [
-      "aarch64-unknown-linux-gnu"
-    ],
-    "wasm32-unknown-unknown": [
-      "wasm32-unknown-unknown"
-    ],
-    "wasm32-wasip1": [
-      "wasm32-wasip1"
-    ],
-    "x86_64-pc-windows-msvc": [
-      "x86_64-pc-windows-msvc"
-    ],
-    "x86_64-unknown-linux-gnu": [
-      "x86_64-unknown-linux-gnu"
-    ],
-    "x86_64-unknown-nixos-gnu": [
-      "x86_64-unknown-nixos-gnu"
-    ]
-  },
+  "checksum": "2cbb44145705e84bf777c6d850e720accbf2b95be7c16f72e299e45109232b01",
   "crates": {
     "bitflags 2.11.1": {
-      "common_attrs": {
-        "edition": "2021"
-      },
-      "library_target_name": "bitflags",
+      "common_attrs": {"edition": "2021"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "bitflags",
-      "package_url": "https://github.com/bitflags/bitflags",
       "repository": {
         "Http": {
           "sha256": "c4512299f36f043ab09a583e57bceb5a5aab7a73db1805848e8fef3c9e8c78b3",
@@ -45,37 +12,19 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "bitflags",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "bitflags", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "2.11.1"
+      ]
     },
     "cc 1.2.62": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "find-msvc-tools 0.1.9",
-            "target": "find_msvc_tools"
-          },
-          {
-            "id": "shlex 1.3.0",
-            "target": "shlex"
-          }
+          {"id": "find-msvc-tools 0.1.9", "target": "find_msvc_tools"},
+          {"id": "shlex 1.3.0", "target": "shlex"}
         ],
         "edition": "2018"
       },
-      "library_target_name": "cc",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "cc",
-      "package_url": "https://github.com/rust-lang/cc-rs",
       "repository": {
         "Http": {
           "sha256": "a1dce859f0832a7d088c4f1119888ab94ef4b5d6795d1ce05afb7fe159d79f98",
@@ -84,27 +33,13 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "cc",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "cc", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.2.62"
+      ]
     },
     "cfg-if 1.0.4": {
-      "common_attrs": {
-        "edition": "2018"
-      },
-      "library_target_name": "cfg_if",
+      "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "cfg-if",
-      "package_url": "https://github.com/rust-lang/cfg-if",
       "repository": {
         "Http": {
           "sha256": "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801",
@@ -113,50 +48,27 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "cfg_if",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "cfg_if", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.4"
+      ]
     },
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "openssl 0.10.80",
-            "target": "openssl"
-          }
+          {"id": "openssl 0.10.80", "target": "openssl"}
         ],
         "edition": "2018"
       },
-      "library_target_name": "direct_cargo_bazel_deps",
-      "name": "direct-cargo-bazel-deps",
       "repository": null,
       "targets": [
         {
-          "Library": {
-            "crate_name": "direct_cargo_bazel_deps",
-            "crate_root": ".direct_cargo_bazel_deps.rs"
-          }
+          "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
         }
-      ],
-      "version": "0.0.1"
+      ]
     },
     "find-msvc-tools 0.1.9": {
-      "common_attrs": {
-        "edition": "2018"
-      },
-      "library_target_name": "find_msvc_tools",
+      "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "find-msvc-tools",
-      "package_url": "https://github.com/rust-lang/cc-rs",
       "repository": {
         "Http": {
           "sha256": "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582",
@@ -165,33 +77,18 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "find_msvc_tools",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "find_msvc_tools", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.1.9"
+      ]
     },
     "foreign-types 0.3.2": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "foreign-types-shared 0.1.1",
-            "target": "foreign_types_shared"
-          }
+          {"id": "foreign-types-shared 0.1.1", "target": "foreign_types_shared"}
         ],
         "edition": "2015"
       },
-      "library_target_name": "foreign_types",
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "foreign-types",
-      "package_url": "https://github.com/sfackler/foreign-types",
       "repository": {
         "Http": {
           "sha256": "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1",
@@ -200,27 +97,13 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "foreign_types",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "foreign_types", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.3.2"
+      ]
     },
     "foreign-types-shared 0.1.1": {
-      "common_attrs": {
-        "edition": "2015"
-      },
-      "library_target_name": "foreign_types_shared",
+      "common_attrs": {"edition": "2015"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "foreign-types-shared",
-      "package_url": "https://github.com/sfackler/foreign-types",
       "repository": {
         "Http": {
           "sha256": "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b",
@@ -229,35 +112,18 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "foreign_types_shared",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "foreign_types_shared", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.1.1"
+      ]
     },
     "libc 0.2.186": {
       "build_script_attrs": {},
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "std"
-        ],
+        "crate_features": ["default", "std"],
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "libc",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "libc",
-      "package_url": "https://github.com/rust-lang/libc",
       "repository": {
         "Http": {
           "sha256": "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66",
@@ -266,76 +132,35 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "libc",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "libc", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "0.2.186"
+      ]
     },
     "openssl 0.10.80": {
       "build_script_attrs": {
         "link_deps": [
-          {
-            "alias": "ffi",
-            "id": "openssl-sys 0.9.116",
-            "target": "openssl_sys"
-          }
+          {"alias": "ffi", "id": "openssl-sys 0.9.116", "target": "openssl_sys"}
         ]
       },
       "common_attrs": {
-        "crate_features": [
-          "default"
-        ],
+        "crate_features": ["default"],
         "deps": [
-          {
-            "id": "bitflags 2.11.1",
-            "target": "bitflags"
-          },
-          {
-            "id": "cfg-if 1.0.4",
-            "target": "cfg_if"
-          },
-          {
-            "id": "foreign-types 0.3.2",
-            "target": "foreign_types"
-          },
-          {
-            "id": "libc 0.2.186",
-            "target": "libc"
-          },
-          {
-            "alias": "ffi",
-            "id": "openssl-sys 0.9.116",
-            "target": "openssl_sys"
-          }
+          {"id": "bitflags 2.11.1", "target": "bitflags"},
+          {"id": "cfg-if 1.0.4", "target": "cfg_if"},
+          {"id": "foreign-types 0.3.2", "target": "foreign_types"},
+          {"id": "libc 0.2.186", "target": "libc"},
+          {"alias": "ffi", "id": "openssl-sys 0.9.116", "target": "openssl_sys"}
         ],
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ],
+        "extra_deps": [":build_script_build"],
         "proc_macro_deps": [
-          {
-            "id": "openssl-macros 0.1.1",
-            "target": "openssl_macros"
-          }
+          {"id": "openssl-macros 0.1.1", "target": "openssl_macros"}
         ]
       },
-      "library_target_name": "openssl",
       "license": "Apache-2.0",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "openssl",
-      "package_url": "https://github.com/rust-openssl/rust-openssl",
       "repository": {
         "Http": {
           "sha256": "a45fa2aa886c42762255da344f0a0d313e254066c46aad76f300c3d3da62d967",
@@ -344,46 +169,23 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "openssl",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "openssl", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "0.10.80"
+      ]
     },
     "openssl-macros 0.1.1": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "proc-macro2 1.0.106",
-            "target": "proc_macro2"
-          },
-          {
-            "id": "quote 1.0.45",
-            "target": "quote"
-          },
-          {
-            "id": "syn 2.0.117",
-            "target": "syn"
-          }
+          {"id": "proc-macro2 1.0.106", "target": "proc_macro2"},
+          {"id": "quote 1.0.45", "target": "quote"},
+          {"id": "syn 2.0.117", "target": "syn"}
         ],
         "edition": "2018"
       },
-      "library_target_name": "openssl_macros",
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "openssl-macros",
       "repository": {
         "Http": {
           "sha256": "a948666b637a0f465e8564c73e89d4dde00d72d4d473cc972f390fc3dcee7d9c",
@@ -392,63 +194,27 @@
       },
       "targets": [
         {
-          "ProcMacro": {
-            "crate_name": "openssl_macros",
-            "crate_root": "src/lib.rs"
-          }
+          "ProcMacro": {"crate_name": "openssl_macros", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.1.1"
+      ]
     },
     "openssl-sys 0.9.116": {
       "build_script_attrs": {
-        "build_script_env": {
-          "OPENSSL_DIR": "$(execpath @openssl//:install)",
-          "OPENSSL_NO_VENDOR": "1",
-          "OPENSSL_STATIC": "1"
-        },
-        "data": [
-          "@openssl//:install"
-        ],
         "deps": [
-          {
-            "id": "cc 1.2.62",
-            "target": "cc"
-          },
-          {
-            "id": "pkg-config 0.3.33",
-            "target": "pkg_config"
-          },
-          {
-            "id": "vcpkg 0.2.15",
-            "target": "vcpkg"
-          }
+          {"id": "cc 1.2.62", "target": "cc"},
+          {"id": "pkg-config 0.3.33", "target": "pkg_config"},
+          {"id": "vcpkg 0.2.15", "target": "vcpkg"}
         ],
         "links": "openssl"
       },
       "common_attrs": {
-        "compile_data": [
-          "@openssl//:install"
-        ],
         "deps": [
-          {
-            "id": "libc 0.2.186",
-            "target": "libc"
-          }
+          {"id": "libc 0.2.186", "target": "libc"}
         ],
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_main"
-        ]
+        "extra_deps": [":build_script_main"]
       },
-      "library_target_name": "openssl_sys",
       "license": "MIT",
-      "license_file": "LICENSE-MIT",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "openssl-sys",
-      "package_url": "https://github.com/rust-openssl/rust-openssl",
       "repository": {
         "Http": {
           "sha256": "f28a22dc7140cda5f096e5e7724a6962ca81a7f8bfd2979f9b18c11af56318c4",
@@ -457,33 +223,16 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "openssl_sys",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "openssl_sys", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_main",
-            "crate_root": "build/main.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_main", "crate_root": "build/main.rs"}
         }
-      ],
-      "version": "0.9.116"
+      ]
     },
     "pkg-config 0.3.33": {
-      "common_attrs": {
-        "edition": "2018"
-      },
-      "library_target_name": "pkg_config",
+      "common_attrs": {"edition": "2018"},
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "pkg-config",
-      "package_url": "https://github.com/rust-lang/pkg-config-rs",
       "repository": {
         "Http": {
           "sha256": "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e",
@@ -492,41 +241,21 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "pkg_config",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "pkg_config", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.3.33"
+      ]
     },
     "proc-macro2 1.0.106": {
       "build_script_attrs": {},
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "proc-macro"
-        ],
+        "crate_features": ["default", "proc-macro"],
         "deps": [
-          {
-            "id": "unicode-ident 1.0.24",
-            "target": "unicode_ident"
-          }
+          {"id": "unicode-ident 1.0.24", "target": "unicode_ident"}
         ],
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "proc_macro2",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "proc-macro2",
-      "package_url": "https://github.com/dtolnay/proc-macro2",
       "repository": {
         "Http": {
           "sha256": "8fd00f0bb2e90d81d1044c2b32617f68fcb9fa3bb7640c23e9c748e53fb30934",
@@ -535,47 +264,24 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "proc_macro2",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "proc_macro2", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.106"
+      ]
     },
     "quote 1.0.45": {
       "build_script_attrs": {},
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "proc-macro"
-        ],
+        "crate_features": ["default", "proc-macro"],
         "deps": [
-          {
-            "id": "proc-macro2 1.0.106",
-            "target": "proc_macro2"
-          }
+          {"id": "proc-macro2 1.0.106", "target": "proc_macro2"}
         ],
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "quote",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "quote",
-      "package_url": "https://github.com/dtolnay/quote",
       "repository": {
         "Http": {
           "sha256": "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924",
@@ -584,37 +290,19 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "quote",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "quote", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "1.0.45"
+      ]
     },
     "shlex 1.3.0": {
       "common_attrs": {
-        "crate_features": [
-          "default",
-          "std"
-        ],
+        "crate_features": ["default", "std"],
         "edition": "2015"
       },
-      "library_target_name": "shlex",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "shlex",
-      "package_url": "https://github.com/comex/rust-shlex",
       "repository": {
         "Http": {
           "sha256": "0fda2ff0d084019ba4d7c6f371c95d8fd75ce3524c3cb8fb653a3023f6323e64",
@@ -623,50 +311,21 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "shlex",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "shlex", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.3.0"
+      ]
     },
     "syn 2.0.117": {
       "common_attrs": {
-        "crate_features": [
-          "clone-impls",
-          "default",
-          "derive",
-          "full",
-          "parsing",
-          "printing",
-          "proc-macro"
-        ],
+        "crate_features": ["clone-impls", "default", "derive", "full", "parsing", "printing", "proc-macro"],
         "deps": [
-          {
-            "id": "proc-macro2 1.0.106",
-            "target": "proc_macro2"
-          },
-          {
-            "id": "quote 1.0.45",
-            "target": "quote"
-          },
-          {
-            "id": "unicode-ident 1.0.24",
-            "target": "unicode_ident"
-          }
+          {"id": "proc-macro2 1.0.106", "target": "proc_macro2"},
+          {"id": "quote 1.0.45", "target": "quote"},
+          {"id": "unicode-ident 1.0.24", "target": "unicode_ident"}
         ],
         "edition": "2021"
       },
-      "library_target_name": "syn",
       "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "syn",
-      "package_url": "https://github.com/dtolnay/syn",
       "repository": {
         "Http": {
           "sha256": "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99",
@@ -675,28 +334,13 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "syn",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "syn", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "2.0.117"
+      ]
     },
     "unicode-ident 1.0.24": {
-      "common_attrs": {
-        "edition": "2021"
-      },
-      "library_target_name": "unicode_ident",
+      "common_attrs": {"edition": "2021"},
       "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT",
-        "Unicode-3.0"
-      ],
-      "name": "unicode-ident",
-      "package_url": "https://github.com/dtolnay/unicode-ident",
       "repository": {
         "Http": {
           "sha256": "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75",
@@ -705,27 +349,13 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "unicode_ident",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "unicode_ident", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "1.0.24"
+      ]
     },
     "vcpkg 0.2.15": {
-      "common_attrs": {
-        "edition": "2015"
-      },
-      "library_target_name": "vcpkg",
+      "common_attrs": {"edition": "2015"},
       "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "vcpkg",
-      "package_url": "https://github.com/mcgoo/vcpkg-rs",
       "repository": {
         "Http": {
           "sha256": "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426",
@@ -734,20 +364,24 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "vcpkg",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "vcpkg", "crate_root": "src/lib.rs"}
         }
-      ],
-      "version": "0.2.15"
+      ]
     }
   },
-  "direct_deps": [
-    "openssl 0.10.80"
-  ],
+  "direct_deps": ["openssl 0.10.80"],
   "direct_dev_deps": [],
-  "workspace_members": {
-    "direct-cargo-bazel-deps 0.0.1": ""
-  }
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:5024067600a88396eb19f4f75d2c4baa97d3abb2f329a1ed12dbd5cb52e44755",
+    "direct_packages": "sha256:abc9314cf027985e1f1655deb969d1cd37a461ad6853e86e079c197784ad31a8",
+    "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "resolution": "sha256:b6fec2ca9d23e89fe104a9cd694e4449f1434dc42ad5c1b7ed7b8a651a764100",
+    "resolver_version": "2",
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
+  },
+  "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
 }

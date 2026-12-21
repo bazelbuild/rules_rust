@@ -16,10 +16,9 @@ Expected length = 6 lines
 """
 
 load("@bazel_tools//tools/build_defs/repo:git.bzl", "git_repository")
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe")
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@rules_rust//crate_universe:defs.bzl", "crates_vendor_remote_repository", "local_crate_mirror")
+load("@rules_rust//crate_universe:defs.bzl", "crate_archive", "crates_vendor_remote_repository", "local_crate_mirror")
 
 ###############################################################################
 # MACROS API
@@ -329,11 +328,11 @@ _NORMAL_DEV_ALIASES = {% set deps_type = "normal-dev" %}{% include "partials/mod
 
 _PROC_MACRO_DEPENDENCIES = {% set deps_type = "proc-macro" %}{% include "partials/module/deps_map.j2" %}
 
-_PROC_MACRO_ALIASES = {% set deps_type = "proc-macro-dev" %}{% include "partials/module/aliases_map.j2" %}
+_PROC_MACRO_ALIASES = {% set deps_type = "proc-macro" %}{% include "partials/module/aliases_map.j2" %}
 
 _PROC_MACRO_DEV_DEPENDENCIES = {% set deps_type = "proc-macro-dev" %}{% include "partials/module/deps_map.j2" %}
 
-_PROC_MACRO_DEV_ALIASES = {% set deps_type = "normal-dev" %}{% include "partials/module/aliases_map.j2" %}
+_PROC_MACRO_DEV_ALIASES = {% set deps_type = "proc-macro-dev" %}{% include "partials/module/aliases_map.j2" %}
 
 _BUILD_DEPENDENCIES = {% set deps_type = "build" %}{% include "partials/module/deps_map.j2" %}
 
@@ -379,7 +378,7 @@ def crate_repositories():
         generator = "{{ generator }}",
         {%- endif %}
         options_json = "{{ local_crate_mirror_options_json(crate_context = crate) | replace(from='\', to='\\') | replace(from='"', to='\"') }}",
-        path = "{{attrs.path}}",
+        path = "{{ attrs.path | addslashes }}",
     )
 
 {%- else %}

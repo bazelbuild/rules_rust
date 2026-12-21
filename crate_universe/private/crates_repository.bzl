@@ -2,7 +2,10 @@
 
 load(
     "//crate_universe/private:common_utils.bzl",
+    "LOCKFILE_MODES",
+    "LOCKFILE_MODE_DOC",
     "get_rust_tools",
+    "is_within_workspace",
     "new_cargo_bazel_fn",
 )
 load(
@@ -22,19 +25,7 @@ load(
 load("//crate_universe/private:urls.bzl", "CARGO_BAZEL_SHA256S", "CARGO_BAZEL_URLS")
 load("//rust:rust_common.bzl", "rust_common")
 load("//rust/platform:triple.bzl", "get_host_triple")
-
-# A reduced subset of platform triples that cover a wide range of known users.
-# The reduced set is intended to speed up the splciing step which has `O(N^2)`
-# complexity for each platform triple added.
-SUPPORTED_PLATFORM_TRIPLES = [
-    "aarch64-apple-darwin",
-    "aarch64-unknown-linux-gnu",
-    "wasm32-unknown-unknown",
-    "wasm32-wasip1",
-    "x86_64-pc-windows-msvc",
-    "x86_64-unknown-linux-gnu",
-    "x86_64-unknown-nixos-gnu",
-]
+load("//rust/platform:triple_mappings.bzl", "SUPPORTED_PLATFORM_TRIPLES")
 
 def _crates_repository_impl(repository_ctx):
     # Determine the current host's platform triple
@@ -56,21 +47,36 @@ def _crates_repository_impl(repository_ctx):
     for m in repository_ctx.attr.manifests:
         repository_ctx.watch(repository_ctx.path(m))
 
-    # Locate Rust tools (cargo, rustc)
-    tools = get_rust_tools(repository_ctx, host_triple)
-    cargo_path = repository_ctx.path(tools.cargo)
-    rustc_path = repository_ctx.path(tools.rustc)
+    # The `rustc --print=cfg` values come from the tables of `rust_version`,
+    # or from the rustc the template names, for every platform. A lockfile's
+    # digest covers them, so checking one needs them too.
+    rustc_path = None
+    rustc_version = repository_ctx.attr.rust_version
+    if repository_ctx.attr.rust_toolchain_rustc_template:
+        tools = get_rust_tools(repository_ctx, host_triple)
+        rustc_path = repository_ctx.path(tools.rustc)
+        rustc_version = None
     cargo_bazel_fn = new_cargo_bazel_fn(
         repository_ctx = repository_ctx,
         cargo_bazel_path = generator,
-        cargo_path = cargo_path,
         rustc_path = rustc_path,
+        rustc_version = rustc_version,
         isolated = repository_ctx.attr.isolated,
         quiet = repository_ctx.attr.quiet,
     )
 
     # Create a manifest of all dependency inputs
     splicing_manifest = create_splicing_manifest(repository_ctx)
+
+    nonhermetic_root_bazel_workspace_dir = repository_ctx.workspace_root
+
+    # Files of other repositories are never modified. A `Cargo.lock` from one
+    # is used as-is and the resolution must hold to it exactly; a lockfile
+    # from one cannot be repinned, so an out of date one is an error.
+    skip_cargo_lockfile_overwrite = repository_ctx.attr.skip_cargo_lockfile_overwrite
+    if not is_within_workspace(lockfiles.cargo, nonhermetic_root_bazel_workspace_dir):
+        skip_cargo_lockfile_overwrite = True
+    lockfile_is_writable = lockfiles.bazel == None or is_within_workspace(lockfiles.bazel, nonhermetic_root_bazel_workspace_dir)
 
     # Determine whether or not to repin depednencies
     repin = determine_repin(
@@ -80,25 +86,38 @@ def _crates_repository_impl(repository_ctx):
         lockfile_path = lockfiles.bazel,
         config = config_path,
         splicing_manifest = splicing_manifest,
+        lockfile_mode = repository_ctx.attr.lockfile_mode,
         repin_instructions = repository_ctx.attr.repin_instructions,
+        allow_repin = lockfile_is_writable,
     )
-
-    nonhermetic_root_bazel_workspace_dir = repository_ctx.workspace_root
 
     # If re-pinning is enabled, gather additional inputs for the generator
     kwargs = dict()
     if repin:
+        # Locate Cargo. Resolving is the only step that needs it, so the
+        # repository is only fetched here.
+        tools = get_rust_tools(repository_ctx, host_triple)
+        resolving_cargo_bazel_fn = new_cargo_bazel_fn(
+            repository_ctx = repository_ctx,
+            cargo_bazel_path = generator,
+            cargo_path = repository_ctx.path(tools.cargo),
+            rustc_path = rustc_path,
+            rustc_version = rustc_version,
+            isolated = repository_ctx.attr.isolated,
+            quiet = repository_ctx.attr.quiet,
+        )
+
         repository_ctx.report_progress("Splicing Cargo workspace.")
 
         # Generate a top level Cargo workspace and manifest for use in generation
         splice_outputs = splice_workspace_manifest(
             repository_ctx = repository_ctx,
-            cargo_bazel_fn = cargo_bazel_fn,
+            cargo_bazel_fn = resolving_cargo_bazel_fn,
             cargo_lockfile = lockfiles.cargo,
             splicing_manifest = splicing_manifest,
             config_path = config_path,
             output_dir = repository_ctx.path("splicing-output"),
-            skip_cargo_lockfile_overwrite = repository_ctx.attr.skip_cargo_lockfile_overwrite,
+            skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
             nonhermetic_root_bazel_workspace_dir = nonhermetic_root_bazel_workspace_dir,
             repository_name = repository_ctx.name,
         )
@@ -130,7 +149,7 @@ def _crates_repository_impl(repository_ctx):
         paths_to_track_file = paths_to_track_file,
         warnings_output_file = warnings_output_file,
         hub_packages_output_file = hub_packages_output_file,
-        skip_cargo_lockfile_overwrite = repository_ctx.attr.skip_cargo_lockfile_overwrite,
+        skip_cargo_lockfile_overwrite = skip_cargo_lockfile_overwrite,
         strip_internal_dependencies_from_cargo_lockfile = repository_ctx.attr.strip_internal_dependencies_from_cargo_lockfile,
         # sysroot = tools.sysroot,
         **kwargs
@@ -179,6 +198,7 @@ Environment Variables:
 | `CARGO_BAZEL_ISOLATED` | An authoritative flag as to whether or not the `CARGO_HOME` environment variable should be isolated from the host configuration |
 | `CARGO_BAZEL_REPIN` | An indicator that the dependencies represented by the rule should be regenerated. `REPIN` may also be used. See [Repinning / Updating Dependencies](#repinning--updating-dependencies) for more details. |
 | `CARGO_BAZEL_REPIN_ONLY` | A comma-delimited allowlist for rules to execute repinning. Can be useful if multiple instances of the repository rule are used in a Bazel workspace, but repinning should be limited to one of them. |
+| `CARGO_BAZEL_LOCKFILE_MODE` | Overrides `lockfile_mode` for every repository: `error` or `update`. Only read once a `lockfile` is found out of date. See [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes). |
 | `CARGO_BAZEL_TIMEOUT` | An integer value to override the default timeout setting when running the cargo-bazel binary. This value must be in seconds. |
 
 Example:
@@ -257,6 +277,18 @@ allowlist:
 CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_index
 ```
 
+### Lockfile modes
+
+`lockfile_mode` says what happens when the `lockfile` no longer matches its inputs. For this
+rule the default, `auto`, is `error`: the build fails with instructions to repin, as it always
+has. `lockfile_mode = "update"` or `CARGO_BAZEL_LOCKFILE_MODE=update` regenerates the lockfile
+in place instead, but only when its recorded `inputs` say what changed. Nothing detects a
+regenerated lockfile which was not committed here, so leave both unset on CI. The module
+extension can do more, see [Lockfile modes](crate_universe_bzlmod.html#lockfile-modes).
+
+What `Cargo.lock`, `cargo-bazel-lock.json` and `MODULE.bazel.lock` are each for is described in
+[Lockfiles](crate_universe_bzlmod.html#lockfiles).
+
 """,
     implementation = _crates_repository_impl,
     attrs = {
@@ -294,10 +326,6 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
             ),
             default = True,
         ),
-        "generate_target_compatible_with": attr.bool(
-            doc = "DEPRECATED: Moved to `render_config`.",
-            default = True,
-        ),
         "generator": attr.string(
             doc = (
                 "The absolute label of a generator. Eg. `@cargo_bazel_bootstrap//:cargo-bazel`. " +
@@ -328,10 +356,15 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
         "lockfile": attr.label(
             doc = (
                 "The path to a file to use for reproducible renderings. " +
-                "If set, this file must exist within the workspace (but can be empty) before this rule will work." +
-                "If you already have a `MODULE.bazel.lock` file, you don't need this." +
-                "If you don't have a `MODULE.bazel.lock` file, the `lockfile` will save you generation time."
+                "If set, this file must exist within the workspace (but can be empty) before this rule will work. " +
+                "Without one, dependencies are resolved every time the repository is fetched. " +
+                "Files of other repositories are never modified, so a lockfile from one cannot be repinned."
             ),
+        ),
+        "lockfile_mode": attr.string(
+            doc = LOCKFILE_MODE_DOC,
+            values = LOCKFILE_MODES,
+            default = "auto",
         ),
         "manifests": attr.label_list(
             doc = "A list of Cargo manifests (`Cargo.toml` files).",
@@ -352,23 +385,33 @@ CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crate_index bazel sync --only=crate_i
         "repin_instructions": attr.string(
             doc = "Instructions to re-pin the repository if required. Many people have wrapper scripts for keeping dependencies up to date, and would like to point users to that instead of the default.",
         ),
+        "resolver": attr.string(
+            doc = (
+                "The resolver computing each crate's features and dependencies per platform. " +
+                "`cargo` runs Cargo's own feature resolver in-process. `cargo_tree` parses `cargo tree` " +
+                "output through a rustc wrapper, as releases before the in-process resolver did; it is " +
+                "an opt-out kept for one release in case the new resolver has a defect, and changing it repins."
+            ),
+            default = "cargo",
+            values = ["cargo", "cargo_tree"],
+        ),
         "rust_toolchain_cargo_template": attr.string(
             doc = (
                 "The template to use for finding the host `cargo` binary. `{version}` (eg. '1.53.0'), " +
                 "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
                 "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
-                "'rustc.exe') will be replaced in the string if present."
+                "'cargo.exe') will be replaced in the string if present. The default is the repository holding " +
+                "the Cargo of the host's toolchain for `{channel}`, and nothing else of it."
             ),
-            default = "@rust_{system}_{arch}__{triple}__{channel}_tools//:bin/{tool}",
+            default = "@rust_{system}_{arch}__{channel}__cargo//:bin/{tool}",
         ),
         "rust_toolchain_rustc_template": attr.string(
             doc = (
-                "The template to use for finding the host `rustc` binary. `{version}` (eg. '1.53.0'), " +
-                "`{triple}` (eg. 'x86_64-unknown-linux-gnu'), `{arch}` (eg. 'aarch64'), `{vendor}` (eg. 'unknown'), " +
-                "`{system}` (eg. 'darwin'), `{cfg}` (eg. 'exec'), `{channel}` (eg. 'stable'), and `{tool}` (eg. " +
-                "'cargo.exe') will be replaced in the string if present."
+                "The template to use for finding a host `rustc` binary to pair with Cargo; the placeholders " +
+                "of `rust_toolchain_cargo_template` apply. Resolving needs none: `cargo-bazel` stands in for " +
+                "rustc and evaluates `cfg(...)` dependencies against the `rustc-cfgs` tables of `rust_version`. " +
+                "A rustc named here is asked instead, for every platform."
             ),
-            default = "@rust_{system}_{arch}__{triple}__{channel}_tools//:bin/{tool}",
         ),
         "rust_version": attr.string(
             doc = "The version of Rust the currently registered toolchain is using. Eg. `1.56.0`, or `nightly/2021-09-08`",

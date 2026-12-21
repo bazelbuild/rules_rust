@@ -34,47 +34,41 @@ filegroup(
 alias(
     name = "clap-3.1.5",
     actual = "@crates_vendor__clap-3.1.5//:clap",
+    deprecation = "root aliases are deprecated, use `@crates_vendor//clap-3.1.5` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "clap",
     actual = "@crates_vendor__clap-3.1.5//:clap",
-    tags = ["manual"],
-)
-
-alias(
-    name = "names-0.13.0",
-    actual = "@crates_vendor__names-0.13.0//:names",
-    tags = ["manual"],
-)
-
-alias(
-    name = "names",
-    actual = "@crates_vendor__names-0.13.0//:names",
+    deprecation = "root aliases are deprecated, use `@crates_vendor//clap` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "rand-0.8.5",
     actual = "@crates_vendor__rand-0.8.5//:rand",
+    deprecation = "root aliases are deprecated, use `@crates_vendor//rand-0.8.5` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "rand",
     actual = "@crates_vendor__rand-0.8.5//:rand",
+    deprecation = "root aliases are deprecated, use `@crates_vendor//rand` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "version-sync-0.9.4",
     actual = "@crates_vendor__version-sync-0.9.4//:version_sync",
+    deprecation = "root aliases are deprecated, use `@crates_vendor//version-sync-0.9.4` instead.",
     tags = ["manual"],
 )
 
 alias(
     name = "version-sync",
     actual = "@crates_vendor__version-sync-0.9.4//:version_sync",
+    deprecation = "root aliases are deprecated, use `@crates_vendor//version-sync` instead.",
     tags = ["manual"],
 )

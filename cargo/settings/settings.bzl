@@ -88,7 +88,7 @@ def emit_build_script_warnings():
 def out_dir_volatile_file_basenames():
     """A flag which determines what file basenames are removed from `OUT_DIR` by `cargo_build_script` actions to make the `_bs.out_dir` TreeArtifact deterministic.
 
-    Files whose names appear in this list, as well as files with a `.d` or `.pc`
+    Files whose names appear in this list, as well as files with a `.d`, `.pc` or `.filelist`
     extension, are deleted from `OUT_DIR` after the build script runs and before Bazel
     captures the directory. Files like `config.log` and `Makefile` embed the Bazel
     sandbox path, so their content changes on every action invocation, causing cache

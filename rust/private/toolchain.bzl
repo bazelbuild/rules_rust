@@ -15,7 +15,7 @@ load(
     "make_libstd_and_allocator_ccinfo",
 )
 load("//rust/private:semver.bzl", "semver")
-load("//rust/private:sysroot.bzl", "symlink_sysroot_bin", "symlink_sysroot_tree")
+load("//rust/private:sysroot.bzl", "distribution_relative_path", "install_sysroot_bin", "symlink_sysroot_tree")
 load(
     "//rust/private:utils.bzl",
     "deduplicate",
@@ -23,7 +23,9 @@ load(
     "is_exec_configuration",
     "is_std_dylib",
     "make_static_lib_symlink",
+    "rlocationpath",
 )
+load("//rust/private:xcode.bzl", "xcode_action_requirements")
 load("//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 
 def _rust_stdlib_filegroup_impl(ctx):
@@ -175,7 +177,7 @@ def _generate_sysroot(
     declared = {}
 
     # Rustc
-    sysroot_rustc = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustc)
+    sysroot_rustc = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustc)
     direct_files.append(sysroot_rustc)
 
     # Rustc dependencies
@@ -187,31 +189,31 @@ def _generate_sysroot(
     # Rustdoc
     sysroot_rustdoc = None
     if rustdoc:
-        sysroot_rustdoc = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustdoc)
+        sysroot_rustdoc = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustdoc)
         direct_files.append(sysroot_rustdoc)
 
     # Clippy
     sysroot_clippy = None
     if clippy:
-        sysroot_clippy = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = clippy)
+        sysroot_clippy = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = clippy)
         direct_files.append(sysroot_clippy)
 
     # Cargo
     sysroot_cargo = None
     if cargo:
-        sysroot_cargo = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo)
+        sysroot_cargo = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo)
         direct_files.append(sysroot_cargo)
 
     # Cargo-clippy
     sysroot_cargo_clippy = None
     if cargo_clippy:
-        sysroot_cargo_clippy = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo_clippy)
+        sysroot_cargo_clippy = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = cargo_clippy)
         direct_files.append(sysroot_cargo_clippy)
 
     # Rustfmt
     sysroot_rustfmt = None
     if rustfmt:
-        sysroot_rustfmt = symlink_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustfmt)
+        sysroot_rustfmt = install_sysroot_bin(ctx = ctx, name = name, directory = "bin", target = rustfmt)
         direct_files.append(sysroot_rustfmt)
 
     # Linker
@@ -233,7 +235,7 @@ def _generate_sysroot(
             idx = linker_bin.dirname.find("/lib/rustlib/")
             dest = linker_bin.dirname[idx + 1:]
 
-        sysroot_linker = symlink_sysroot_bin(ctx = ctx, name = name, directory = dest, target = linker_bin)
+        sysroot_linker = install_sysroot_bin(ctx = ctx, name = name, directory = dest, target = linker_bin)
         sysroot_linker_files = symlink_sysroot_tree(ctx = ctx, name = name, target = linker, target_files = linker[DefaultInfo].default_runfiles.files, declared = declared)
         direct_files.append(sysroot_linker)
         transitive_file_sets.append(sysroot_linker_files)
@@ -247,7 +249,39 @@ def _generate_sysroot(
         if "/lib/rustlib/" in rust_objcopy.dirname:
             idx = rust_objcopy.dirname.find("/lib/rustlib/")
             dest = rust_objcopy.dirname[idx + 1:]
-        sysroot_rust_objcopy = symlink_sysroot_bin(ctx = ctx, name = name, directory = dest, target = rust_objcopy)
+
+        # On macOS `rust-objcopy` loads `libLLVM.dylib` from the `lib`
+        # directory next to its `bin` directory, where only the `llvm-tools`
+        # component has it. The `rustc` component has the same library in
+        # `lib`, so that one is placed beside a copy of the tool.
+        llvm_dylibs = []
+        if rustc_lib and dest.endswith("/bin"):
+            llvm_dylibs = [
+                file
+                for file in rustc_lib.files.to_list()
+                if file.basename.startswith("libLLVM") and
+                   distribution_relative_path(file, rustc_lib) == "lib/{}".format(file.basename) and
+                   file.basename.endswith(".dylib")
+            ]
+
+        # A Bazel that cannot copy a binary keeps the symlink, and rustc
+        # warns that it could not strip.
+        sysroot_rust_objcopy = install_sysroot_bin(
+            ctx = ctx,
+            name = name,
+            directory = dest,
+            target = rust_objcopy,
+            copy = bool(llvm_dylibs),
+            symlink_fallback = True,
+        )
+        for llvm_dylib in llvm_dylibs:
+            llvm_dylib_path = "{}/lib/{}".format(dest[:-len("/bin")], llvm_dylib.basename)
+            if llvm_dylib_path in declared:
+                continue
+            declared[llvm_dylib_path] = llvm_dylib
+            sysroot_llvm_dylib = ctx.actions.declare_file("{}/{}".format(name, llvm_dylib_path))
+            ctx.actions.symlink(output = sysroot_llvm_dylib, target_file = llvm_dylib)
+            direct_files.append(sysroot_llvm_dylib)
         direct_files.append(sysroot_rust_objcopy)
 
     # Llvm tools
@@ -407,6 +441,7 @@ def _rust_toolchain_impl(ctx):
     # Variables for make variable expansion
     make_variables = {
         "RUSTC": sysroot.rustc.path,
+        "RUSTC_RLOCATIONPATH": rlocationpath(sysroot.rustc, ctx.workspace_name),
         "RUST_DEFAULT_EDITION": ctx.attr.default_edition or "",
         "RUST_SYSROOT": sysroot_path,
         "RUST_SYSROOT_SHORT": sysroot_short_path,
@@ -417,16 +452,19 @@ def _rust_toolchain_impl(ctx):
     if sysroot.cargo:
         make_variables.update({
             "CARGO": sysroot.cargo.path,
+            "CARGO_RLOCATIONPATH": rlocationpath(sysroot.cargo, ctx.workspace_name),
         })
 
     if sysroot.rustdoc:
         make_variables.update({
             "RUSTDOC": sysroot.rustdoc.path,
+            "RUSTDOC_RLOCATIONPATH": rlocationpath(sysroot.rustdoc, ctx.workspace_name),
         })
 
     if sysroot.rustfmt:
         make_variables.update({
             "RUSTFMT": sysroot.rustfmt.path,
+            "RUSTFMT_RLOCATIONPATH": rlocationpath(sysroot.rustfmt, ctx.workspace_name),
         })
 
     make_variable_info = platform_common.TemplateVariableInfo(make_variables)
@@ -560,6 +598,8 @@ def _rust_toolchain_impl(ctx):
     # values (e.g. unset, or channel labels like "nightly" without a version).
     version_semver = semver(ctx.attr.version) if _is_semver_string(ctx.attr.version) else None
 
+    xcode = xcode_action_requirements(ctx.attr.xcode_config, exec_triple, target_triple)
+
     toolchain = platform_common.ToolchainInfo(
         all_files = depset(transitive = [sysroot.tree_files, support_files]),
         support_files = support_files,
@@ -616,6 +656,8 @@ def _rust_toolchain_impl(ctx):
         target_triple = target_triple,
         version = ctx.attr.version,
         version_semver = version_semver,
+        xcode_env = xcode.env,
+        xcode_execution_requirements = xcode.execution_requirements,
         require_explicit_unstable_features = _require_explicit_unstable_features(ctx),
 
         # Experimental and incompatible flags
@@ -628,10 +670,14 @@ def _rust_toolchain_impl(ctx):
         _experimental_compile_rustdoc_tests = ctx.attr._experimental_compile_rustdoc_tests[BuildSettingInfo].value,
         _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
         _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
+        _experimental_cc_common_supports_path_mapping = ctx.attr._experimental_cc_common_supports_path_mapping[BuildSettingInfo].value,
         _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
+        _incompatible_do_not_include_link_inputs_in_rlib_compile_inputs = ctx.attr._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
+        _incompatible_do_not_propagate_proc_macro_build_infos = ctx.attr._incompatible_do_not_propagate_proc_macro_build_infos[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
+        _cap_lints_in_external_repositories = ctx.attr._cap_lints_in_external_repositories[BuildSettingInfo].value,
         _codegen_units = ctx.attr._codegen_units[BuildSettingInfo].value,
         _experimental_use_allocator_libraries_with_mangled_symbols = ctx.attr.experimental_use_allocator_libraries_with_mangled_symbols,
         _experimental_use_allocator_libraries_with_mangled_symbols_setting = ctx.attr._experimental_use_allocator_libraries_with_mangled_symbols_setting[BuildSettingInfo].value,
@@ -899,8 +945,22 @@ rust_toolchain = rule(
             doc = "The version of the Rust compiler (e.g. `1.94.1`).",
             default = "",
         ),
+        "xcode_config": attr.label(
+            doc = (
+                "The Xcode configuration used to locate the Apple SDK for actions that have no C++ toolchain. " +
+                "It only applies when `exec_triple` is macOS and `target_triple` is an Apple target. " +
+                "Use `@rules_rust//rust/toolchain:current_xcode_config` for the Xcode Bazel selected."
+            ),
+            providers = [apple_common.XcodeVersionConfig],
+        ),
+        "_cap_lints_in_external_repositories": attr.label(
+            default = Label("//rust/settings:cap_lints_in_external_repositories"),
+        ),
         "_codegen_units": attr.label(
             default = Label("//rust/settings:codegen_units"),
+        ),
+        "_experimental_cc_common_supports_path_mapping": attr.label(
+            default = Label("//rust/settings:experimental_cc_common_supports_path_mapping"),
         ),
         "_experimental_compile_rustdoc_tests": attr.label(
             default = Label("//rust/settings:experimental_compile_rustdoc_tests"),
@@ -927,9 +987,17 @@ rust_toolchain = rule(
             default = Label("//rust/settings:incompatible_do_not_include_data_in_compile_data"),
             doc = "Label to a boolean build setting that controls whether to include data files in compile_data.",
         ),
+        "_incompatible_do_not_include_link_inputs_in_rlib_compile_inputs": attr.label(
+            default = Label("//rust/settings:incompatible_do_not_include_link_inputs_in_rlib_compile_inputs"),
+            doc = "Label to a boolean build setting that controls whether actions which do not link take link inputs.",
+        ),
         "_incompatible_do_not_include_transitive_data_in_compile_inputs": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_transitive_data_in_compile_inputs"),
             doc = "Label to a boolean build setting that controls whether to include transitive data dependencies in compile inputs.",
+        ),
+        "_incompatible_do_not_propagate_proc_macro_build_infos": attr.label(
+            default = Label("//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos"),
+            doc = "Controls whether build scripts reached through proc-macros are excluded from downstream compilation.",
         ),
         "_link_std_dylib_setting": attr.label(
             default = Label("@rules_rust//rust/settings:experimental_link_std_dylib"),

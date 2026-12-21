@@ -2,6 +2,8 @@ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load(
     ":settings.bzl",
     "always_enable_metadata_output_groups",
+    "always_include_llvm_tools",
+    "cap_lints_in_external_repositories",
     "capture_clippy_output",
     "clippy_error_format",
     "clippy_flag",
@@ -12,13 +14,13 @@ load(
     "collect_cfgs",
     "default_allocator_library",
     "error_format",
+    "experimental_cc_common_supports_path_mapping",
     "experimental_compile_rustdoc_tests",
     "experimental_link_std_dylib",
     "experimental_use_allocator_libraries_with_mangled_symbols",
     "experimental_use_cc_common_link",
     "experimental_use_coverage_metadata_files",
     "experimental_use_global_allocator",
-    "experimental_use_sh_toolchain_for_bootstrap_process_wrapper",
     "extra_exec_rustc_env",
     "extra_exec_rustc_flag",
     "extra_exec_rustc_flags",
@@ -27,7 +29,9 @@ load(
     "extra_rustc_flags",
     "incompatible_change_clippy_error_format",
     "incompatible_do_not_include_data_in_compile_data",
+    "incompatible_do_not_include_link_inputs_in_rlib_compile_inputs",
     "incompatible_do_not_include_transitive_data_in_compile_inputs",
+    "incompatible_do_not_propagate_proc_macro_build_infos",
     "lto",
     "no_std",
     "per_crate_rustc_flag",
@@ -35,6 +39,7 @@ load(
     "rename_first_party_crates",
     "require_explicit_unstable_features",
     "rustc_output_diagnostics",
+    "rustdoc_flag",
     "rustfmt_toml",
     "skip_fission_for_rust",
     "third_party_dir",
@@ -64,6 +69,10 @@ bzl_library(
 
 always_enable_metadata_output_groups()
 
+always_include_llvm_tools()
+
+cap_lints_in_external_repositories()
+
 capture_clippy_output()
 
 clippy_flag()
@@ -84,6 +93,8 @@ error_format()
 
 clippy_error_format()
 
+experimental_cc_common_supports_path_mapping()
+
 experimental_compile_rustdoc_tests()
 
 experimental_link_std_dylib()
@@ -95,8 +106,6 @@ experimental_use_coverage_metadata_files()
 experimental_use_global_allocator()
 
 experimental_use_allocator_libraries_with_mangled_symbols()
-
-experimental_use_sh_toolchain_for_bootstrap_process_wrapper()
 
 extra_exec_rustc_env()
 
@@ -114,7 +123,11 @@ incompatible_change_clippy_error_format()
 
 incompatible_do_not_include_data_in_compile_data()
 
+incompatible_do_not_include_link_inputs_in_rlib_compile_inputs()
+
 incompatible_do_not_include_transitive_data_in_compile_inputs()
+
+incompatible_do_not_propagate_proc_macro_build_infos()
 
 lto()
 
@@ -129,6 +142,8 @@ rename_first_party_crates()
 require_explicit_unstable_features()
 
 rustc_output_diagnostics()
+
+rustdoc_flag()
 
 rustfmt_toml()
 

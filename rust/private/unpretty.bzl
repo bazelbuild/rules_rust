@@ -144,6 +144,7 @@ def _rust_unpretty_aspect_impl(target, ctx):
         deps = crate_info.deps.to_list(),
         proc_macro_deps = crate_info.proc_macro_deps.to_list(),
         aliases = crate_info.aliases,
+        toolchain = toolchain,
         extra_named_deps = crate_info.extra_named_deps,
     )
     lint_files = []
@@ -221,6 +222,7 @@ def _rust_unpretty_aspect_impl(target, ctx):
             env = env,
             arguments = args.all,
             mnemonic = mnemonic,
+            progress_message = "Running Rust unpretty ({}) for %{{label}} ({})".format(mode, mnemonic),
             toolchain = "@rules_rust//rust:toolchain_type",
             execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
         )

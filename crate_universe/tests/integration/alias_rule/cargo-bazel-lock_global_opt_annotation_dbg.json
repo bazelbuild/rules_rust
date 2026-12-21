@@ -1,68 +1,27 @@
 {
-  "checksum": "e7f2cf1eaf66cf0f1a4bb96bf8017502464a5820e23b8d8dde1e1f53a542f3de",
-  "conditions": {
-    "aarch64-apple-darwin": [
-      "aarch64-apple-darwin"
-    ],
-    "aarch64-unknown-linux-gnu": [
-      "aarch64-unknown-linux-gnu"
-    ],
-    "wasm32-unknown-unknown": [
-      "wasm32-unknown-unknown"
-    ],
-    "wasm32-wasip1": [
-      "wasm32-wasip1"
-    ],
-    "x86_64-pc-windows-msvc": [
-      "x86_64-pc-windows-msvc"
-    ],
-    "x86_64-unknown-linux-gnu": [
-      "x86_64-unknown-linux-gnu"
-    ],
-    "x86_64-unknown-nixos-gnu": [
-      "x86_64-unknown-nixos-gnu"
-    ]
-  },
+  "checksum": "d4eb399247a3f6c852e68a3cebe6ceb943ae8b7a047e87491005ba2ae01b313f",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "test_data_passing_crate 0.1.0",
-            "target": "test_data_passing_crate"
-          }
+          {"id": "test_data_passing_crate 0.1.0", "target": "test_data_passing_crate"}
         ],
         "edition": "2018"
       },
-      "library_target_name": "direct_cargo_bazel_deps",
-      "name": "direct-cargo-bazel-deps",
       "repository": null,
       "targets": [
         {
-          "Library": {
-            "crate_name": "direct_cargo_bazel_deps",
-            "crate_root": ".direct_cargo_bazel_deps.rs"
-          }
+          "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
         }
-      ],
-      "version": "0.0.1"
+      ]
     },
     "test_data_passing_crate 0.1.0": {
-      "alias_rule": "dbg",
       "build_script_attrs": {},
       "common_attrs": {
         "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
+        "extra_deps": [":build_script_build"]
       },
-      "library_target_name": "test_data_passing_crate",
       "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "test_data_passing_crate",
-      "package_url": "https://github.com/bazelbuild/rules_rust",
       "repository": {
         "Http": {
           "sha256": "08c67aba3a29c3dc187eaf8080107404abfaee1ae893a02c43a362343ca73286",
@@ -71,26 +30,27 @@
       },
       "targets": [
         {
-          "Library": {
-            "crate_name": "test_data_passing_crate",
-            "crate_root": "src/lib.rs"
-          }
+          "Library": {"crate_name": "test_data_passing_crate", "crate_root": "src/lib.rs"}
         },
         {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
         }
-      ],
-      "version": "0.1.0"
+      ]
     }
   },
-  "direct_deps": [
-    "test_data_passing_crate 0.1.0"
-  ],
+  "direct_deps": ["test_data_passing_crate 0.1.0"],
   "direct_dev_deps": [],
-  "workspace_members": {
-    "direct-cargo-bazel-deps 0.0.1": ""
-  }
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:c03a20dbc57228cf8f1810a3332e4a94123380c6117da6c300c719fa308ce525",
+    "direct_packages": "sha256:e620db8f2416e7c300d21c16315bc96584a6b69359407efab5f3c14fec05f70f",
+    "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "resolution": "sha256:d136f89bcc5fb4abf9acd954b7f83ddc3c81ffb2bcf3d151c8d09abbfd4fb80e",
+    "resolver_version": "2",
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
+  },
+  "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
 }

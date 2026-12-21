@@ -1,7 +1,7 @@
 //! Convert annotated metadata into a renderable context
 
 pub(crate) mod crate_context;
-mod platforms;
+pub(crate) mod platforms;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -12,9 +12,12 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::config::label_injection;
-use crate::config::{CrateId, LabelInjectionMapping, RenderConfig};
+use crate::config::{
+    merge_annotations, Config, CrateId, CrateNameAndVersionReq, LabelInjectionMapping,
+    RenderConfig, ScopedAnnotations,
+};
 use crate::context::platforms::resolve_cfg_platforms;
-use crate::lockfile::Digest;
+use crate::lockfile::{Digest, Inputs};
 use crate::metadata::{Annotations, Dependency};
 use crate::select::Select;
 use crate::utils::target_triple::TargetTriple;
@@ -29,13 +32,19 @@ pub(crate) struct Context {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) checksum: Option<Digest>,
 
+    /// A fingerprint of each input to `checksum`, so a check which finds the
+    /// checksum out of date can say which input changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) inputs: Option<Inputs>,
+
     /// The collection of all crates that make up the dependency graph.
     // Always emitted; the rendering templates reference `context.crates` and
     // expect the key to be present.
     pub(crate) crates: BTreeMap<CrateId, CrateContext>,
 
     /// A subset of only crates with binary targets
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    /// Derived from `crates` by [Self::for_rendering], so never written.
+    #[serde(default, skip_serializing)]
     pub(crate) binary_crates: BTreeSet<CrateId>,
 
     /// A subset of workspace members mapping to their workspace
@@ -44,8 +53,13 @@ pub(crate) struct Context {
     // and expect the key to be present even when empty.
     pub(crate) workspace_members: BTreeMap<CrateId, String>,
 
-    /// A mapping of `cfg` flags to platform triples supporting the configuration
-    #[serde(default)]
+    /// A mapping of `cfg` flags to platform triples supporting the configuration.
+    ///
+    /// A triple which maps only to itself is implied by the platform set and is
+    /// not written to the lockfile; [Self::for_rendering] restores those entries.
+    /// Resolved from the crates' conditions and the platform set by
+    /// [Self::for_rendering], so never written.
+    #[serde(default, skip_serializing)]
     pub(crate) conditions: BTreeMap<String, BTreeSet<TargetTriple>>,
 
     /// A list of crates visible to any bazel module.
@@ -68,10 +82,46 @@ pub(crate) struct Context {
 impl Context {
     pub(crate) fn try_from_path<T: AsRef<Path>>(path: T) -> Result<Self> {
         let data = fs::read_to_string(path.as_ref())?;
-        Ok(serde_json::from_str(&data)?)
+        crate::lockfile::parse_lockfile(&data)
     }
 
-    pub(crate) fn new(annotations: Annotations, sources_are_present: bool) -> anyhow::Result<Self> {
+    /// Drops what [Self::restore_derived] rebuilds, so a lockfile records only
+    /// what cannot be recomputed from it: a crate's library target name
+    /// follows from its targets and its SPDX identifiers from its license.
+    /// `conditions` and `binary_crates` are never written at all, and
+    /// [crate::lockfile::write_lockfile] leaves out each crate's name and
+    /// version, which the key of its entry spells out.
+    pub(crate) fn strip_derived(&mut self) {
+        for krate in self.crates.values_mut() {
+            krate.library_target_name = None;
+            krate.license_ids.clear();
+        }
+    }
+
+    /// Drops what the repositories of the crates find again when a crate is
+    /// fetched, see [CrateContext::strip_fetched]. Unlike what
+    /// [Self::strip_derived] drops this is not rebuilt on load: rendering
+    /// refers to what the repository found.
+    pub(crate) fn strip_fetched(&mut self) {
+        for krate in self.crates.values_mut() {
+            krate.strip_fetched();
+        }
+    }
+
+    /// Rebuilds what [Self::strip_derived] dropped.
+    pub(crate) fn restore_derived(&mut self) {
+        for krate in self.crates.values_mut() {
+            krate.restore_derived();
+        }
+    }
+
+    /// Builds the context Cargo's resolution implies, independent of how it will
+    /// be rendered. This is what the lockfile records; [Self::for_rendering]
+    /// applies the workspace's configuration on top.
+    pub(crate) fn new(
+        annotations: Annotations,
+        supported_platform_triples: &BTreeSet<TargetTriple>,
+    ) -> anyhow::Result<Self> {
         // Build a map of crate contexts
         let crates: BTreeMap<CrateId, CrateContext> = annotations
             .metadata
@@ -82,32 +132,19 @@ impl Context {
                     annotation,
                     &annotations.metadata.packages,
                     &annotations.lockfile.crates,
-                    &annotations.pairred_extras,
                     &annotations.metadata.workspace_metadata.tree_metadata,
-                    annotations.config.generate_binaries,
-                    annotations.config.generate_build_scripts,
-                    sources_are_present,
                 )?;
                 let id = CrateId::new(context.name.clone(), context.version.clone());
                 Ok::<_, anyhow::Error>((id, context))
             })
             .collect::<Result<_, _>>()?;
 
-        // Filter for any crate that contains a binary
-        let binary_crates: BTreeSet<CrateId> = crates
-            .iter()
-            .filter(|(_, ctx)| ctx.targets.iter().any(|t| matches!(t, Rule::Binary(..))))
-            // Only consider remote repositories (so non-workspace members).
-            .filter(|(_, ctx)| ctx.repository.is_some())
-            .map(|(id, _)| id.clone())
-            .collect();
+        let binary_crates = Self::binary_crates(&crates);
 
         // Given a list of all conditional dependencies, build a set of platform
         // triples which satisfy the conditions.
-        let conditions = resolve_cfg_platforms(
-            crates.values().collect(),
-            &annotations.config.supported_platform_triples,
-        )?;
+        let conditions =
+            resolve_cfg_platforms(crates.values().collect(), supported_platform_triples)?;
 
         // Generate a list of all workspace members
         let workspace_members = annotations
@@ -162,6 +199,7 @@ impl Context {
 
         Ok(Self {
             checksum: None,
+            inputs: None,
             crates,
             binary_crates,
             workspace_members,
@@ -191,9 +229,91 @@ impl Context {
         if mapping.is_empty() {
             return Ok(self);
         }
+        // The round trip through JSON is the written form, which leaves out
+        // what the lockfile derives; put it back, nothing in it is a label.
+        let conditions = self.conditions.clone();
+        let binary_crates = self.binary_crates.clone();
         let mut value = serde_json::to_value(&self)?;
         label_injection::apply_mapping_to_value(&mut value, mapping);
-        Ok(serde_json::from_value(value)?)
+        let mut context: Self = serde_json::from_value(value)?;
+        context.restore_derived();
+        context.conditions = conditions;
+        context.binary_crates = binary_crates;
+        Ok(context)
+    }
+
+    /// The crates with a binary target, excluding workspace members.
+    fn binary_crates(crates: &BTreeMap<CrateId, CrateContext>) -> BTreeSet<CrateId> {
+        crates
+            .iter()
+            .filter(|(_, ctx)| ctx.targets.iter().any(|t| matches!(t, Rule::Binary(..))))
+            // Only consider remote repositories (so non-workspace members).
+            .filter(|(_, ctx)| ctx.repository.is_some())
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// Applies the workspace's render-time configuration: its annotations and which
+    /// targets to emit. The lockfile holds the context before this is applied, so
+    /// none of it requires a repin and all of it may differ between consumers of
+    /// the same lockfile.
+    pub(crate) fn for_rendering(mut self, config: &Config) -> Result<Self> {
+        let platforms = config.supported_platform_triples.clone();
+
+        let sources_are_present = config.rendering.are_sources_present();
+        let mut crates = BTreeMap::new();
+        for (id, krate) in self.crates {
+            let matching: Vec<&ScopedAnnotations> = config
+                .annotations
+                .iter()
+                .filter(|annotation| annotation.id.matches_crate(&krate.name, &krate.version))
+                .collect();
+            let mut annotations = merge_annotations(&matching);
+            if let Some(package_metadata) = &krate.package_metadata {
+                annotations.apply_defaults_from_package_metadata(package_metadata);
+            }
+
+            let krate = krate.for_rendering(
+                &annotations,
+                config.generate_binaries,
+                config.generate_build_scripts,
+                sources_are_present,
+            );
+            crates.insert(id, krate);
+        }
+        self.crates = crates;
+
+        self.conditions = resolve_cfg_platforms(self.crates.values().collect(), &platforms)?;
+        self.binary_crates = Self::binary_crates(&self.crates);
+
+        // A crate whose binaries the hub aliases is reached from the hub even
+        // when nothing depends on its library, and a binary-only package has no
+        // library to depend on, so its repository must be visible to the module.
+        // Which binaries are rendered is decided here, so this is too.
+        self.direct_deps.extend(self.binary_crates.iter().cloned());
+        self.direct_dev_deps
+            .retain(|id| !self.direct_deps.contains(id));
+
+        Ok(self)
+    }
+
+    /// The annotations which match no crate of this repository. An annotation
+    /// applies to every repository of its scope without knowing what each
+    /// resolves, so this is dead code only when it holds for all of them: the
+    /// extension fails for an annotation matching no crate of any repository
+    /// it applies to, `crates_vendor` and `crates_repository` for their one.
+    pub(crate) fn unused_annotations(&self, config: &Config) -> BTreeSet<CrateNameAndVersionReq> {
+        config
+            .annotations
+            .iter()
+            .filter(|annotation| {
+                !self
+                    .crates
+                    .values()
+                    .any(|krate| annotation.id.matches_crate(&krate.name, &krate.version))
+            })
+            .map(|annotation| annotation.id.clone())
+            .collect()
     }
 
     // A helper function for locating the unique path in a workspace to a workspace member
@@ -215,7 +335,7 @@ impl Context {
             .expect("Every workspace member's manifest is a child of the workspace root");
 
         // Ensure the package paths are adjusted in the macros according to the splicing results
-        let package_path = match package_prefixes.get(&package.name) {
+        let package_path = match package_prefixes.get(package.name.as_str()) {
             // Any package prefix should be absolute and therefore always applied
             Some(prefix) => PathBuf::from(prefix).join(package_path_diff),
             // If no package prefix is present, attempt to apply the workspace prefix
@@ -315,7 +435,8 @@ pub struct SingleBuildFileRenderContext {
     /// See crate::config::Config.supported_platform_triples.
     pub(crate) supported_platform_triples: Arc<BTreeSet<TargetTriple>>,
 
-    /// See Context::conditions.
+    /// See Context::conditions. Resolved from the crate when left out.
+    #[serde(default)]
     pub(crate) platform_conditions: Arc<BTreeMap<String, BTreeSet<TargetTriple>>>,
 
     /// The CrateContext for the crate being rendered.
@@ -325,22 +446,25 @@ pub struct SingleBuildFileRenderContext {
 #[cfg(test)]
 mod test {
     use super::*;
+
     use camino::Utf8Path;
     use semver::Version;
 
-    use crate::config::Config;
+    use crate::config::{
+        AliasRule, AnnotationScope, Config, CrateAnnotations, CrateNameAndVersionReq,
+    };
+    use crate::context::crate_context::CrateContext;
 
     fn mock_context_common() -> Context {
         let annotations = Annotations::new(
             crate::test::metadata::common(),
             &None,
             crate::test::lockfile::common(),
-            Config::default(),
             Utf8Path::new("/tmp/bazelworkspace"),
         )
         .unwrap();
 
-        Context::new(annotations, false).unwrap()
+        Context::new(annotations, &BTreeSet::new()).unwrap()
     }
 
     fn mock_context_aliases() -> Context {
@@ -348,12 +472,11 @@ mod test {
             crate::test::metadata::alias(),
             &None,
             crate::test::lockfile::alias(),
-            Config::default(),
             Utf8Path::new("/tmp/bazelworkspace"),
         )
         .unwrap();
 
-        Context::new(annotations, false).unwrap()
+        Context::new(annotations, &BTreeSet::new()).unwrap()
     }
 
     fn mock_context_workspace_build_scripts_deps() -> Context {
@@ -361,15 +484,17 @@ mod test {
             crate::test::metadata::workspace_build_scripts_deps(),
             &None,
             crate::test::lockfile::workspace_build_scripts_deps(),
-            Config {
-                generate_build_scripts: true,
-                ..Config::default()
-            },
             Utf8Path::new("/tmp/bazelworkspace"),
         )
         .unwrap();
 
-        Context::new(annotations, false).unwrap()
+        Context::new(annotations, &BTreeSet::new())
+            .unwrap()
+            .for_rendering(&Config {
+                generate_build_scripts: true,
+                ..Config::default()
+            })
+            .unwrap()
     }
 
     #[test]
@@ -428,15 +553,311 @@ mod test {
     }
 
     #[test]
+    fn detect_unused_annotation() {
+        let annotations = Annotations::new(
+            crate::test::metadata::no_deps(),
+            &None,
+            crate::test::lockfile::no_deps(),
+            Utf8Path::new("/tmp/bazelworkspace"),
+        )
+        .unwrap();
+        let context = Context::new(annotations, &BTreeSet::new()).unwrap();
+
+        // Create a config with some random annotation
+        let mut config = Config::default();
+        let mock_crate =
+            CrateNameAndVersionReq::new("mock-crate".to_owned(), "0.1.0".parse().unwrap());
+        config.annotations.push(ScopedAnnotations::module(
+            mock_crate.clone(),
+            CrateAnnotations::default(),
+        ));
+
+        // Rendering reports it; whether that is an error is the caller's to decide.
+        let context = context.for_rendering(&config).unwrap();
+        assert_eq!(
+            context.unused_annotations(&config),
+            BTreeSet::from([mock_crate])
+        );
+    }
+
+    fn bitflags_annotation(
+        scope: AnnotationScope,
+        annotations: CrateAnnotations,
+    ) -> ScopedAnnotations {
+        ScopedAnnotations {
+            id: CrateNameAndVersionReq::new("bitflags".to_owned(), "*".parse().unwrap()),
+            scope,
+            annotations,
+        }
+    }
+
+    fn alias_rule(rule: AliasRule) -> CrateAnnotations {
+        CrateAnnotations {
+            alias_rule: Some(rule),
+            ..CrateAnnotations::default()
+        }
+    }
+
+    fn rustc_env(key: &str, value: &str) -> CrateAnnotations {
+        CrateAnnotations {
+            rustc_env: Some(Select::from_value(BTreeMap::from([(
+                key.to_owned(),
+                value.to_owned(),
+            )]))),
+            ..CrateAnnotations::default()
+        }
+    }
+
+    fn rendered_bitflags(annotations: Vec<ScopedAnnotations>) -> Result<CrateContext> {
+        let config = Config {
+            annotations,
+            ..Config::default()
+        };
+        let context = mock_context_common().for_rendering(&config)?;
+        Ok(context.crates[&CrateId::new("bitflags".to_owned(), Version::new(1, 3, 2))].clone())
+    }
+
+    /// In a dependency's repository the root's annotation wins a field over
+    /// the dependency's own, whose annotation naming the repository wins over
+    /// its unscoped one; in the root's own repository the annotation naming it
+    /// wins over the root's unscoped one. Order of arrival does not matter and
+    /// lists union across scopes.
+    #[test]
+    fn scopes_rank_by_precedence() {
+        let bitflags = rendered_bitflags(vec![
+            bitflags_annotation(AnnotationScope::Module, alias_rule(AliasRule::Fastbuild)),
+            bitflags_annotation(AnnotationScope::Override, alias_rule(AliasRule::Dbg)),
+            bitflags_annotation(AnnotationScope::Repository, alias_rule(AliasRule::Opt)),
+            bitflags_annotation(AnnotationScope::Module, rustc_env("KEY", "module")),
+            bitflags_annotation(AnnotationScope::Override, rustc_env("KEY", "root")),
+            bitflags_annotation(AnnotationScope::Module, rustc_env("MODULE", "module")),
+        ])
+        .unwrap();
+        assert_eq!(bitflags.alias_rule, Some(AliasRule::Dbg));
+        assert_eq!(
+            bitflags.common_attrs.rustc_env,
+            Select::from_value(BTreeMap::from([
+                ("KEY".to_owned(), "root".to_owned()),
+                ("MODULE".to_owned(), "module".to_owned()),
+            ]))
+        );
+
+        let bitflags = rendered_bitflags(vec![
+            bitflags_annotation(AnnotationScope::Root, alias_rule(AliasRule::Fastbuild)),
+            bitflags_annotation(AnnotationScope::Repository, alias_rule(AliasRule::Opt)),
+        ])
+        .unwrap();
+        assert_eq!(bitflags.alias_rule, Some(AliasRule::Opt));
+    }
+
+    /// An annotation matching nothing in one repository is reported for every
+    /// scope, since any scope may span repositories, and never fails rendering.
+    #[test]
+    fn unused_annotations_are_reported_not_fatal() {
+        let unmatched = |scope| ScopedAnnotations {
+            id: CrateNameAndVersionReq::new("mock-crate".to_owned(), "*".parse().unwrap()),
+            scope,
+            annotations: alias_rule(AliasRule::Opt),
+        };
+        let config = Config {
+            annotations: vec![
+                unmatched(AnnotationScope::Override),
+                unmatched(AnnotationScope::Module),
+                bitflags_annotation(AnnotationScope::Root, alias_rule(AliasRule::Opt)),
+            ],
+            ..Config::default()
+        };
+        let context = mock_context_common().for_rendering(&config).unwrap();
+        assert_eq!(
+            context.unused_annotations(&config),
+            BTreeSet::from([CrateNameAndVersionReq::new(
+                "mock-crate".to_owned(),
+                "*".parse().unwrap()
+            )])
+        );
+    }
+
+    /// The crate author's `[package.metadata.bazel]` fills in what the workspace's
+    /// annotation leaves unset, and nothing more.
+    #[test]
+    fn defaults_from_package_metadata() {
+        let crate_id = CrateId::new(
+            "has_package_metadata".to_owned(),
+            semver::Version::new(0, 0, 0),
+        );
+        let rustc_env = Select::from_value(BTreeMap::from([(
+            "BAR".to_owned(),
+            "bar is set".to_owned(),
+        )]));
+
+        let mut config = Config::default();
+        config.annotations.push(ScopedAnnotations::module(
+            CrateNameAndVersionReq::new(
+                "has_package_metadata".to_owned(),
+                "0.0.0".parse().unwrap(),
+            ),
+            CrateAnnotations {
+                rustc_env: Some(rustc_env.clone()),
+                ..CrateAnnotations::default()
+            },
+        ));
+
+        let annotations = Annotations::new(
+            crate::test::metadata::has_package_metadata(),
+            &None,
+            crate::test::lockfile::has_package_metadata(),
+            Utf8Path::new("/tmp/bazelworkspace"),
+        )
+        .unwrap();
+        let context = Context::new(annotations, &BTreeSet::new()).unwrap();
+
+        // The lockfile context carries the crate's metadata, not its effects.
+        assert!(context.crates[&crate_id].package_metadata.is_some());
+        assert!(context.crates[&crate_id]
+            .additive_build_file_content
+            .is_none());
+
+        let rendered = context.for_rendering(&config).unwrap();
+        let krate = &rendered.crates[&crate_id];
+
+        // This comes from has_package_metadata's [package.metadata.bazel].
+        assert_eq!(
+            krate.additive_build_file_content.as_deref(),
+            Some("genrule(**kwargs)\n")
+        );
+        // The package metadata defines a default rustc_env containing FOO, but it
+        // is superseded by the rustc_env annotation containing only BAR. These
+        // dictionaries are intentionally not merged together.
+        assert_eq!(krate.common_attrs.rustc_env, rustc_env);
+    }
+
+    #[test]
     fn serialization() {
         let context = mock_context_aliases();
 
-        // Serialize and deserialize the context object
-        let json_text = serde_json::to_string(&context).unwrap();
-        let deserialized_context: Context = serde_json::from_str(&json_text).unwrap();
+        // A lockfile holds the context without what follows from it; loading
+        // it rebuilds that, and `for_rendering` the conditions and binary crates.
+        let mut written = context.clone();
+        written.strip_derived();
+        let json_text = serde_json::to_string(&written).unwrap();
+        let mut reloaded: Context = serde_json::from_str(&json_text).unwrap();
+        reloaded.restore_derived();
+        let expected = Context {
+            conditions: BTreeMap::new(),
+            binary_crates: BTreeSet::new(),
+            ..context
+        };
+        assert_eq!(expected, reloaded);
+    }
 
-        // The data should be identical
-        assert_eq!(context, deserialized_context);
+    #[test]
+    fn lockfiles_omit_derived_data() {
+        let mut context = mock_context_aliases();
+        context.strip_derived();
+        let written = serde_json::to_value(&context).unwrap();
+        assert!(!written.as_object().unwrap().contains_key("conditions"));
+        assert!(!written.as_object().unwrap().contains_key("binary_crates"));
+        for krate in written["crates"].as_object().unwrap().values() {
+            let krate = krate.as_object().unwrap();
+            assert!(!krate.contains_key("library_target_name"));
+            assert!(!krate.contains_key("license_ids"));
+        }
+    }
+
+    /// A registry crate's repository finds its license file and project URL
+    /// again when the crate is fetched, so `strip_fetched` drops them; a crate
+    /// from elsewhere keeps its license file, and its URL when its package
+    /// values are not recorded.
+    #[test]
+    fn strip_fetched_drops_what_a_repository_finds() {
+        use crate::metadata::SourceAnnotation;
+        use crate::package_env::PackageEnv;
+
+        let mut context = mock_context_aliases();
+        let ids: Vec<_> = context.crates.keys().cloned().collect();
+        assert!(ids.len() >= 3, "{ids:?}");
+        let git = || SourceAnnotation::Git {
+            remote: "https://example.com/repo.git".to_owned(),
+            commitish: crate::config::Commitish::Rev("abc".to_owned()),
+            shallow_since: None,
+            strip_prefix: None,
+            patch_args: None,
+            patch_tool: None,
+            patches: None,
+        };
+        for (index, id) in ids.iter().enumerate() {
+            let krate = context.crates.get_mut(id).unwrap();
+            krate.license_file = Some("LICENSE".to_owned());
+            krate.package_url = Some("https://example.com".to_owned());
+            match index {
+                0 => {
+                    krate.repository = Some(SourceAnnotation::Http {
+                        url: "https://example.com/crate".to_owned(),
+                        sha256: None,
+                        patch_args: None,
+                        patch_tool: None,
+                        patches: None,
+                    });
+                }
+                1 => {
+                    krate.repository = Some(git());
+                    krate.package_env = Some(PackageEnv::default());
+                }
+                _ => {
+                    krate.repository = Some(git());
+                    krate.package_env = None;
+                }
+            }
+        }
+
+        context.strip_fetched();
+        let fields = |index: usize| {
+            let krate = &context.crates[&ids[index]];
+            (krate.license_file.is_some(), krate.package_url.is_some())
+        };
+        assert_eq!(fields(0), (false, false), "a registry crate");
+        assert_eq!(fields(1), (true, false), "a git crate with recorded values");
+        assert_eq!(fields(2), (true, true), "a git crate without");
+    }
+
+    /// A written lockfile names a crate once, in the key of its entry, and
+    /// reads back as the context it was written from.
+    #[test]
+    fn lockfiles_name_crates_by_key_alone() {
+        let context = mock_context_aliases();
+        let (_, dir) = crate::test::test_tempdir("lockfiles_name_crates_by_key_alone");
+        let path = dir.join("cargo-bazel-lock.json");
+        crate::lockfile::write_lockfile(context.clone(), &path, false).unwrap();
+
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let crates = written["crates"].as_object().unwrap();
+        assert!(!crates.is_empty());
+        for (id, krate) in crates {
+            let krate = krate.as_object().unwrap();
+            assert!(!krate.contains_key("name"), "{id}");
+            assert!(!krate.contains_key("version"), "{id}");
+        }
+
+        // `conditions` and `binary_crates` are rebuilt when rendering.
+        assert_eq!(
+            Context::try_from_path(&path).unwrap().crates,
+            context.crates
+        );
+    }
+
+    #[test]
+    fn label_injection_keeps_derived_data() {
+        let context = mock_context_aliases();
+        let mapping = LabelInjectionMapping::from([(
+            "@@does_not_matter+".to_owned(),
+            "@does_not_matter".to_owned(),
+        )]);
+        let rewritten = context
+            .clone()
+            .apply_label_injection_mapping(&mapping)
+            .unwrap();
+        assert_eq!(rewritten, context);
     }
 
     // Older cargo-bazel versions wrote every crate with the fully expanded

@@ -3,7 +3,8 @@ use serde::Serialize;
 use serde_starlark::{FunctionCall, MULTILINE, ONELINE};
 
 use super::{
-    Data, ExportsFiles, License, Load, Package, PackageInfo, RustBinary, RustLibrary, RustProcMacro,
+    Data, ExportsFiles, License, LicenseText, Load, Package, PackageMetadata, RustBinary,
+    RustLibrary, RustProcMacro,
 };
 
 // For structs that contain #[serde(flatten)], a quirk of how Serde processes
@@ -88,19 +89,26 @@ impl Serialize for Package {
     }
 }
 
-impl Serialize for PackageInfo {
+impl Serialize for PackageMetadata {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
-        let mut call = serializer.serialize_struct("package_info", MULTILINE)?;
+        let mut call = serializer.serialize_struct("package_metadata", MULTILINE)?;
         call.serialize_field("name", &self.name)?;
-        call.serialize_field("package_name", &self.package_name)?;
-        call.serialize_field("package_version", &self.package_version)?;
-        call.serialize_field("package_url", &self.package_url)?;
+        call.serialize_field("purl", &self.purl)?;
+        if !self.attributes.is_empty() {
+            call.serialize_field("attributes", &self.attributes)?;
+        }
         call.end()
     }
 }
+
+/// The name a BUILD file loads from the `.bzl` file a crate's repository wrote
+/// when it was fetched, as a bare identifier.
+#[derive(Serialize)]
+#[serde(rename = "LICENSE_FILE")]
+struct FetchedLicenseFile;
 
 impl Serialize for License {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -109,9 +117,11 @@ impl Serialize for License {
     {
         let mut call = serializer.serialize_struct("license", MULTILINE)?;
         call.serialize_field("name", &self.name)?;
-        call.serialize_field("license_kinds", &self.license_kinds)?;
-        if !self.license_text.is_empty() {
-            call.serialize_field("license_text", &self.license_text)?;
+        call.serialize_field("kind", &self.kind)?;
+        match &self.text {
+            LicenseText::Label(label) if label.is_empty() => {}
+            LicenseText::Label(label) => call.serialize_field("text", label)?,
+            LicenseText::Fetched => call.serialize_field("text", &FetchedLicenseFile)?,
         }
         call.end()
     }

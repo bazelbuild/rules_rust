@@ -14,6 +14,7 @@
 
 """Rules for generating documentation with `rustdoc` for Bazel built crates"""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("//rust/private:common.bzl", "rust_common")
 load("//rust/private:pic_utils.bzl", "should_use_pic")
@@ -125,6 +126,7 @@ def rustdoc_compile_action(
         deps = crate_info.deps.to_list(),
         proc_macro_deps = crate_info.proc_macro_deps.to_list(),
         aliases = crate_info.aliases,
+        toolchain = rust_toolchain,
     )
 
     compile_inputs, out_dir, build_env_files, build_flags_files, linkstamp_outs, ambiguous_libs = collect_inputs(
@@ -139,7 +141,7 @@ def rustdoc_compile_action(
         dep_info = dep_info,
         build_info = build_info,
         lint_files = lint_files,
-        force_depend_on_objects = force_depend_on_objects,
+        depend_on_metadata = False if force_depend_on_objects else None,
         sysroot_files = rustdoc_toolchain.all_files,
         include_linker_inputs = is_test or force_depend_on_objects,
         include_link_flags = False,
@@ -213,9 +215,12 @@ def rustdoc_compile_action(
         attr = ctx.attr,
         file = ctx.file,
         toolchain = rust_toolchain,
-        tool_path = rustdoc_toolchain.rustdoc.short_path if is_test else rustdoc_toolchain.rustdoc.path,
+        # Legacy doctests run rustdoc from runfiles, so the launcher needs the
+        # short path. Build actions take the `File` so path mapping can rewrite it.
+        tool_file = None if is_test else rustdoc_toolchain.rustdoc,
+        tool_path = rustdoc_toolchain.rustdoc.short_path if is_test else None,
         sysroot_anchor = rustdoc_toolchain.sysroot_anchor,
-        tool_flags = rustdoc_toolchain.extra_rustdoc_flags,
+        tool_flags = rustdoc_toolchain.extra_rustdoc_flags + ctx.attr._rustdoc_flag[BuildSettingInfo].value,
         cc_toolchain = cc_toolchain,
         feature_configuration = feature_configuration,
         crate_info = rustdoc_crate_info,
@@ -231,7 +236,7 @@ def rustdoc_compile_action(
         remap_path_prefix = None,
         add_flags_for_binary = True,
         include_link_flags = False,
-        force_depend_on_objects = force_depend_on_objects,
+        depend_on_metadata = False if force_depend_on_objects else None,
         skip_expanding_rustc_env = True,
     )
 
@@ -257,14 +262,13 @@ def rustdoc_compile_action(
         static_runtime_libs = static_runtime_libs,
     )
 
-def _zip_action(ctx, input_dir, output_zip, crate_label):
+def _zip_action(ctx, input_dir, output_zip):
     """Creates an archive of the generated documentation from `rustdoc`
 
     Args:
         ctx (ctx): The `rust_doc` rule's context object
         input_dir (File): A directory containing the outputs from rustdoc
         output_zip (File): The location of the output archive containing generated documentation
-        crate_label (Label): The label of the crate docs are being generated for.
     """
     args = ctx.actions.args()
     args.add(ctx.executable._zipper)
@@ -277,7 +281,7 @@ def _zip_action(ctx, input_dir, output_zip, crate_label):
         outputs = [output_zip],
         arguments = [args],
         mnemonic = "RustdocZip",
-        progress_message = "Creating RustdocZip for {}".format(crate_label),
+        progress_message = "Creating RustdocZip for %{label}",
         tools = [ctx.executable._zipper],
     )
 
@@ -340,7 +344,7 @@ def _rust_doc_impl(ctx):
 
     ctx.actions.run(
         mnemonic = "Rustdoc",
-        progress_message = "Generating Rustdoc for {}".format(crate.label),
+        progress_message = "Generating Rustdoc for %{label}",
         outputs = [output_dir],
         executable = action.executable,
         inputs = action.inputs,
@@ -351,7 +355,7 @@ def _rust_doc_impl(ctx):
     )
 
     # This rule does nothing without a single-file output, though the directory should've sufficed.
-    _zip_action(ctx, output_dir, ctx.outputs.rust_doc_zip, crate.label)
+    _zip_action(ctx, output_dir, ctx.outputs.rust_doc_zip)
 
     return [
         DefaultInfo(
@@ -446,7 +450,7 @@ rust_doc = rule(
                 These strings are subject to Make variable expansion for predefined
                 source/output path variables like `$location`, `$execpath`, and
                 `$rootpath`. This expansion is useful if you wish to pass a generated
-                file of arguments to rustc: `@$(location //package:target)`.
+                file of arguments to rustc: `@$(execpath //package:target)`.
             """),
         ),
         "_dir_zipper": attr.label(
@@ -464,6 +468,9 @@ rust_doc = rule(
             executable = True,
             allow_single_file = True,
             cfg = "exec",
+        ),
+        "_rustdoc_flag": attr.label(
+            default = Label("//rust/settings:rustdoc_flag"),
         ),
         "_zipper": attr.label(
             doc = "A Bazel provided tool for creating archives",

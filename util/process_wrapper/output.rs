@@ -22,6 +22,8 @@ use std::io::{self, prelude::*};
 /// if Terminate is returned, process_output returns immediately.
 /// Terminate is used to stop processing when we see an emit metadata
 /// message.
+// The bootstrap build forwards every line and never skips or terminates.
+#[cfg_attr(bootstrap, allow(dead_code))]
 #[derive(Debug)]
 pub(crate) enum LineOutput {
     Message(String),
@@ -36,7 +38,7 @@ pub(crate) enum ProcessError {
 }
 
 impl fmt::Display for ProcessError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::IO(e) => write!(f, "{}", e),
             Self::Process(p) => write!(f, "{}", p),

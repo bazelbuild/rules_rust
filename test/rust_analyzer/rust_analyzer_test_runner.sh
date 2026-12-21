@@ -43,6 +43,9 @@ rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 use_repo(rust, "rust_toolchains")
 register_toolchains("@rust_toolchains//:all")
 
+# Toolchains a test directory defines, such as \`toolchain_dep_test\`.
+register_toolchains("//:all")
+
 rust_analyzer_test = use_extension("//test/rust_analyzer/3rdparty:extensions.bzl", "rust_analyzer_test", dev_dependency = True)
 use_repo(
     rust_analyzer_test,
@@ -148,6 +151,10 @@ function run_test_suite() {
             test_arg="//mylib_test"
         elif [[ "${test_dir}" = "merging_crates_test" ]]; then
             test_arg="//mylib_test"
+        elif [[ "$(basename "${test_dir}")" = "toolchain_dep_test" ]]; then
+            # Only `mylib`, so the crate its toolchain provides is not a
+            # target the generator was asked for.
+            test_arg="//:mylib"
         else
             test_arg=""
         fi

@@ -7,7 +7,7 @@ genrule(
         ":Cargo.lock",
     ],
     outs = ["diff.txt"],
-    cmd = "diff -u $(location :Cargo.bazel.lock) $(location :Cargo.lock) > $@ || true",
+    cmd = "diff -u $(execpath :Cargo.bazel.lock) $(execpath :Cargo.lock) > $@ || true",
 )
 
 INTERNAL_DEPENDENCY_DIFF_REMOVED_FROM_CARGO_BAZEL_LOCKFILE = """+name = "num_printer"
