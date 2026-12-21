@@ -109,11 +109,15 @@ symlinks under a nested package root.
 as `--sysroot` since #2223 and done so by default since #2277. Companion
 toolchains derive theirs from it with `derive_sysroot`.
 
-One tool is copied into the tree rather than symlinked. On macOS
+Two tools are copied into the tree rather than symlinked. On macOS
 `rust-objcopy` loads `libLLVM.dylib` from `lib/rustlib/<host>/lib`, which only
 the `llvm-tools` component fills, while the `rustc` component has the library
 in `lib/`. A copy of the tool has its real file in the generated tree, so the
 library can be placed beside it there. See `install_sysroot_bin`.
+
+`rust-lld` is the other one. From Rust 1.98.0 it loads `libLLVM.dylib` too,
+and until 1.100.0 it only looked in that same directory. Later releases also
+look in `lib/`, and the copy does them no harm.
 """
 
 load("@bazel_features//:features.bzl", "bazel_features")
