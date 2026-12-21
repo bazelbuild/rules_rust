@@ -12,6 +12,8 @@ load("//rust/private:sysroot.bzl", "EXPAND_TEMPLATE_KEEPS_BYTES", "install_sysro
 
 _TRIPLE = "aarch64-apple-darwin"
 _RUST_OBJCOPY = "lib/rustlib/{}/bin/rust-objcopy".format(_TRIPLE)
+_RUST_LLD = "lib/rustlib/{}/bin/rust-lld".format(_TRIPLE)
+_LLD_WRAPPER = "lib/rustlib/{}/bin/gcc-ld/wasm-ld".format(_TRIPLE)
 _LLVM_BESIDE_RUST_OBJCOPY = "lib/rustlib/{}/lib/libLLVM.dylib".format(_TRIPLE)
 
 def _all_bytes_impl(ctx):
@@ -215,7 +217,122 @@ def _rust_objcopy_with_llvm_tools_test(name):
         target = ":" + name + "_toolchain",
     )
 
-def _define_toolchain(name, **kwargs):
+def _rust_lld_beside_llvm_test_impl(env, target):
+    mnemonics = _mnemonics_by_sysroot_path(target)
+
+    # `rust-lld` loads the library from the same directory `rust-objcopy`
+    # does, so it is a real file in the sysroot as well.
+    _expect_symlinked(env, mnemonics, _LLVM_BESIDE_RUST_OBJCOPY)
+    if EXPAND_TEMPLATE_KEEPS_BYTES:
+        _expect_copied(env, mnemonics, _RUST_LLD)
+    else:
+        _expect_symlinked(env, mnemonics, _RUST_LLD)
+
+    # The wrappers run the `rust-lld` one directory up and load no library.
+    _expect_symlinked(env, mnemonics, _LLD_WRAPPER)
+
+def _rust_lld_beside_llvm_test(name):
+    _define_toolchain(
+        name = name + "_toolchain",
+        linker = ":mock_linker",
+        rustc_lib = ":rustc_lib_with_llvm",
+    )
+    analysis_test(
+        name = name,
+        impl = _rust_lld_beside_llvm_test_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _rust_lld_without_rust_objcopy_test_impl(env, target):
+    mnemonics = _mnemonics_by_sysroot_path(target)
+
+    # The library is placed for `rust-lld` whether or not the release has a
+    # `rust-objcopy`.
+    _expect_missing(env, mnemonics, _RUST_OBJCOPY)
+    _expect_symlinked(env, mnemonics, _LLVM_BESIDE_RUST_OBJCOPY)
+    if EXPAND_TEMPLATE_KEEPS_BYTES:
+        _expect_copied(env, mnemonics, _RUST_LLD)
+    else:
+        _expect_symlinked(env, mnemonics, _RUST_LLD)
+
+def _rust_lld_without_rust_objcopy_test(name):
+    _define_toolchain(
+        name = name + "_toolchain",
+        linker = ":mock_linker",
+        rust_objcopy = None,
+        rustc_lib = ":rustc_lib_with_llvm",
+    )
+    analysis_test(
+        name = name,
+        impl = _rust_lld_without_rust_objcopy_test_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _rust_lld_without_llvm_test_impl(env, target):
+    mnemonics = _mnemonics_by_sysroot_path(target)
+
+    # Nothing to place beside the tool, so it stays a symlink.
+    _expect_symlinked(env, mnemonics, _RUST_LLD)
+    _expect_missing(env, mnemonics, _LLVM_BESIDE_RUST_OBJCOPY)
+
+def _rust_lld_without_llvm_test(name):
+    _define_toolchain(
+        name = name + "_toolchain",
+        linker = ":mock_linker",
+        rustc_lib = ":rustc_lib_without_llvm",
+    )
+    analysis_test(
+        name = name,
+        impl = _rust_lld_without_llvm_test_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _rust_lld_with_llvm_tools_test_impl(env, target):
+    mnemonics = _mnemonics_by_sysroot_path(target)
+
+    # As for `rust-objcopy`, `llvm-tools` has the library at the same path
+    # and only one of the two can be declared.
+    _expect_symlinked(env, mnemonics, _LLVM_BESIDE_RUST_OBJCOPY)
+    if EXPAND_TEMPLATE_KEEPS_BYTES:
+        _expect_copied(env, mnemonics, _RUST_LLD)
+    else:
+        _expect_symlinked(env, mnemonics, _RUST_LLD)
+
+def _rust_lld_with_llvm_tools_test(name):
+    _define_toolchain(
+        name = name + "_toolchain",
+        linker = ":mock_linker",
+        llvm_tools = ":llvm_tools",
+        rustc_lib = ":rustc_lib_with_llvm",
+    )
+    analysis_test(
+        name = name,
+        impl = _rust_lld_with_llvm_tools_test_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _linker_outside_rustlib_test_impl(env, target):
+    mnemonics = _mnemonics_by_sysroot_path(target)
+
+    # A linker that is not part of a Rust distribution lands in `bin` and
+    # has nothing to do with `libLLVM`.
+    _expect_symlinked(env, mnemonics, "bin/mock_ld")
+    _expect_missing(env, mnemonics, _LLVM_BESIDE_RUST_OBJCOPY)
+
+def _linker_outside_rustlib_test(name):
+    _define_toolchain(
+        name = name + "_toolchain",
+        linker = ":mock_ld",
+        rust_objcopy = None,
+        rustc_lib = ":rustc_lib_with_llvm",
+    )
+    analysis_test(
+        name = name,
+        impl = _linker_outside_rustlib_test_impl,
+        target = ":" + name + "_toolchain",
+    )
+
+def _define_toolchain(name, rust_objcopy = ":mock_rust_objcopy", **kwargs):
     util.helper_target(
         rust_toolchain,
         name = name,
@@ -223,7 +340,7 @@ def _define_toolchain(name, **kwargs):
         dylib_ext = ".dylib",
         exec_triple = _TRIPLE,
         rust_doc = ":mock_rustdoc",
-        rust_objcopy = ":mock_rust_objcopy",
+        rust_objcopy = rust_objcopy,
         rust_std = ":std_libs",
         rustc = ":mock_rustc",
         staticlib_ext = ".a",
@@ -245,6 +362,9 @@ def _define_shared_targets():
     _define_mock_file("mock_rustc", "bin/rustc")
     _define_mock_file("mock_rustdoc", "bin/rustdoc")
     _define_mock_file("mock_rust_objcopy", _RUST_OBJCOPY)
+    _define_mock_file("mock_rust_lld", _RUST_LLD)
+    _define_mock_file("mock_lld_wrapper", _LLD_WRAPPER)
+    _define_mock_file("mock_ld", "mock_ld")
     _define_mock_file("mock_rustc_driver", "lib/librustc_driver.dylib")
     _define_mock_file("mock_llvm", "lib/libLLVM.dylib")
     _define_mock_file("mock_llvm_tools_llvm", _LLVM_BESIDE_RUST_OBJCOPY)
@@ -267,6 +387,14 @@ def _define_shared_targets():
         native.filegroup,
         name = "rustc_lib_without_llvm",
         srcs = [":mock_rustc_driver"],
+    )
+
+    # The shape of the `rust-lld` target of a downloaded toolchain.
+    util.helper_target(
+        native.filegroup,
+        name = "mock_linker",
+        srcs = [":mock_rust_lld"],
+        data = [":mock_lld_wrapper"],
     )
     util.helper_target(
         native.filegroup,
@@ -340,5 +468,10 @@ def sysroot_bin_test_suite(name):
             _rust_objcopy_beside_llvm_test,
             _rust_objcopy_without_llvm_test,
             _rust_objcopy_with_llvm_tools_test,
+            _rust_lld_beside_llvm_test,
+            _rust_lld_without_rust_objcopy_test,
+            _rust_lld_without_llvm_test,
+            _rust_lld_with_llvm_tools_test,
+            _linker_outside_rustlib_test,
         ],
     )

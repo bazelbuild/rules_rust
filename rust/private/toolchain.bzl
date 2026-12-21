@@ -134,6 +134,51 @@ def _resolve_link_std_dylib(ctx):
            enabled and \
            ctx.attr.rust_std[rust_common.stdlib_info].std_dylib != None
 
+def _rustc_llvm_dylibs(rustc_lib, tool_directory):
+    """Find the `libLLVM.dylib` a tool in `lib/rustlib/<host>/bin` needs beside it.
+
+    Args:
+        rustc_lib (Target): A collection of Files containing dependencies of `rustc`.
+        tool_directory (str): The directory of the tool, relative to the sysroot.
+
+    Returns:
+        list[File]: The `libLLVM` dylibs in the `lib` of the `rustc` component.
+            Empty for a tool that is not in a `bin` under `lib/rustlib`.
+    """
+    if not rustc_lib or not tool_directory.startswith("lib/rustlib/") or not tool_directory.endswith("/bin"):
+        return []
+    return [
+        file
+        for file in rustc_lib.files.to_list()
+        if file.basename.startswith("libLLVM") and
+           distribution_relative_path(file, rustc_lib) == "lib/{}".format(file.basename) and
+           file.basename.endswith(".dylib")
+    ]
+
+def _symlink_llvm_dylibs_beside(ctx, name, tool_directory, llvm_dylibs, declared):
+    """Symlink `libLLVM` dylibs into the `lib` next to a tool's `bin` directory.
+
+    Args:
+        ctx (ctx): A context object from a `rust_toolchain` rule.
+        name (str): The name of the sysroot directory.
+        tool_directory (str): The directory of the tool, relative to the sysroot.
+        llvm_dylibs (list[File]): The result of `_rustc_llvm_dylibs`.
+        declared (dict): Relative paths already placed in the tree, updated in place.
+
+    Returns:
+        list[File]: The symlinks created. A path that is already in the tree is left alone.
+    """
+    symlinks = []
+    for llvm_dylib in llvm_dylibs:
+        path = "{}/lib/{}".format(tool_directory[:-len("/bin")], llvm_dylib.basename)
+        if path in declared:
+            continue
+        declared[path] = llvm_dylib
+        symlink = ctx.actions.declare_file("{}/{}".format(name, path))
+        ctx.actions.symlink(output = symlink, target_file = llvm_dylib)
+        symlinks.append(symlink)
+    return symlinks
+
 def _generate_sysroot(
         ctx,
         rustc,
@@ -235,7 +280,22 @@ def _generate_sysroot(
             idx = linker_bin.dirname.find("/lib/rustlib/")
             dest = linker_bin.dirname[idx + 1:]
 
-        sysroot_linker = install_sysroot_bin(ctx = ctx, name = name, directory = dest, target = linker_bin)
+        # On macOS the `rust-lld` of Rust 1.98.0 through 1.99.x loads
+        # `libLLVM.dylib` the way `rust-objcopy` does, see below.
+        llvm_dylibs = _rustc_llvm_dylibs(rustc_lib, dest)
+        sysroot_linker = install_sysroot_bin(
+            ctx = ctx,
+            name = name,
+            directory = dest,
+            target = linker_bin,
+            copy = bool(llvm_dylibs),
+            symlink_fallback = True,
+        )
+        direct_files.extend(_symlink_llvm_dylibs_beside(ctx, name, dest, llvm_dylibs, declared))
+
+        # The runfiles of a linker can hold the linker itself, and its path
+        # is taken.
+        declared["{}/{}".format(dest, linker_bin.basename)] = linker_bin
         sysroot_linker_files = symlink_sysroot_tree(ctx = ctx, name = name, target = linker, target_files = linker[DefaultInfo].default_runfiles.files, declared = declared)
         direct_files.append(sysroot_linker)
         transitive_file_sets.append(sysroot_linker_files)
@@ -254,15 +314,7 @@ def _generate_sysroot(
         # directory next to its `bin` directory, where only the `llvm-tools`
         # component has it. The `rustc` component has the same library in
         # `lib`, so that one is placed beside a copy of the tool.
-        llvm_dylibs = []
-        if rustc_lib and dest.endswith("/bin"):
-            llvm_dylibs = [
-                file
-                for file in rustc_lib.files.to_list()
-                if file.basename.startswith("libLLVM") and
-                   distribution_relative_path(file, rustc_lib) == "lib/{}".format(file.basename) and
-                   file.basename.endswith(".dylib")
-            ]
+        llvm_dylibs = _rustc_llvm_dylibs(rustc_lib, dest)
 
         # A Bazel that cannot copy a binary keeps the symlink, and rustc
         # warns that it could not strip.
@@ -274,14 +326,7 @@ def _generate_sysroot(
             copy = bool(llvm_dylibs),
             symlink_fallback = True,
         )
-        for llvm_dylib in llvm_dylibs:
-            llvm_dylib_path = "{}/lib/{}".format(dest[:-len("/bin")], llvm_dylib.basename)
-            if llvm_dylib_path in declared:
-                continue
-            declared[llvm_dylib_path] = llvm_dylib
-            sysroot_llvm_dylib = ctx.actions.declare_file("{}/{}".format(name, llvm_dylib_path))
-            ctx.actions.symlink(output = sysroot_llvm_dylib, target_file = llvm_dylib)
-            direct_files.append(sysroot_llvm_dylib)
+        direct_files.extend(_symlink_llvm_dylibs_beside(ctx, name, dest, llvm_dylibs, declared))
         direct_files.append(sysroot_rust_objcopy)
 
     # Llvm tools
