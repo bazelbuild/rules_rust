@@ -1,0 +1,56 @@
+{
+  "checksum": "de57ff95046d1141dfc3f74e9c482332a052e7f9f0d233a8e03eb3226121c6ce",
+  "crates": {
+    "direct-cargo-bazel-deps 0.0.1": {
+      "common_attrs": {
+        "deps": [
+          {"id": "test_data_passing_crate 0.1.0", "target": "test_data_passing_crate"}
+        ],
+        "edition": "2018"
+      },
+      "repository": null,
+      "targets": [
+        {
+          "Library": {"crate_name": "direct_cargo_bazel_deps", "crate_root": ".direct_cargo_bazel_deps.rs"}
+        }
+      ]
+    },
+    "test_data_passing_crate 0.1.0": {
+      "build_script_attrs": {},
+      "common_attrs": {
+        "edition": "2021",
+        "extra_deps": [":build_script_build"]
+      },
+      "license": "Apache-2.0",
+      "repository": {
+        "Http": {
+          "sha256": "08c67aba3a29c3dc187eaf8080107404abfaee1ae893a02c43a362343ca73286",
+          "url": "https://static.crates.io/crates/test_data_passing_crate/0.1.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {"crate_name": "test_data_passing_crate", "crate_root": "src/lib.rs"}
+        },
+        {
+          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
+        }
+      ]
+    }
+  },
+  "direct_deps": ["test_data_passing_crate 0.1.0"],
+  "direct_dev_deps": [],
+  "inputs": {
+    "cargo_bazel_version": "0.18.0",
+    "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+    "cargo_lock": "sha256:c03a20dbc57228cf8f1810a3332e4a94123380c6117da6c300c719fa308ce525",
+    "direct_packages": "sha256:78c4e481d93d86ce94e29bae58f02b728c74f4a3b1ccc4df0fd6fbc6838dd56b",
+    "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "resolution": "sha256:d136f89bcc5fb4abf9acd954b7f83ddc3c81ffb2bcf3d151c8d09abbfd4fb80e",
+    "resolver_version": "2",
+    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
+    "rustc_release": "1.100.1",
+    "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
+  },
+  "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}
+}

@@ -676,6 +676,24 @@ tasks:
     test_targets:
       - "//..."
 
+  # --- crate_annotations ---
+  cu_integ_crate_annotations_ubuntu2204:
+    name: Crate Universe - crate_annotations
+    platform: ubuntu2204
+    working_directory: crate_universe/tests/integration/crate_annotations
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+  cu_integ_crate_annotations_macos:
+    name: Crate Universe - crate_annotations
+    platform: macos_arm64
+    working_directory: crate_universe/tests/integration/crate_annotations
+    build_targets:
+      - "//..."
+    test_targets:
+      - "//..."
+
   # --- multi_package (linux + macos only, curl-sys Windows issues) ---
   cu_integ_multi_package_ubuntu2204:
     name: Crate Universe - multi_package
