@@ -1,0 +1,9 @@
+load("@patched_crates//:crates.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "unit_test",
+    srcs = ["src/lib.rs"],
+    edition = "2021",
+    deps = all_crate_deps(normal = True),
+)

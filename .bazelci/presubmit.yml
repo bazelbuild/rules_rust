@@ -694,6 +694,22 @@ tasks:
     test_targets:
       - "//..."
 
+  # --- multi_package_patch (linux + macos only) ---
+  # Runs `patch_test.sh` to confirm an unpatched build fails and a local git
+  # `[patch.crates-io]` override in `pkg_a` is hoisted to both `pkg_a` and `pkg_b`.
+  cu_integ_multi_package_patch_ubuntu2204:
+    name: Crate Universe - multi_package_patch
+    platform: ubuntu2204
+    working_directory: crate_universe/tests/integration/multi_package_patch
+    run_targets:
+      - "//:patch_test"
+  cu_integ_multi_package_patch_macos:
+    name: Crate Universe - multi_package_patch
+    platform: macos_arm64
+    working_directory: crate_universe/tests/integration/multi_package_patch
+    run_targets:
+      - "//:patch_test"
+
   # --- no_cargo_manifests ---
   cu_integ_no_cargo_manifests_ubuntu2204:
     name: Crate Universe - no_cargo_manifests
