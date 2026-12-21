@@ -675,6 +675,7 @@ def _rust_toolchain_impl(ctx):
         _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_link_inputs_in_rlib_compile_inputs = ctx.attr._incompatible_do_not_include_link_inputs_in_rlib_compile_inputs[IncompatibleFlagInfo].enabled,
         _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
+        _incompatible_do_not_propagate_proc_macro_build_infos = ctx.attr._incompatible_do_not_propagate_proc_macro_build_infos[IncompatibleFlagInfo].enabled,
         _no_std = no_std,
         _cap_lints_in_external_repositories = ctx.attr._cap_lints_in_external_repositories[BuildSettingInfo].value,
         _codegen_units = ctx.attr._codegen_units[BuildSettingInfo].value,
@@ -993,6 +994,10 @@ rust_toolchain = rule(
         "_incompatible_do_not_include_transitive_data_in_compile_inputs": attr.label(
             default = Label("//rust/settings:incompatible_do_not_include_transitive_data_in_compile_inputs"),
             doc = "Label to a boolean build setting that controls whether to include transitive data dependencies in compile inputs.",
+        ),
+        "_incompatible_do_not_propagate_proc_macro_build_infos": attr.label(
+            default = Label("//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos"),
+            doc = "Controls whether build scripts reached through proc-macros are excluded from downstream compilation.",
         ),
         "_link_std_dylib_setting": attr.label(
             default = Label("@rules_rust//rust/settings:experimental_link_std_dylib"),

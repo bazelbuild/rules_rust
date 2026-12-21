@@ -189,6 +189,7 @@ def collect_deps(
         deps,
         proc_macro_deps,
         aliases,
+        toolchain,
         extra_named_deps = None):
     """Walks through dependencies and collects the transitive dependencies.
 
@@ -196,6 +197,7 @@ def collect_deps(
         deps (list): The deps from ctx.attr.deps.
         proc_macro_deps (list): The proc_macro deps from ctx.attr.proc_macro_deps.
         aliases (dict): A dict mapping aliased targets to their actual Crate information.
+        toolchain (rust_toolchain): Controls whether proc-macro build scripts propagate.
         extra_named_deps (depset[AliasableDepInfo], optional): Extra named dependencies.
 
     Returns:
@@ -218,6 +220,7 @@ def collect_deps(
 
     direct_build_infos = []
     transitive_build_infos = []
+    transitive_proc_macro_build_infos = []
 
     direct_link_search_paths = []
     transitive_link_search_paths = []
@@ -262,14 +265,16 @@ def collect_deps(
 
             is_proc_macro = _is_proc_macro(crate_info)
 
-            # Followed through proc-macros too: rust-analyzer expands the
-            # macros of every crate of the project, a proc-macro's
-            # dependencies included.
+            # rust-analyzer needs the dylibs and generated sources of the
+            # entire project, including crates behind a proc-macro.
             if is_proc_macro:
                 direct_proc_macro_outputs.append(crate_info.output)
             dep_proc_macro_outputs = getattr(dep_info, "transitive_proc_macro_outputs", None)
             if dep_proc_macro_outputs:
                 transitive_proc_macro_outputs.append(dep_proc_macro_outputs)
+            dep_proc_macro_build_infos = getattr(dep_info, "transitive_proc_macro_build_infos", None)
+            if dep_proc_macro_build_infos:
+                transitive_proc_macro_build_infos.append(dep_proc_macro_build_infos)
 
             direct_crates.append(crate_info)
             if not is_proc_macro:
@@ -304,12 +309,13 @@ def collect_deps(
             direct_crate_outputs.append(crate_info.output)
             if not is_proc_macro:
                 transitive_crate_outputs.append(dep_info.transitive_crate_outputs)
-
-            if not is_proc_macro:
                 transitive_noncrates.append(dep_info.transitive_noncrates)
                 transitive_link_search_paths.append(dep_info.link_search_path_files)
 
-            transitive_build_infos.append(dep_info.transitive_build_infos)
+            if is_proc_macro and toolchain._incompatible_do_not_propagate_proc_macro_build_infos:
+                transitive_proc_macro_build_infos.append(dep_info.transitive_build_infos)
+            else:
+                transitive_build_infos.append(dep_info.transitive_build_infos)
 
             # If the dep is a dylib, include its own CcInfo in transitive_noncrates
             # so downstream binaries get the RPATH and runfiles for the .so
@@ -373,6 +379,7 @@ def collect_deps(
                 direct_build_infos,
                 transitive = transitive_build_infos,
             ),
+            transitive_proc_macro_build_infos = depset(transitive = transitive_proc_macro_build_infos),
             link_search_path_files = depset(
                 direct_link_search_paths,
                 transitive = transitive_link_search_paths,
@@ -2213,6 +2220,7 @@ def rustc_compile_action(
         deps = deps,
         proc_macro_deps = proc_macro_deps,
         aliases = crate_info.aliases,
+        toolchain = toolchain,
         extra_named_deps = extra_named_deps,
     )
     extra_disabled_features = [RUST_LINK_CC_FEATURE]

@@ -1290,6 +1290,11 @@ rust_proc_macro = rule(
     ] + use_cc_toolchain(mandatory = False),
     doc = dedent("""\
         Builds a Rust proc-macro crate.
+
+        Declare files the macro reads during expansion in `data`. With
+        `--@rules_rust//rust/settings:incompatible_do_not_propagate_proc_macro_build_infos`
+        enabled, include the `cargo_build_script` target in `data` if expansion
+        requires files from its `OUT_DIR`.
     """),
 )
 

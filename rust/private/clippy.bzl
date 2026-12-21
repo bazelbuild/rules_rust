@@ -174,6 +174,7 @@ def rust_clippy_action(
         deps = crate_info.deps.to_list(),
         proc_macro_deps = crate_info.proc_macro_deps.to_list(),
         aliases = crate_info.aliases,
+        toolchain = rust_toolchain,
         extra_named_deps = crate_info.extra_named_deps,
     )
 
