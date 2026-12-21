@@ -49,6 +49,21 @@ def _test_cc_config_impl(ctx):
             ] if ctx.attr.extra_include_paths else [],
         ),
         feature(
+            name = "default_link_env",
+            enabled = True,
+            env_sets = [
+                env_set(
+                    actions = ACTION_NAME_GROUPS.all_cc_link_actions,
+                    env_entries = [
+                        env_entry(
+                            key = "LIB",
+                            value = ctx.attr.extra_link_lib,
+                        ),
+                    ],
+                ),
+            ] if ctx.attr.extra_link_lib else [],
+        ),
+        feature(
             name = "default_cpp_flags",
             enabled = True,
             flag_sets = [
@@ -168,6 +183,7 @@ test_cc_config = rule(
         "extra_cc_compile_flags": attr.string_list(),
         "extra_cxx_compile_flags": attr.string_list(),
         "extra_include_paths": attr.string(default = ""),
+        "extra_link_lib": attr.string(default = ""),
         "legacy_cc_toolchain": attr.bool(default = False),
     },
     provides = [CcToolchainConfigInfo],
@@ -243,6 +259,14 @@ def _cc_args_and_env_analysis_test_impl(ctx):
                 "error: expected '{}' to be in cargo {}: '{}'".format(flag, env_var, actual_flags),
             )
 
+    ldflags = cargo_action.env["LDFLAGS"]
+    for flag in ctx.attr.expected_ldflags:
+        asserts.true(
+            env,
+            " {} ".format(flag) in " {} ".format(ldflags),
+            "error: expected '{}' to be in cargo LDFLAGS: '{}'".format(flag, ldflags),
+        )
+
     arflags = cargo_action.env["ARFLAGS"]
     asserts.equals(
         env,
@@ -271,6 +295,7 @@ cc_args_and_env_analysis_test = analysistest.make(
         "expected_cflags": attr.string_list(default = ["-Wall"]),
         "expected_cxxflags": attr.string_list(default = ["-fno-rtti"]),
         "expected_include": attr.string(default = ""),
+        "expected_ldflags": attr.string_list(),
         "legacy_cc_toolchain": attr.bool(default = False),
     },
 )
@@ -282,6 +307,7 @@ def cargo_build_script_with_extra_cc_compile_flags(
         extra_cxx_compile_flags = ["-fno-rtti"],
         extra_ar_flags = ["-x"],
         extra_include_paths = "",
+        extra_link_lib = "",
         legacy_cc_toolchain = False):
     """Produces a test cargo_build_script target that's set up to use a custom cc_toolchain with the extra_cc_compile_flags.
 
@@ -297,6 +323,7 @@ def cargo_build_script_with_extra_cc_compile_flags(
       extra_cxx_compile_flags: Extra C++-specific args for the cc_toolchain.
       extra_ar_flags: Extra archiver args for the cc_toolchain.
       extra_include_paths: INCLUDE environment variable value for the cc_toolchain.
+      extra_link_lib: LIB environment variable value for the cc_toolchain's link actions.
       legacy_cc_toolchain: Enables legacy tool_path configuration of the cc
         cc toolchain.
     """
@@ -307,6 +334,7 @@ def cargo_build_script_with_extra_cc_compile_flags(
         extra_cxx_compile_flags = extra_cxx_compile_flags,
         extra_ar_flags = extra_ar_flags,
         extra_include_paths = extra_include_paths,
+        extra_link_lib = extra_link_lib,
         legacy_cc_toolchain = legacy_cc_toolchain,
     )
     cc_toolchain(
@@ -763,6 +791,22 @@ def libpath_separated_relative_test(name):
         name = name,
         target_under_test = "%s/cargo_build_script" % name,
         expected_cflags = ["-LIBPATH", "${pwd}/test/relative/sysroot", "-LIBPATH", "/test/absolute/sysroot"],
+    )
+
+def libpath_with_spaces_test(name):
+    """Regression test: MSVC library search paths containing spaces must stay one `LDFLAGS` argument."""
+    cargo_build_script_with_extra_cc_compile_flags(
+        name = "%s/cargo_build_script" % name,
+        extra_link_lib = "C:\\Program Files\\VC\\lib;C:\\Program Files (x86)\\Kits\\um\\;C:\\kits\\ucrt",
+    )
+    cc_args_and_env_analysis_test(
+        name = name,
+        target_under_test = "%s/cargo_build_script" % name,
+        expected_ldflags = [
+            "\"-LIBPATH:C:\\Program Files\\VC\\lib\"",
+            "\"-LIBPATH:C:\\Program Files (x86)\\Kits\\um\\\\\"",
+            "-LIBPATH:C:\\kits\\ucrt",
+        ],
     )
 
 def resource_dir_relative_test(name):
