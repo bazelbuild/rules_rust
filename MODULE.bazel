@@ -205,6 +205,7 @@ use_repo(
     crate_universe_internal_dev_deps,
     "cross_rs",
     "cross_rs_host_bin",
+    "rules_rust_test_crate_archive_cargo_lock",
     "spdx_license_kinds",
 )
 
