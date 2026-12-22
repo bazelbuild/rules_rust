@@ -1,0 +1,3 @@
+load(":tools_target_select_test.bzl", "tools_target_select_test_suite")
+
+tools_target_select_test_suite(name = "tools_target_select_test_suite")
