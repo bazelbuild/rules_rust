@@ -2475,6 +2475,15 @@ def rustc_compile_action(
     if use_split_debuginfo:
         action_outputs.append(dwo_outputs)  # buildifier: disable=uninitialized
 
+    resource_set = get_rustc_resource_set(
+        toolchain,
+        compile_inputs,
+        crate_info.type == "bin" and
+        not experimental_use_cc_common_link and
+        toolchain.lto.mode in ("thin", "fat") and
+        not is_exec_configuration(ctx),
+    )
+
     if ctx.executable._process_wrapper:
         rustc_inputs = depset([ctx.version_file, ctx.info_file], transitive = [compile_inputs]) if args.uses_stamp else compile_inputs
 
@@ -2488,7 +2497,7 @@ def rustc_compile_action(
             mnemonic = "Rustc",
             progress_message = "Compiling Rust {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
-            resource_set = get_rustc_resource_set(toolchain),
+            resource_set = resource_set,
             execution_requirements = _execution_requirements(args),
         )
         if args_metadata:
@@ -2525,7 +2534,7 @@ def rustc_compile_action(
             mnemonic = "Rustc",
             progress_message = "Compiling Rust (without process_wrapper) {} %{{label}} (Rustc)".format(crate_info.type),
             toolchain = "@rules_rust//rust:toolchain_type",
-            resource_set = get_rustc_resource_set(toolchain),
+            resource_set = resource_set,
             execution_requirements = _execution_requirements(args),
         )
     else:
