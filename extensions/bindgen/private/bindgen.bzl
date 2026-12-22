@@ -368,6 +368,13 @@ def _rust_bindgen_impl(ctx):
         "--no-system-header-prefix",
         "-Xclang",
         "-D",
+        # ARM FPU and float-ABI selection (`-mfpu=`, `-mfloat-abi`) control `__ARM_PCS_VFP` and
+        # glibc `<gnu/stubs-32.h>` header selection on embedded ARM sysroots such as Yocto Poky
+        # (`--target=arm-poky-linux-gnueabi`). Both flags are ARM-only, so other targets never pass
+        # them. Keep the trailing `=` on `-mfpu=` because `-mfpu` can also be passed without an
+        # argument and should not be forwarded in that form.
+        "-mfpu=",
+        "-mfloat-abi",
     )
 
     # Flags in this tuple do not accept a parameter.
