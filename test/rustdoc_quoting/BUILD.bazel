@@ -1,0 +1,21 @@
+load("//rust:defs.bzl", "rust_doc_test", "rust_library")
+
+rust_doc_test(
+    name = "quoting_test",
+    crate = ":lib",
+    # Legacy doctests require directory runfiles on Windows (#1156).
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+rust_library(
+    name = "lib",
+    srcs = ["lib.rs"],
+    edition = "2021",
+    rustc_env = {
+        "EVEN_QUOTES": "a'b'c",
+        "ODD_QUOTES": "it's here",
+    },
+)
