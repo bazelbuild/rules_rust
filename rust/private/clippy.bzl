@@ -204,6 +204,8 @@ def rust_clippy_action(
         lint_files,
         sysroot_files = clippy_toolchain.all_files,
         depend_on_metadata = True,
+        # Clippy never links, so it needs no linker inputs.
+        experimental_use_cc_common_link = True,
     )
 
     if clippy_diagnostics_file:
