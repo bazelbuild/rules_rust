@@ -18,6 +18,7 @@ use camino::Utf8Path;
 use cargo_metadata::{DependencyKind, Metadata, TargetKind};
 use cargo_platform::{Cfg, Platform};
 use cargo_resolver::util::data_structures::{HashMap as FxHashMap, HashSet as FxHashSet};
+use cargo_resolver::util::VersionReqMatchMode;
 use cargo_resolver::{
     CliFeatures, CompileKind, CompileTarget, DepKind, Dependency, FeatureOpts, FeatureResolver,
     FeaturesFor, GlobalContext, Graph, HasDevUnits, InternedString, Package, PackageId, PackageSet,
@@ -403,9 +404,11 @@ impl ResolveGraph {
                     .with_context(|| format!("unknown resolve dependency {}", node_dep.pkg))?;
                 // Cargo's edge set is every declaration of `parent` that resolved to
                 // `child`; `dep_kinds` lists exactly those, one `(kind, target)` each.
+                // A package can be declared at several versions under different
+                // names, so the version requirement picks out the ones for `child`.
                 let edge = graph.link(parent, child);
                 for decl in parent_summary.dependencies() {
-                    if decl.package_name() != child.name() {
+                    if !decl.matches_ignoring_source(child, VersionReqMatchMode::Default) {
                         continue;
                     }
                     let decl_target = decl.platform().map(ToString::to_string);
@@ -977,5 +980,70 @@ mod test {
             ResolveBehavior::V1,
             resolve_behavior_of_manifest("ws", "[workspace]\nmembers = []\n")
         );
+    }
+
+    /// Two declarations of one crate at different versions, one of them renamed,
+    /// each keep the features requested for them.
+    #[test]
+    fn renamed_versions_keep_their_own_features() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut metadata: serde_json::Value = serde_json::from_str(
+            &NO_DEPS_METADATA.replace("{TEMP_DIR}", dir.path().to_str().unwrap()),
+        )
+        .unwrap();
+        let root = metadata["packages"][0].clone();
+        let src = "registry+https://github.com/rust-lang/crates.io-index";
+        for (version, rename, feature) in [
+            ("0.24.2", Some("legacy-hyper-rustls"), "acceptor"),
+            ("0.27.10", None, "native-tokio"),
+        ] {
+            let id = format!("{src}#hyper-rustls@{version}");
+            let mut package = root.clone();
+            package["name"] = "hyper-rustls".into();
+            package["version"] = version.into();
+            package["id"] = id.clone().into();
+            package["source"] = src.into();
+            package["targets"][0]["name"] = "hyper_rustls".into();
+            package["features"] = serde_json::json!({"acceptor": [], "native-tokio": []});
+            metadata["packages"].as_array_mut().unwrap().push(package);
+            metadata["packages"][0]["dependencies"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "name": "hyper-rustls",
+                    "source": src,
+                    "req": format!("={version}"),
+                    "kind": null,
+                    "rename": rename,
+                    "optional": false,
+                    "uses_default_features": false,
+                    "features": [feature],
+                    "target": null,
+                    "registry": null,
+                }));
+            metadata["resolve"]["nodes"][0]["deps"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({
+                    "name": rename.unwrap_or("hyper-rustls").replace('-', "_"),
+                    "pkg": id,
+                    "dep_kinds": [{"kind": null, "target": null}],
+                }));
+            metadata["resolve"]["nodes"].as_array_mut().unwrap().push(
+                serde_json::json!({"id": id, "dependencies": [], "deps": [], "features": [feature]}),
+            );
+        }
+        let metadata: cargo_metadata::Metadata = serde_json::from_value(metadata).unwrap();
+        let resolution = UnifiedResolution::new(&metadata, dir.path(), false).unwrap();
+        let features = |version: &str| {
+            let package = metadata
+                .packages
+                .iter()
+                .find(|p| p.version.to_string() == version)
+                .unwrap();
+            resolution.features(package_id(package).unwrap())
+        };
+        assert_eq!(vec!["acceptor".to_owned()], features("0.24.2"));
+        assert_eq!(vec!["native-tokio".to_owned()], features("0.27.10"));
     }
 }
