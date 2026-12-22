@@ -31,6 +31,12 @@ def _fake_cc_toolchain_config_impl(ctx):
                         "there",
                         "-notarget",
                         "idbeholdi",
+                        "-mfpu=neon",
+                        "-mfpu",
+                        "not_an_fpu_arg",
+                        "-mfloat-abi=hard",
+                        "-mfloat-abi",
+                        "softfp",
                     ]),
                 ],
             ),
@@ -498,6 +504,32 @@ def _test_no_rust_target_for_channel_label(name):
         },
     )
 
+def _test_arm_float_abi_flags_impl(env, target):
+    env.expect.that_int(len(target.actions)).is_greater_than(0)
+    env.expect.that_action(target.actions[0]).mnemonic().contains("RustBindgen")
+    env.expect.that_action(target.actions[0]).contains_at_least_args(
+        ["-mfpu=neon", "-mfloat-abi=hard", "-mfloat-abi", "softfp"],
+    )
+    env.expect.that_action(target.actions[0]).not_contains_arg("-mfpu")
+    env.expect.that_action(target.actions[0]).not_contains_arg("not_an_fpu_arg")
+
+def _test_arm_float_abi_flags(name):
+    # Test that ARM `-mfpu=` and `-mfloat-abi` flags from the CC toolchain are forwarded
+    # to Clang, while bare `-mfpu` (without `=`) is not forwarded and does not consume
+    # the following argument.
+    _fake_cc_toolchain(name + "_toolchain")
+
+    _create_simple_rust_bindgen_library(name)
+
+    analysis_test(
+        name = name,
+        target = name + "_rust_bindgen__bindgen",
+        impl = _test_arm_float_abi_flags_impl,
+        config_settings = {
+            "//command_line_option:extra_toolchains": [str(native.package_relative_label(name + "_toolchain"))],
+        },
+    )
+
 def bindgen_test_suite(name):
     test_suite(
         name = name,
@@ -509,6 +541,7 @@ def bindgen_test_suite(name):
             _test_strip_xclang,
             _test_isystem_preservation,
             _test_optimization_flags,
+            _test_arm_float_abi_flags,
             _test_rust_target_from_prerelease_version,
             _test_no_rust_target_for_channel_label,
         ],
