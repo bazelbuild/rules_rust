@@ -830,6 +830,11 @@ tasks:
       # A dependency whose repository is declared by specs alone is resolved without
       # fetching its archive, which here does not exist anyway.
       - test ! -e "$(bazel info output_base)/external/dep_specs_only+"
+      # Equal closures share one repository whichever hub resolved them: two
+      # dependencies resolve `cfg-if 1.0.0` alike, one from its `Cargo.lock` and one
+      # from its manifest, and share it. A third patches the crate with an annotation,
+      # which is another closure and so a repository of its own.
+      - test "$(bazel query 'kind(rust_library, deps(//:test))' | grep -c 'cfg-if-1.0.0')" = 2
   cu_integ_transitive_module_macos:
     name: Crate Universe - transitive_module
     platform: macos_arm64
