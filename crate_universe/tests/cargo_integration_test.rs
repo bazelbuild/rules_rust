@@ -531,7 +531,8 @@ fn feature_generator_crate_combined_features() {
     assert_eq!(
         json!({
             "deps": [
-                "serde_derive 1.0.158",
+                "serde_core 1.0.230",
+                "serde_derive 1.0.230",
             ],
             "features": [
                 "default",
@@ -540,7 +541,7 @@ fn feature_generator_crate_combined_features() {
                 "std",
             ],
         }),
-        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["serde 1.0.158"]["common"],
+        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["serde 1.0.230"]["common"],
     );
 }
 
@@ -704,15 +705,13 @@ fn host_specific_build_deps() {
         json!({
             "common": {
                 "deps": [
-                    "bitflags 2.6.0",
+                    "bitflags 2.13.2",
                 ],
                 "features": [
                     "alloc",
                     "default",
                     "fs",
-                    "libc-extra-traits",
                     "std",
-                    "use-libc-auxv",
                 ],
             },
             // Note that there is no `wasm32-unknown-unknown` or `x86_64-pc-windows-msvc` entry
@@ -721,27 +720,26 @@ fn host_specific_build_deps() {
             "selects": {
                 "x86_64-apple-darwin": {
                     "deps": [
-                        "errno 0.3.9",
-                        "libc 0.2.158",
+                        "errno 0.3.15",
+                        "libc 0.2.191",
                     ],
                 },
                 "x86_64-unknown-linux-gnu": {
                     "deps": [
-                        "linux-raw-sys 0.4.14",
+                        "linux-raw-sys 0.12.1",
                     ],
                 },
             },
         }),
-        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["rustix 0.38.36"],
+        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["rustix 1.1.6"],
     );
 
     assert_eq!(
         json!({
             "common": {
                 "deps": [
-                    "cfg-if 1.0.0",
-                    "fastrand 2.1.1",
-                    "once_cell 1.19.0",
+                    "fastrand 2.5.0",
+                    "once_cell 1.21.4",
                 ],
             },
             // Note that windows does not contain `rustix` and instead `windows-sys`.
@@ -749,22 +747,22 @@ fn host_specific_build_deps() {
             "selects": {
                 "x86_64-apple-darwin": {
                     "deps": [
-                        "rustix 0.38.36",
+                        "rustix 1.1.6",
                     ],
                 },
                 "x86_64-pc-windows-msvc": {
                     "deps": [
-                        "windows-sys 0.59.0",
+                        "windows-sys 0.61.2",
                     ],
                 },
                 "x86_64-unknown-linux-gnu": {
                     "deps": [
-                        "rustix 0.38.36",
+                        "rustix 1.1.6",
                     ],
                 },
             },
         }),
-        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["tempfile 3.12.0"],
+        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["tempfile 3.27.0"],
     );
 }
 
