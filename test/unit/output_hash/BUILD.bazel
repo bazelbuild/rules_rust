@@ -1,0 +1,4 @@
+load(":output_hash_test.bzl", "output_hash_test_suite")
+
+############################ UNIT TESTS #############################
+output_hash_test_suite(name = "output_hash_test_suite")

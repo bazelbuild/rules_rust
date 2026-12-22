@@ -229,7 +229,7 @@ def get_lib_name_for_windows(lib):
     return libname
 
 def determine_output_hash(crate_root, label):
-    """Generates a hash of the crate root file's path.
+    """Generates a hash of the crate root file's path, without the configuration of a generated root.
 
     Args:
         crate_root (File): The crate's root file (typically `lib.rs`).
@@ -240,7 +240,9 @@ def determine_output_hash(crate_root, label):
     """
 
     # Take the absolute value of hash() since it could be negative.
-    h = abs(hash(crate_root.path) + hash(repr(label)))
+    # A generated root is hashed by its short path, which leaves out the configuration.
+    root = crate_root.path if crate_root.is_source else crate_root.short_path
+    h = abs(hash(root) + hash(repr(label)))
     return repr(h)
 
 def get_preferred_artifact(library_to_link, use_pic):
