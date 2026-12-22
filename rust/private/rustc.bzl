@@ -1637,7 +1637,24 @@ def construct_arguments(
     compilation_mode = get_compilation_mode_opts(ctx, toolchain)
     rustc_flags.add(compilation_mode.opt_level, format = "--codegen=opt-level=%s")
     rustc_flags.add(compilation_mode.debug_info, format = "--codegen=debuginfo=%s")
-    rustc_flags.add(compilation_mode.strip_level, format = "--codegen=strip=%s")
+    strip_level = compilation_mode.strip_level
+
+    # Like Cargo, which strips debuginfo when a profile asks for none: binaries
+    # and proc macros, such as build scripts, would otherwise carry the
+    # standard library's debuginfo. The choice does not depend on the
+    # configuration, so a crate built for both the target and the exec
+    # configuration keeps the same command line and, under path mapping,
+    # shares one cache entry.
+    if strip_level == "none" and compilation_mode.debug_info == "0" and crate_info.type in ("bin", "proc-macro"):
+        flags = collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type) + tool_flags + getattr(attr, "rustc_flags", [])
+
+        # The list form of `rust_flags` carries the debuginfo flags that
+        # `--fission` adds. The `Args` form is opaque at analysis time.
+        if type(rust_flags) == "list":
+            flags = flags + rust_flags
+        if not _requests_debuginfo(flags):
+            strip_level = "debuginfo"
+    rustc_flags.add(strip_level, format = "--codegen=strip=%s")
 
     # For determinism to help with build distribution and such
     if remap_path_prefix != None:
@@ -2058,6 +2075,22 @@ def construct_arguments(
     )
 
     return args, env
+
+def _requests_debuginfo(flags):
+    """Whether `flags` set a rustc debuginfo level.
+
+    Args:
+        flags (list): rustc flags. `(format_string, File)` entries are skipped.
+
+    Returns:
+        bool: True if a flag is `-g` or sets `debuginfo`.
+    """
+    for flag in flags:
+        if type(flag) != "string":
+            continue
+        if flag == "-g" or flag.startswith(("-Cdebuginfo=", "--codegen=debuginfo=", "debuginfo=")):
+            return True
+    return False
 
 def collect_extra_rustc_flags(ctx, toolchain, crate_root, crate_type):
     """Gather all 'extra' rustc flags from the target's attributes and toolchain.
