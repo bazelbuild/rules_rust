@@ -251,10 +251,16 @@ fn cargo_tree_resolver_agrees() {
         serde_json::from_value(entry["common"]["deps"].clone()).unwrap()
     };
     let injected_proc_macros = [
-        "openssl-macros 0.1.1",
-        "pin-project-internal 1.1.5",
-        "serde_derive 1.0.199",
-        "wasm-bindgen-macro 0.2.92",
+        "displaydoc 0.2.7",
+        "multiversion_no_op 1.0.0",
+        "rustversion 1.0.23",
+        "serde_derive 1.0.230",
+        "wasm-bindgen-macro 0.2.130",
+        "windows-implement 0.60.2",
+        "windows-interface 0.59.3",
+        "yoke-derive 0.8.4",
+        "zerofrom-derive 0.1.8",
+        "zerovec-derive 0.11.7",
     ]
     .map(String::from);
     let mut expected_root_deps = common_deps(&with_cargo.remove(root).unwrap());
@@ -263,7 +269,7 @@ fn cargo_tree_resolver_agrees() {
         common_deps(&with_cargo_tree.remove(root).unwrap()),
         expected_root_deps
     );
-    assert!(with_cargo_tree.remove("serde_derive 1.0.199").is_some());
+    assert!(with_cargo_tree.remove("serde_derive 1.0.230").is_some());
 
     let differing: BTreeMap<&String, (Option<&Value>, Option<&Value>)> = with_cargo
         .keys()
@@ -572,8 +578,8 @@ fn resolver_2_deps() {
         json!({
             "common": {
                 "deps": [
-                    "bytes 1.6.0",
-                    "pin-project-lite 0.2.14",
+                    "bytes 1.12.2",
+                    "pin-project-lite 0.2.19",
                 ],
                 "features": [
                     "bytes",
@@ -587,12 +593,11 @@ fn resolver_2_deps() {
             "selects": {
                 "x86_64-apple-darwin": {
                     "deps": [
-                        "libc 0.2.153",
-                        "mio 0.8.11",
-                        "socket2 0.5.7",
+                        "libc 0.2.191",
+                        "mio 1.2.6",
+                        "socket2 0.6.7",
                     ],
                     "features": [
-                        "io-std",
                         "libc",
                         "mio",
                         "net",
@@ -604,12 +609,11 @@ fn resolver_2_deps() {
                 },
                 "x86_64-pc-windows-msvc": {
                     "deps": [
-                        "mio 0.8.11",
-                        "socket2 0.5.7",
-                        "windows-sys 0.48.0",
+                        "mio 1.2.6",
+                        "socket2 0.6.7",
+                        "windows-sys 0.61.2",
                     ],
                     "features": [
-                        "io-std",
                         "libc",
                         "mio",
                         "net",
@@ -622,12 +626,11 @@ fn resolver_2_deps() {
                 },
                 "x86_64-unknown-linux-gnu": {
                     "deps": [
-                        "libc 0.2.153",
-                        "mio 0.8.11",
-                        "socket2 0.5.7",
+                        "libc 0.2.191",
+                        "mio 1.2.6",
+                        "socket2 0.6.7",
                     ],
                     "features": [
-                        "io-std",
                         "libc",
                         "mio",
                         "net",
@@ -639,7 +642,7 @@ fn resolver_2_deps() {
                 },
             },
         }),
-        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["tokio 1.37.0"],
+        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["tokio 1.54.2"],
     );
 
     assert_eq!(
@@ -649,23 +652,24 @@ fn resolver_2_deps() {
             "selects": {
                 "wasm32-unknown-unknown": {
                     "deps": [
-                        "js-sys 0.3.69",
-                        "wasm-bindgen 0.2.92",
+                        "js-sys 0.3.107",
+                        "log 0.4.35",
+                        "wasm-bindgen 0.2.130",
                     ],
                 },
                 "x86_64-apple-darwin": {
                     "deps": [
-                        "core-foundation-sys 0.8.6",
+                        "core-foundation-sys 0.8.7",
                     ],
                 },
                 "x86_64-pc-windows-msvc": {
                     "deps": [
-                        "windows-core 0.52.0",
+                        "windows-core 0.62.2",
                     ],
                 },
             },
         }),
-        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["iana-time-zone 0.1.60"],
+        metadata["metadata"]["cargo-bazel"]["tree_metadata"]["iana-time-zone 0.1.65"],
     );
 }
 
