@@ -2545,7 +2545,9 @@ def rustc_compile_action(
     debug_context = cc_common.create_debug_context(compilation_outputs)
     linking_outputs = None
     dep_cc_infos = None
+    link_deps_statically = True
     if experimental_use_cc_common_link:
+        link_deps_statically = _should_link_deps_statically(ctx, feature_configuration)
         dep_cc_infos = _collect_dep_cc_infos(ctx, toolchain, crate_info, link_std_dylib)
         linking_contexts = [cc_info.linking_context for cc_info in dep_cc_infos]
 
@@ -2601,7 +2603,7 @@ def rustc_compile_action(
             cc_toolchain = cc_toolchain,
             linking_contexts = linking_contexts,
             compilation_outputs = compilation_outputs,
-            link_deps_statically = ctx.fragments.cpp.dynamic_mode() != "FULLY",
+            link_deps_statically = link_deps_statically,
             name = output_relative_to_package,
             stamp = ctx.attr.stamp,
             main_output = crate_info.output,
@@ -2646,15 +2648,21 @@ def rustc_compile_action(
             transitive_runfiles.append(target[DefaultInfo].default_runfiles)
     dep_dylib_files = []
     if crate_info.type in ["bin", "cdylib", "dylib", "staticlib"]:
-        dep_dylib_files = [
-            library_to_link.dynamic_library
+        deps_cc_info = cc_common.merge_cc_infos(cc_infos = [
+            dep[CcInfo]
             for dep in getattr(ctx.attr, "deps", []) + getattr(ctx.attr, "link_deps", [])
             if CcInfo in dep
-            for linker_input in dep[CcInfo].linking_context.linker_inputs.to_list()
-            for library_to_link in linker_input.libraries
-            if _is_dylib(library_to_link) and library_to_link.dynamic_library
-        ]
+        ])
+
+        # Like `cc_binary`, stage the shared libraries the output was linked against. When
+        # dependencies are linked dynamically, they include those that also have a static archive.
+        dep_dylib_files = cc_helper.get_dynamic_libraries_for_runtime(deps_cc_info.linking_context, link_deps_statically)
         transitive_runfiles.append(ctx.runfiles(files = dep_dylib_files))
+    if not link_deps_statically:
+        # Like `cc_binary`, stage the C++ runtime the output was linked against.
+        transitive_runfiles.append(ctx.runfiles(
+            transitive_files = cc_toolchain.dynamic_runtime_lib(feature_configuration = feature_configuration),
+        ))
 
     # On Windows there is no RPATH equivalent. Create symlinks of dylib files
     # next to the binary so the Windows loader can find them. Bazel deduplicates
@@ -2766,6 +2774,7 @@ def rustc_compile_action(
         use_pic = use_pic,
         stripped_file = stripped_binary,
         dwp_file = dwp_file,
+        link_deps_statically = link_deps_statically,
     )
 
     output_group_info = {}
@@ -2875,7 +2884,8 @@ def _establish_debug_package_info(
         link_std_dylib,
         use_pic,
         stripped_file,
-        dwp_file):
+        dwp_file,
+        link_deps_statically):
     """Creates `.stripped` and `.dwp` actions for `rust_binary` targets and returns `DebugPackageInfo`.
 
     Mirrors `cc_binary` behavior in `rules_cc` so `rust_binary` targets expose
@@ -2894,6 +2904,7 @@ def _establish_debug_package_info(
         use_pic (bool): Whether the build uses PIC.
         stripped_file (File, optional): Predeclared `.stripped` output file, or `None` if not applicable.
         dwp_file (File, optional): Predeclared `.dwp` output file, or `None` if not applicable.
+        link_deps_statically (bool): Whether `cc_common.link` linked the dependencies statically.
 
     Returns:
         list[DebugPackageInfo]: A single-element list with `DebugPackageInfo` for eligible
@@ -2931,7 +2942,7 @@ def _establish_debug_package_info(
         cc_compilation_outputs = compilation_outputs,
         cc_debug_context = cc_debug_context,
         feature_configuration = feature_configuration,
-        linking_mode = linker_mode.LINKING_STATIC,
+        linking_mode = linker_mode.LINKING_STATIC if link_deps_statically else linker_mode.LINKING_DYNAMIC,
         use_pic = use_pic,
         lto_artifacts = linking_outputs.all_lto_artifacts() if linking_outputs else (),
     )
@@ -2950,6 +2961,29 @@ def _establish_debug_package_info(
             **debug_package_kwargs
         ),
     ]
+
+def _should_link_deps_statically(ctx, feature_configuration):
+    """Determines whether `cc_common.link` links C/C++ dependencies and the C++ runtime statically.
+
+    As for a `cc_binary` with the default `linkstatic = True`, dependencies are linked dynamically
+    only under `--dynamic_mode=fully`. A `cdylib` follows the same rule as a binary, as
+    `cc_binary(linkshared = True)` does. Tools built in the exec configuration, links with a
+    toolchain that doesn't support a dynamic linker, and ThinLTO links stay static.
+
+    Args:
+        ctx (ctx): The calling rule's context object.
+        feature_configuration (FeatureConfiguration): Feature configuration to be queried.
+
+    Returns:
+        bool: Whether to pass `link_deps_statically = True` to `cc_common.link`.
+    """
+    if ctx.fragments.cpp.dynamic_mode() != "FULLY":
+        return True
+    if is_exec_configuration(ctx):
+        return True
+    if not cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "supports_dynamic_linker"):
+        return True
+    return cc_common.is_enabled(feature_configuration = feature_configuration, feature_name = "thin_lto")
 
 def _should_create_per_object_debug_info(feature_configuration, cpp_configuration):
     if not feature_configuration:

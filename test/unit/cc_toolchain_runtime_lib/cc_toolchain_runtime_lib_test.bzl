@@ -363,6 +363,7 @@ def runtime_libs_test(name):
         name = "%s/rust_runtime_selection" % name,
         target_under_test = "%s/_rust_runtime_selection" % name,
         expected_link_args = ["dummy.so"],
+        expected_runfiles = ["dummy.so"],
         unexpected_link_args = ["dummy.a"],
     )
 
@@ -386,6 +387,7 @@ def runtime_libs_test(name):
         name = "%s/cc_runtime_selection" % name,
         target_under_test = "%s/_cc_runtime_selection" % name,
         expected_link_args = ["dummy.so"],
+        expected_runfiles = ["dummy.so"],
         unexpected_link_args = ["dummy.a"],
     )
     # End of the cc_binary runtime-selection test.
