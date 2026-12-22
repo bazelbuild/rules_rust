@@ -1,53 +1,18 @@
 {
-  "checksum": "e346438bf912d34431dbb0e0e9fc0718243072c26ffab3074c73ca74da376217",
+  "checksum": "e484a74c4e0f4653417affc75040ff8ccf1df17f7430bcca6a285b02f9612dc0",
   "crates": {
-    "addr2line 0.21.0": {
-      "common_attrs": {
-        "deps": [
-          {"id": "gimli 0.28.0", "target": "gimli"}
-        ],
-        "edition": "2018"
-      },
-      "license": "Apache-2.0 OR MIT",
-      "repository": {
-        "Http": {
-          "sha256": "8a30b2e23b9e17a9f90641c7ab1549cd9b44f296d3ccbf309d2863cfe398a0cb",
-          "url": "https://static.crates.io/crates/addr2line/0.21.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "addr2line", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "adler 1.0.2": {
-      "common_attrs": {"edition": "2015"},
-      "license": "0BSD OR MIT OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "f26201604c87b1e01bd3d98f8d5d9a8fcbb815e8cedb41ffccbeb4bf593a35fe",
-          "url": "https://static.crates.io/crates/adler/1.0.2/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "adler", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "anyhow 1.0.75": {
+    "anyhow 1.0.105": {
       "build_script_attrs": {},
       "common_attrs": {
         "crate_features": ["default", "std"],
-        "edition": "2018",
+        "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "a4668cab20f66d8d020e1fbc0ebe47217433c1b6c8f2040faf858554e394ace6",
-          "url": "https://static.crates.io/crates/anyhow/1.0.75/download"
+          "sha256": "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902",
+          "url": "https://static.crates.io/crates/anyhow/1.0.105/download"
         }
       },
       "targets": [
@@ -74,46 +39,6 @@
         }
       ]
     },
-    "backtrace 0.3.69": {
-      "build_script_attrs": {
-        "deps": [
-          {"id": "cc 1.0.84", "target": "cc"}
-        ]
-      },
-      "common_attrs": {
-        "deps": {
-          "common": [
-            {"id": "cfg-if 1.0.0", "target": "cfg_if"},
-            {"id": "rustc-demangle 0.1.23", "target": "rustc_demangle"}
-          ],
-          "selects": {
-            "cfg(not(all(windows, target_env = \"msvc\", not(target_vendor = \"uwp\"))))": [
-              {"id": "addr2line 0.21.0", "target": "addr2line"},
-              {"id": "libc 0.2.150", "target": "libc"},
-              {"id": "miniz_oxide 0.7.1", "target": "miniz_oxide"},
-              {"id": "object 0.32.1", "target": "object"}
-            ]
-          }
-        },
-        "edition": "2018",
-        "extra_deps": [":build_script_build"]
-      },
-      "license": "MIT OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "2089b7e3f35b9dd2d0ed921ead4f6d318c27680d4a5bd167b3ee120edb105837",
-          "url": "https://static.crates.io/crates/backtrace/0.3.69/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "backtrace", "crate_root": "src/lib.rs"}
-        },
-        {
-          "BuildScript": {"crate_name": "build_script_build", "crate_root": "build.rs"}
-        }
-      ]
-    },
     "bitflags 1.3.2": {
       "common_attrs": {"edition": "2018"},
       "license": "MIT/Apache-2.0",
@@ -129,49 +54,21 @@
         }
       ]
     },
-    "bytes 1.4.0": {
+    "bytes 1.12.2": {
       "common_attrs": {
         "crate_features": ["default", "std"],
-        "edition": "2018"
+        "edition": "2021"
       },
       "license": "MIT",
       "repository": {
         "Http": {
-          "sha256": "89b2fd2a0dcf38d7971e2194b6b6eebab45ae01067456a7fd93d5547a61b70be",
-          "url": "https://static.crates.io/crates/bytes/1.4.0/download"
+          "sha256": "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c",
+          "url": "https://static.crates.io/crates/bytes/1.12.2/download"
         }
       },
       "targets": [
         {
           "Library": {"crate_name": "bytes", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "cc 1.0.84": {
-      "common_attrs": {
-        "deps": {
-          "common": [],
-          "selects": {
-            "cfg(unix)": [
-              {"id": "libc 0.2.150", "target": "libc"}
-            ]
-          }
-        },
-        "edition": "2018"
-      },
-      "license": "MIT OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "0f8e7c90afad890484a21653d08b6e209ae34770fb5ee298f9c699fcc1e5c856",
-          "url": "https://static.crates.io/crates/cc/1.0.84/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "cc", "crate_root": "src/lib.rs"}
-        },
-        {
-          "Binary": {"crate_name": "gcc-shim", "crate_root": "src/bin/gcc-shim.rs"}
         }
       ]
     },
@@ -193,8 +90,8 @@
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
         "deps": [
-          {"id": "anyhow 1.0.75", "target": "anyhow"},
-          {"id": "tokio 1.34.0", "target": "tokio"}
+          {"id": "anyhow 1.0.105", "target": "anyhow"},
+          {"id": "tokio 1.54.2", "target": "tokio"}
         ],
         "edition": "2018"
       },
@@ -205,48 +102,18 @@
         }
       ]
     },
-    "gimli 0.28.0": {
-      "common_attrs": {"edition": "2018"},
-      "license": "MIT OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "6fb8d784f27acf97159b40fc4db5ecd8aa23b9ad5ef69cdd136d3bc80665f0c0",
-          "url": "https://static.crates.io/crates/gimli/0.28.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "gimli", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "hermit-abi 0.3.3": {
-      "common_attrs": {"edition": "2021"},
-      "license": "MIT OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "d77f7ec81a6d05a3abb01ab6eb7590f6083d08449fe5a1c8b1e620283546ccb7",
-          "url": "https://static.crates.io/crates/hermit-abi/0.3.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "hermit_abi", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "libc 0.2.150": {
+    "libc 0.2.191": {
       "build_script_attrs": {},
       "common_attrs": {
         "crate_features": ["default", "std"],
-        "edition": "2015",
+        "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "89d92a4743f9a61002fae18374ed11e7973f530cb3a3255fb354818118b2203c",
-          "url": "https://static.crates.io/crates/libc/0.2.150/download"
+          "sha256": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a",
+          "url": "https://static.crates.io/crates/libc/0.2.191/download"
         }
       },
       "targets": [
@@ -288,119 +155,35 @@
         }
       ]
     },
-    "memchr 2.6.4": {
-      "common_attrs": {"edition": "2021"},
-      "license": "Unlicense OR MIT",
-      "repository": {
-        "Http": {
-          "sha256": "f665ee40bc4a3c5590afb1e9677db74a508659dfd71e126420da8274909a0167",
-          "url": "https://static.crates.io/crates/memchr/2.6.4/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "memchr", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "miniz_oxide 0.7.1": {
-      "common_attrs": {
-        "deps": [
-          {"id": "adler 1.0.2", "target": "adler"}
-        ],
-        "edition": "2018"
-      },
-      "license": "MIT OR Zlib OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "e7810e0be55b428ada41041c41f32c9f1a42817901b4ccf45fa3d4b6561e74c7",
-          "url": "https://static.crates.io/crates/miniz_oxide/0.7.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "miniz_oxide", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "mio 0.8.9": {
+    "mio 1.2.6": {
       "common_attrs": {
         "crate_features": ["net", "os-ext", "os-poll"],
         "deps": {
           "common": [],
           "selects": {
+            "cfg(any(unix, target_os = \"hermit\", target_os = \"wasi\"))": [
+              {"id": "libc 0.2.191", "target": "libc"}
+            ],
             "cfg(target_os = \"wasi\")": [
-              {"id": "libc 0.2.150", "target": "libc"},
               {"id": "wasi 0.11.0+wasi-snapshot-preview1", "target": "wasi"}
             ],
-            "cfg(unix)": [
-              {"id": "libc 0.2.150", "target": "libc"}
-            ],
             "cfg(windows)": [
-              {"id": "windows-sys 0.48.0", "target": "windows_sys"}
+              {"id": "windows-sys 0.61.2", "target": "windows_sys"}
             ]
           }
         },
-        "edition": "2018"
+        "edition": "2021"
       },
       "license": "MIT",
       "repository": {
         "Http": {
-          "sha256": "3dce281c5e46beae905d4de1870d8b1509a9142b62eedf18b443b011ca8343d0",
-          "url": "https://static.crates.io/crates/mio/0.8.9/download"
+          "sha256": "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b",
+          "url": "https://static.crates.io/crates/mio/1.2.6/download"
         }
       },
       "targets": [
         {
           "Library": {"crate_name": "mio", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "num_cpus 1.16.0": {
-      "common_attrs": {
-        "deps": {
-          "common": [],
-          "selects": {
-            "cfg(not(windows))": [
-              {"id": "libc 0.2.150", "target": "libc"}
-            ],
-            "cfg(target_os = \"hermit\")": [
-              {"id": "hermit-abi 0.3.3", "target": "hermit_abi"}
-            ]
-          }
-        },
-        "edition": "2015"
-      },
-      "license": "MIT OR Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "4161fcb6d602d4d2081af7c3a45852d875a03dd337a6bfdd6e06407b61342a43",
-          "url": "https://static.crates.io/crates/num_cpus/1.16.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "num_cpus", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
-    "object 0.32.1": {
-      "common_attrs": {
-        "deps": [
-          {"id": "memchr 2.6.4", "target": "memchr"}
-        ],
-        "edition": "2018"
-      },
-      "license": "Apache-2.0 OR MIT",
-      "repository": {
-        "Http": {
-          "sha256": "9cf5f9dd3933bd50a9e1f149ec995f39ae2c496d31fd772c1fd45ebc27e902b0",
-          "url": "https://static.crates.io/crates/object/0.32.1/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "object", "crate_root": "src/lib.rs"}
         }
       ]
     },
@@ -439,7 +222,7 @@
               {"id": "redox_syscall 0.4.1", "target": "syscall"}
             ],
             "cfg(unix)": [
-              {"id": "libc 0.2.150", "target": "libc"}
+              {"id": "libc 0.2.191", "target": "libc"}
             ],
             "cfg(windows)": [
               {"id": "windows-targets 0.48.5", "target": "windows_targets"}
@@ -480,7 +263,7 @@
         }
       ]
     },
-    "proc-macro2 1.0.69": {
+    "proc-macro2 1.0.107": {
       "build_script_attrs": {},
       "common_attrs": {
         "crate_features": ["default", "proc-macro"],
@@ -493,8 +276,8 @@
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "134c189feb4956b20f6f547d2cf727d4c0fe06722b20a0eec87ed445a97f92da",
-          "url": "https://static.crates.io/crates/proc-macro2/1.0.69/download"
+          "sha256": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+          "url": "https://static.crates.io/crates/proc-macro2/1.0.107/download"
         }
       },
       "targets": [
@@ -506,21 +289,21 @@
         }
       ]
     },
-    "quote 1.0.26": {
+    "quote 1.0.47": {
       "build_script_attrs": {},
       "common_attrs": {
         "crate_features": ["default", "proc-macro"],
         "deps": [
-          {"id": "proc-macro2 1.0.69", "target": "proc_macro2"}
+          {"id": "proc-macro2 1.0.107", "target": "proc_macro2"}
         ],
-        "edition": "2018",
+        "edition": "2021",
         "extra_deps": [":build_script_build"]
       },
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "4424af4bf778aae2051a77b60283332f386554255d722233d09fbfc7e30da2fc",
-          "url": "https://static.crates.io/crates/quote/1.0.26/download"
+          "sha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+          "url": "https://static.crates.io/crates/quote/1.0.47/download"
         }
       },
       "targets": [
@@ -552,21 +335,6 @@
         }
       ]
     },
-    "rustc-demangle 0.1.23": {
-      "common_attrs": {"edition": "2015"},
-      "license": "MIT/Apache-2.0",
-      "repository": {
-        "Http": {
-          "sha256": "d626bb9dae77e28219937af045c257c28bfd3f69333c512553507f5f9798cb76",
-          "url": "https://static.crates.io/crates/rustc-demangle/0.1.23/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {"crate_name": "rustc_demangle", "crate_root": "src/lib.rs"}
-        }
-      ]
-    },
     "scopeguard 1.2.0": {
       "common_attrs": {"edition": "2015"},
       "license": "MIT OR Apache-2.0",
@@ -585,7 +353,7 @@
     "signal-hook-registry 1.4.1": {
       "common_attrs": {
         "deps": [
-          {"id": "libc 0.2.150", "target": "libc"}
+          {"id": "libc 0.2.191", "target": "libc"}
         ],
         "edition": "2015"
       },
@@ -617,17 +385,17 @@
         }
       ]
     },
-    "socket2 0.5.5": {
+    "socket2 0.6.7": {
       "common_attrs": {
         "crate_features": ["all"],
         "deps": {
           "common": [],
           "selects": {
-            "cfg(unix)": [
-              {"id": "libc 0.2.150", "target": "libc"}
+            "cfg(any(unix, target_os = \"wasi\"))": [
+              {"id": "libc 0.2.191", "target": "libc"}
             ],
             "cfg(windows)": [
-              {"id": "windows-sys 0.48.0", "target": "windows_sys"}
+              {"id": "windows-sys 0.61.2", "target": "windows_sys"}
             ]
           }
         },
@@ -636,8 +404,8 @@
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "7b5fac59a5cb5dd637972e5fca70daf0523c9067fcdc4842f053dae04a18f8e9",
-          "url": "https://static.crates.io/crates/socket2/0.5.5/download"
+          "sha256": "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b",
+          "url": "https://static.crates.io/crates/socket2/0.6.7/download"
         }
       },
       "targets": [
@@ -646,12 +414,12 @@
         }
       ]
     },
-    "syn 2.0.15": {
+    "syn 3.0.10": {
       "common_attrs": {
-        "crate_features": ["clone-impls", "default", "derive", "full", "parsing", "printing", "proc-macro", "quote"],
+        "crate_features": ["clone-impls", "default", "derive", "full", "parsing", "printing", "proc-macro"],
         "deps": [
-          {"id": "proc-macro2 1.0.69", "target": "proc_macro2"},
-          {"id": "quote 1.0.26", "target": "quote"},
+          {"id": "proc-macro2 1.0.107", "target": "proc_macro2"},
+          {"id": "quote 1.0.47", "target": "quote"},
           {"id": "unicode-ident 1.0.8", "target": "unicode_ident"}
         ],
         "edition": "2021"
@@ -659,8 +427,8 @@
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "a34fcf3e8b60f57e6a14301a2e916d323af98b0ea63c599441eec8558660c822",
-          "url": "https://static.crates.io/crates/syn/2.0.15/download"
+          "sha256": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79",
+          "url": "https://static.crates.io/crates/syn/3.0.10/download"
         }
       },
       "targets": [
@@ -669,7 +437,7 @@
         }
       ]
     },
-    "tokio 1.34.0": {
+    "tokio 1.54.2": {
       "common_attrs": {
         "crate_features": {
           "common": [
@@ -683,7 +451,6 @@
             "macros",
             "mio",
             "net",
-            "num_cpus",
             "parking_lot",
             "process",
             "rt",
@@ -701,67 +468,66 @@
         },
         "deps": {
           "common": [
-            {"id": "bytes 1.4.0", "target": "bytes"},
-            {"id": "mio 0.8.9", "target": "mio"},
-            {"id": "num_cpus 1.16.0", "target": "num_cpus"},
+            {"id": "bytes 1.12.2", "target": "bytes"},
+            {"id": "mio 1.2.6", "target": "mio"},
             {"id": "parking_lot 0.12.1", "target": "parking_lot"},
             {"id": "pin-project-lite 0.2.13", "target": "pin_project_lite"}
           ],
           "selects": {
             "aarch64-apple-darwin": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ],
             "aarch64-apple-ios": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ],
             "aarch64-linux-android": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ],
             "aarch64-unknown-linux-gnu": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ],
-            "cfg(tokio_taskdump)": [
-              {"id": "backtrace 0.3.69", "target": "backtrace"}
+            "wasm32-wasip1": [
+              {"id": "libc 0.2.191", "target": "libc"}
             ],
             "x86_64-apple-darwin": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ],
             "x86_64-pc-windows-msvc": [
-              {"id": "socket2 0.5.5", "target": "socket2"},
-              {"id": "windows-sys 0.48.0", "target": "windows_sys"}
+              {"id": "socket2 0.6.7", "target": "socket2"},
+              {"id": "windows-sys 0.61.2", "target": "windows_sys"}
             ],
             "x86_64-unknown-linux-gnu": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ],
             "x86_64-unknown-nixos-gnu": [
-              {"id": "libc 0.2.150", "target": "libc"},
+              {"id": "libc 0.2.191", "target": "libc"},
               {"id": "signal-hook-registry 1.4.1", "target": "signal_hook_registry"},
-              {"id": "socket2 0.5.5", "target": "socket2"}
+              {"id": "socket2 0.6.7", "target": "socket2"}
             ]
           }
         },
         "edition": "2021",
         "proc_macro_deps": [
-          {"id": "tokio-macros 2.2.0", "target": "tokio_macros"}
+          {"id": "tokio-macros 2.7.2", "target": "tokio_macros"}
         ]
       },
       "license": "MIT",
       "repository": {
         "Http": {
-          "sha256": "d0c014766411e834f7af5b8f4cf46257aab4036ca95e9d2c144a10f59ad6f5b9",
-          "url": "https://static.crates.io/crates/tokio/1.34.0/download"
+          "sha256": "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312",
+          "url": "https://static.crates.io/crates/tokio/1.54.2/download"
         }
       },
       "targets": [
@@ -770,20 +536,20 @@
         }
       ]
     },
-    "tokio-macros 2.2.0": {
+    "tokio-macros 2.7.2": {
       "common_attrs": {
         "deps": [
-          {"id": "proc-macro2 1.0.69", "target": "proc_macro2"},
-          {"id": "quote 1.0.26", "target": "quote"},
-          {"id": "syn 2.0.15", "target": "syn"}
+          {"id": "proc-macro2 1.0.107", "target": "proc_macro2"},
+          {"id": "quote 1.0.47", "target": "quote"},
+          {"id": "syn 3.0.10", "target": "syn"}
         ],
         "edition": "2021"
       },
       "license": "MIT",
       "repository": {
         "Http": {
-          "sha256": "5b8a1e28f2deaa14e508979454cb3a223b10b938b45af148bc0986de36f1923b",
-          "url": "https://static.crates.io/crates/tokio-macros/2.2.0/download"
+          "sha256": "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e",
+          "url": "https://static.crates.io/crates/tokio-macros/2.7.2/download"
         }
       },
       "targets": [
@@ -825,9 +591,30 @@
         }
       ]
     },
-    "windows-sys 0.48.0": {
+    "windows-link 0.2.1": {
+      "common_attrs": {"edition": "2021"},
+      "license": "MIT OR Apache-2.0",
+      "repository": {
+        "Http": {
+          "sha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+          "url": "https://static.crates.io/crates/windows-link/0.2.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {"crate_name": "windows_link", "crate_root": "src/lib.rs"}
+        }
+      ]
+    },
+    "windows-sys 0.61.2": {
       "common_attrs": {
         "crate_features": [
+          "Wdk",
+          "Wdk_Foundation",
+          "Wdk_Storage",
+          "Wdk_Storage_FileSystem",
+          "Wdk_System",
+          "Wdk_System_IO",
           "Win32",
           "Win32_Foundation",
           "Win32_Networking",
@@ -845,15 +632,15 @@
           "default"
         ],
         "deps": [
-          {"id": "windows-targets 0.48.5", "target": "windows_targets"}
+          {"id": "windows-link 0.2.1", "target": "windows_link"}
         ],
-        "edition": "2018"
+        "edition": "2021"
       },
       "license": "MIT OR Apache-2.0",
       "repository": {
         "Http": {
-          "sha256": "677d2418bec65e3338edb076e806bc1ec15693c5d0104683f2efe857f61056a9",
-          "url": "https://static.crates.io/crates/windows-sys/0.48.0/download"
+          "sha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+          "url": "https://static.crates.io/crates/windows-sys/0.61.2/download"
         }
       },
       "targets": [
@@ -1060,15 +847,15 @@
       ]
     }
   },
-  "direct_deps": ["anyhow 1.0.75", "tokio 1.34.0"],
+  "direct_deps": ["anyhow 1.0.105", "tokio 1.54.2"],
   "direct_dev_deps": [],
   "inputs": {
     "cargo_bazel_version": "0.18.0",
     "cargo_config": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "cargo_lock": "sha256:e627a6209e9043d1fa657c483adadb5009e14503add1e92499361898c36a9157",
-    "direct_packages": "sha256:dcf81989a61f76b25e40ac817c00a066de8d08d55d8123bba5859150dcb48cb0",
+    "cargo_lock": "sha256:a8bfddb2f68ff01d9856714be24f35206cd0058093338756c51fdcc88cd5e806",
+    "direct_packages": "sha256:8af0a78bddb85bbeae3ee7595146137a963aec346a50c0b642546cfd5b4aa0fd",
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    "resolution": "sha256:4586dd0ecf2f22693a8cdbc02d54400dd46bff7279db60136498781842ff7282",
+    "resolution": "sha256:d23ae5e9663c0aff2398dbf20fa07fb4e8b741b6321b653c121dd7a25fe133c8",
     "resolver_version": "2",
     "rustc_cfgs": "sha256:a420836816e182be700341ee9620742a3e7fd9b48acf55efd7d5858a047166d3",
     "rustc_release": "1.100.1",
