@@ -12,18 +12,14 @@ bcr_test_module:
         - "bash ./test/bazelci_unix_setup.sh"
       test_targets:
         - "//..."
-bcr_test_module_macos:
-  module_path: ""
-  matrix:
-    platform: ["macos_arm64"]
-    bazel: ["7.x", "8.x", "9.x"]
-  tasks:
-    run_tests:
+    run_tests_macos:
       name: "Run test module"
-      platform: ${{ platform }}
+      platform: macos_arm64
       bazel: ${{ bazel }}
       shell_commands:
         - "bash ./test/bazelci_unix_setup.sh"
+      build_targets:
+        - "//..."
       # TODO: https://github.com/bazelbuild/rules_rust/issues/3039
       # test_targets:
       #   - "//..."
