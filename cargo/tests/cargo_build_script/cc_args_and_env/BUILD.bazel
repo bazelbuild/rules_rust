@@ -30,6 +30,7 @@ load(
     "libpath_absolute_test",
     "libpath_relative_test",
     "libpath_separated_relative_test",
+    "libpath_with_spaces_test",
     "module_map_file_absolute_test",
     "module_map_file_relative_test",
     "profile_use_absolute_test",
@@ -109,6 +110,8 @@ libpath_absolute_test(name = "libpath_absolute_test")
 libpath_relative_test(name = "libpath_relative_test")
 
 libpath_separated_relative_test(name = "libpath_separated_relative_test")
+
+libpath_with_spaces_test(name = "libpath_with_spaces_test")
 
 resource_dir_absolute_test(name = "resource_dir_absolute_test")
 
