@@ -957,6 +957,12 @@ tasks:
     build_targets:
       - "@rust_toolchains//:all"
       - "//..."
+  platforms_contrib_constraints:
+    name: platforms_contrib constraints test
+    platform: ubuntu2204
+    working_directory: test/integration/platforms_contrib_constraints
+    test_targets:
+      - "//..."
   ios_examples:
     name: iOS Examples
     platform: macos_arm64

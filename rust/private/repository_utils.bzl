@@ -369,7 +369,7 @@ load("@rules_rust//rust:toolchain.bzl", "rust_toolchain")
 
 rust_toolchain(
     name = "{toolchain_name}",
-    rust_std = "{rust_std_label}",
+    rust_std = {rust_std},
     rustc = "{rustc_label}",
     linker = {linker_label},
     linker_type = {linker_type},
@@ -387,7 +387,7 @@ rust_toolchain(
     stdlib_linkflags = [{stdlib_linkflags}],
     default_edition = "{default_edition}",
     exec_triple = "{exec_triple}",
-    target_triple = "{target_triple}",
+    target_triple = {target_triple},
     visibility = ["//visibility:public"],
     extra_rustc_flags = {extra_rustc_flags},
     extra_exec_rustc_flags = {extra_exec_rustc_flags},
@@ -410,6 +410,89 @@ def _when_including_llvm_tools(label):
         return repr(None)
     return 'select({{"@rules_rust//rust/private:include_llvm_tools": "{}", "//conditions:default": None}})'.format(label)
 
+_build_file_for_alias_template = """\
+alias(
+    name = "{name}",
+    actual = {actual},
+    visibility = ["//visibility:public"],
+)
+"""
+
+# The libcs `//rust/private/libc` tells apart, with the `config_setting` of each.
+_LIBC_SETTINGS = {
+    "glibc": "@rules_rust//rust/private/libc:glibc",
+    "musl": "@rules_rust//rust/private/libc:musl",
+}
+
+# The libc linked by a Linux ABI with the given prefix.
+_LIBC_BY_ABI_PREFIX = {"gnu": "glibc", "musl": "musl"}
+
+def _select(branches, default):
+    """Renders a `select()` over `branches` (pairs of setting and value) falling back to `default`."""
+    lines = ["select({"]
+    for setting, value in branches:
+        lines.append("        {}: {},".format(repr(setting), repr(value)))
+    lines.append("        \"//conditions:default\": {},".format(repr(default)))
+    lines.append("    })")
+    return "\n".join(lines)
+
+def sibling_libc_triple(target_triple, libc):
+    """The triple of `target_triple`'s `libc` variant, e.g. the musl triple of a glibc one.
+
+    Args:
+        target_triple (triple): A Linux triple with a `gnu*` or `musl*` ABI.
+        libc (str): `glibc` or `musl`.
+
+    Returns:
+        str: The triple with its libc swapped for `libc`, or `None` for other triples.
+    """
+    new_prefix = [prefix for prefix, prefix_libc in _LIBC_BY_ABI_PREFIX.items() if prefix_libc == libc][0]
+    for prefix in _LIBC_BY_ABI_PREFIX:
+        if target_triple.abi.startswith(prefix):
+            abi = new_prefix + target_triple.abi[len(prefix):]
+            return "{}-{}-{}-{}".format(target_triple.arch, target_triple.vendor, target_triple.system, abi)
+    return None
+
+def BUILD_for_exec_tool_aliases(tools, exec_triple, variants):
+    """Emits aliases for a toolchain's tools which select the compiler by the libc of the execution platform.
+
+    Attributes configured for the execution platform (`cfg = "exec"`) cannot select on it
+    themselves: a `select()` is resolved in the configuration of the target carrying it. An
+    alias reached through such an attribute is analyzed in the exec configuration, so its own
+    `select()` sees the execution platform.
+
+    Args:
+        tools (dict): The targets to alias, mapped to the component repository providing them
+            (`rustc`, `cargo` or `clippy`).
+        exec_triple (triple): The exec triple the aliases default to.
+        variants (dict): Per libc, the canonical names of the component repositories for that
+            libc's exec triple, keyed by component. Must include the libc of `exec_triple`. An
+            execution platform declaring a libc without a variant falls back to `exec_triple`'s.
+
+    Returns:
+        str: The rendered aliases.
+    """
+    default_libc = _LIBC_BY_ABI_PREFIX.get([prefix for prefix in _LIBC_BY_ABI_PREFIX if exec_triple.abi.startswith(prefix)][0])
+    if default_libc not in variants:
+        fail("the exec triple {} has no entry in the exec libc variants {}".format(exec_triple.str, variants))
+
+    def tool(libc, component, name):
+        return "@@{}//:{}".format(variants[libc][component], name)  # buildifier: disable=canonical-repository
+
+    # Every libc is listed, falling back to the default's tools, so the
+    # choice reads the same in every toolchain.
+    rendered = []
+    for name, component in tools.items():
+        branches = [
+            (setting, tool(libc if libc in variants else default_libc, component, name))
+            for libc, setting in _LIBC_SETTINGS.items()
+        ]
+        rendered.append(_build_file_for_alias_template.format(
+            name = name,
+            actual = _select(branches, tool(default_libc, component, name)),
+        ))
+    return "".join(rendered)
+
 def BUILD_for_rust_toolchain(
         name,
         exec_triple,
@@ -431,7 +514,8 @@ def BUILD_for_rust_toolchain(
         strip_level = None,
         tools_repository = None,
         std_repository = None,
-        llvm_tools_repository = None):
+        llvm_tools_repository = None,
+        libc_variants = {}):
     """Emits a toolchain declaration to match an existing compiler and stdlib.
 
     Args:
@@ -463,13 +547,43 @@ def BUILD_for_rust_toolchain(
             for `target_triple`, when it is not the repository this declaration is written to.
         llvm_tools_repository (str, optional): The canonical name of the repository holding `llvm-tools`,
             when it is not the repository this declaration is written to.
+        libc_variants (dict, optional): The variants the toolchain selects between by the libc of the
+            target platform, keyed by libc: structs of `target_triple` (a `triple`) and
+            `std_repository`. `target_triple` must be one of them and serves platforms declaring no
+            libc; a platform declaring a libc without a variant falls back to it as well.
 
     Returns:
         str: A rendered template of a `rust_toolchain` declaration
     """
     tools = "@@{}//:".format(tools_repository) if tools_repository else "//:"  # buildifier: disable=canonical-repository
-    std = "@@{}//:".format(std_repository) if std_repository else "//:"  # buildifier: disable=canonical-repository
     llvm_tools = "@@{}//:".format(llvm_tools_repository) if llvm_tools_repository else "//:"  # buildifier: disable=canonical-repository
+
+    def std_label(repository, variant_triple):
+        std = "@@{}//:".format(repository) if repository else "//:"  # buildifier: disable=canonical-repository
+        return std + "rust_std-" + variant_triple.str
+
+    rust_std = repr(std_label(std_repository, target_triple))
+    target_triple_value = repr(target_triple.str)
+    if libc_variants:
+        default_libcs = [libc for libc, variant in libc_variants.items() if variant.target_triple.str == target_triple.str]
+        if len(default_libcs) != 1:
+            fail("`target_triple` {} must be one of the `libc_variants` {}".format(target_triple.str, libc_variants))
+
+        # Every libc is listed, falling back to the default variant, so the
+        # choice reads the same in every toolchain.
+        default_variant = libc_variants[default_libcs[0]]
+        branches = [
+            (setting, libc_variants.get(libc, default_variant))
+            for libc, setting in _LIBC_SETTINGS.items()
+        ]
+        rust_std = _select(
+            [(setting, std_label(variant.std_repository, variant.target_triple)) for setting, variant in branches],
+            std_label(std_repository, target_triple),
+        )
+        target_triple_value = _select(
+            [(setting, variant.target_triple.str) for setting, variant in branches],
+            target_triple.str,
+        )
 
     if stdlib_linkflags == None:
         stdlib_linkflags = ", ".join([
@@ -513,7 +627,7 @@ def BUILD_for_rust_toolchain(
 
     return _build_file_for_rust_toolchain_template.format(
         toolchain_name = name,
-        rust_std_label = std + "rust_std-" + target_triple.str,
+        rust_std = rust_std,
         rustc_label = tools + "rustc",
         rustc_lib_label = tools + "rustc_lib",
         binary_ext = system_to_binary_ext(target_triple.system),
@@ -525,7 +639,7 @@ def BUILD_for_rust_toolchain(
         stdlib_linkflags = stdlib_linkflags,
         default_edition = default_edition,
         exec_triple = exec_triple.str,
-        target_triple = target_triple.str,
+        target_triple = target_triple_value,
         xcode_config = repr(xcode_config),
         llvm_cov_label = _when_including_llvm_tools(llvm_cov_label),
         llvm_profdata_label = _when_including_llvm_tools(llvm_profdata_label),
