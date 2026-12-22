@@ -101,8 +101,8 @@ def _check_runfiles_dynamic_mode_fully_test_impl(env, targets):
     ]
 
     # Under --dynamic_mode=fully, cc_common.link links the shared library of a cc_library that
-    # also has a static archive, so the binary needs it in its runfiles.
-    env.expect.that_collection(cc_lib_shared_libraries).has_size(1)
+    # also has a static archive, so the binary needs it in its runfiles. Toolchains that don't
+    # support dynamic linking, like the default one on macOS, don't create that library.
     env.expect.that_collection(runfiles).contains_at_least(cc_lib_shared_libraries)
 
 def _check_runfiles_dynamic_mode_fully_test(name):

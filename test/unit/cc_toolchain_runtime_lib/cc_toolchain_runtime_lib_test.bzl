@@ -65,6 +65,9 @@ def _with_extra_toolchain_impl(ctx):
             actions = ctx.attr.target[0].actions,
             runfiles = ctx.attr.target[0][DefaultInfo].default_runfiles.files,
         ),
+        # The target is only analyzed. Under `bazel coverage`, instrumenting it would build it
+        # with the test toolchain, whose tools don't exist.
+        coverage_common.instrumented_files_info(ctx),
     ]
 
 with_extra_toolchain = rule(
