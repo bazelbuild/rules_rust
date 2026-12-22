@@ -1,90 +1,124 @@
 """Starlark tests for `//rust/settings/lto`"""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_library", "rust_proc_macro")
-load(
-    "//test/unit:common.bzl",
-    "assert_action_mnemonic",
-    "assert_argv_contains",
-    "assert_argv_contains_not",
-    "assert_argv_contains_prefix_not",
-)
 
-def _lto_test_impl(ctx, lto_setting, embed_bitcode, linker_plugin):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-
-    action = target.actions[0]
-    assert_action_mnemonic(env, action, "Rustc")
+def _lto_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
+    lto_setting = env.ctx.attr.expected_lto_setting
+    embed_bitcode = env.ctx.attr.expected_embed_bitcode
+    linker_plugin = env.ctx.attr.expected_linker_plugin
 
     # Check if LTO is enabled.
     if lto_setting:
-        assert_argv_contains(env, action, "-Clto={}".format(lto_setting))
+        action.contains_at_least_args(["-Clto={}".format(lto_setting)])
     else:
-        assert_argv_contains_prefix_not(env, action, "-Clto")
+        action.argv().not_contains_predicate(matching.str_startswith("-Clto"))
 
     # Check if we should embed bitcode.
     if embed_bitcode:
-        assert_argv_contains(env, action, "-Cembed-bitcode={}".format(embed_bitcode))
+        action.contains_at_least_args(["-Cembed-bitcode={}".format(embed_bitcode)])
     else:
-        assert_argv_contains_prefix_not(env, action, "-Cembed-bitcode")
+        action.argv().not_contains_predicate(matching.str_startswith("-Cembed-bitcode"))
 
     # Check if we should use linker plugin LTO.
     if linker_plugin:
-        assert_argv_contains(env, action, "-Clinker-plugin-lto")
+        action.contains_at_least_args(["-Clinker-plugin-lto"])
     else:
-        assert_argv_contains_not(env, action, "-Clinker-plugin-lto")
+        action.not_contains_arg("-Clinker-plugin-lto")
 
-    return analysistest.end(env)
+def _lto_test(
+        name,
+        rule_fn,
+        config_settings,
+        expected_lto_setting = "",
+        expected_embed_bitcode = "",
+        expected_linker_plugin = False):
+    util.helper_target(
+        write_file,
+        name = name + "_src",
+        out = name + "_lib.rs",
+        content = [
+            "#[allow(dead_code)]",
+            "fn add() {}",
+            "",
+        ],
+    )
+    util.helper_target(
+        rule_fn,
+        name = name + "_subject",
+        srcs = [":" + name + "_lib.rs"],
+        edition = "2021",
+    )
+    analysis_test(
+        name = name,
+        impl = _lto_test_impl,
+        target = ":" + name + "_subject",
+        config_settings = config_settings,
+        attrs = {
+            "expected_embed_bitcode": attr.string(default = ""),
+            "expected_linker_plugin": attr.bool(default = False),
+            "expected_lto_setting": attr.string(default = ""),
+        },
+        attr_values = {
+            "expected_embed_bitcode": expected_embed_bitcode,
+            "expected_linker_plugin": expected_linker_plugin,
+            "expected_lto_setting": expected_lto_setting,
+        },
+    )
 
-def _lto_level_default(ctx):
-    return _lto_test_impl(ctx, None, "no", False)
+def _lto_level_default_test(name):
+    _lto_test(
+        name = name,
+        rule_fn = rust_library,
+        config_settings = {},
+        expected_embed_bitcode = "no",
+    )
 
-_lto_level_default_test = analysistest.make(
-    _lto_level_default,
-    config_settings = {},
-)
+def _lto_level_manual_test(name):
+    _lto_test(
+        name = name,
+        rule_fn = rust_library,
+        config_settings = {str(Label("//rust/settings:lto")): "manual"},
+    )
 
-def _lto_level_manual(ctx):
-    return _lto_test_impl(ctx, None, None, False)
+def _lto_level_off_test(name):
+    _lto_test(
+        name = name,
+        rule_fn = rust_library,
+        config_settings = {str(Label("//rust/settings:lto")): "off"},
+        expected_lto_setting = "off",
+        expected_embed_bitcode = "no",
+    )
 
-_lto_level_manual_test = analysistest.make(
-    _lto_level_manual,
-    config_settings = {str(Label("//rust/settings:lto")): "manual"},
-)
+def _lto_level_thin_test(name):
+    _lto_test(
+        name = name,
+        rule_fn = rust_library,
+        config_settings = {str(Label("//rust/settings:lto")): "thin"},
+        expected_lto_setting = "thin",
+        expected_linker_plugin = True,
+    )
 
-def _lto_level_off(ctx):
-    return _lto_test_impl(ctx, "off", "no", False)
+def _lto_level_fat_test(name):
+    _lto_test(
+        name = name,
+        rule_fn = rust_library,
+        config_settings = {str(Label("//rust/settings:lto")): "fat"},
+        expected_lto_setting = "fat",
+        expected_linker_plugin = True,
+    )
 
-_lto_level_off_test = analysistest.make(
-    _lto_level_off,
-    config_settings = {str(Label("//rust/settings:lto")): "off"},
-)
-
-def _lto_level_thin(ctx):
-    return _lto_test_impl(ctx, "thin", None, True)
-
-_lto_level_thin_test = analysistest.make(
-    _lto_level_thin,
-    config_settings = {str(Label("//rust/settings:lto")): "thin"},
-)
-
-def _lto_level_fat(ctx):
-    return _lto_test_impl(ctx, "fat", None, True)
-
-_lto_level_fat_test = analysistest.make(
-    _lto_level_fat,
-    config_settings = {str(Label("//rust/settings:lto")): "fat"},
-)
-
-def _lto_proc_macro(ctx):
-    return _lto_test_impl(ctx, None, "no", False)
-
-_lto_proc_macro_test = analysistest.make(
-    _lto_proc_macro,
-    config_settings = {str(Label("//rust/settings:lto")): "thin"},
-)
+def _lto_proc_macro_test(name):
+    _lto_test(
+        name = name,
+        rule_fn = rust_proc_macro,
+        config_settings = {str(Label("//rust/settings:lto")): "thin"},
+        expected_embed_bitcode = "no",
+    )
 
 def lto_test_suite(name):
     """Entry-point macro called from the BUILD file.
@@ -92,66 +126,14 @@ def lto_test_suite(name):
     Args:
         name (str): The name of the test suite.
     """
-    write_file(
-        name = "crate_lib",
-        out = "lib.rs",
-        content = [
-            "#[allow(dead_code)]",
-            "fn add() {}",
-            "",
-        ],
-    )
-
-    rust_library(
-        name = "lib",
-        srcs = [":lib.rs"],
-        edition = "2021",
-    )
-
-    rust_proc_macro(
-        name = "proc_macro",
-        srcs = [":lib.rs"],
-        edition = "2021",
-    )
-
-    _lto_level_default_test(
-        name = "lto_level_default_test",
-        target_under_test = ":lib",
-    )
-
-    _lto_level_manual_test(
-        name = "lto_level_manual_test",
-        target_under_test = ":lib",
-    )
-
-    _lto_level_off_test(
-        name = "lto_level_off_test",
-        target_under_test = ":lib",
-    )
-
-    _lto_level_thin_test(
-        name = "lto_level_thin_test",
-        target_under_test = ":lib",
-    )
-
-    _lto_level_fat_test(
-        name = "lto_level_fat_test",
-        target_under_test = ":lib",
-    )
-
-    _lto_proc_macro_test(
-        name = "lto_proc_macro_test",
-        target_under_test = ":proc_macro",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":lto_level_default_test",
-            ":lto_level_manual_test",
-            ":lto_level_off_test",
-            ":lto_level_thin_test",
-            ":lto_level_fat_test",
-            ":lto_proc_macro_test",
+            _lto_level_default_test,
+            _lto_level_manual_test,
+            _lto_level_off_test,
+            _lto_level_thin_test,
+            _lto_level_fat_test,
+            _lto_proc_macro_test,
         ],
     )
