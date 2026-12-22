@@ -60,6 +60,7 @@ load(
     "matches_prefix_filter",
     "parse_env_strings",
     "relativize",
+    "validate_cc_linker",
 )
 
 # This feature is disabled unless one of the dependencies is a cc_library.
@@ -1719,6 +1720,8 @@ def construct_arguments(
 
     # Link!
     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
+        validate_cc_linker(ctx, toolchain, cc_toolchain)
+
         # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
         # linker since it won't understand.
         compilation_mode = ctx.var["COMPILATION_MODE"]

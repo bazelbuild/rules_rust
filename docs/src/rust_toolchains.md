@@ -52,6 +52,16 @@ cover.
   `rust_toolchain` is deprecated in its favor and is only consulted when no
   `cargo_toolchain` is registered.
 
+## Execution platforms for Rust libraries
+
+`rust_library` and the Prost aspect resolve the optional C++ toolchain in a
+separate `cc` execution group. This lets Bazel choose the first compatible
+Rust execution platform for an `rlib` while keeping C++ toolchain information
+available for split debug info and MinGW's `dlltool`.
+
+Procedural macros, including those from transitive dependencies, must be
+compatible with the execution platform where `rustc` loads them.
+
 ## Rule author helpers
 
 `rust_common` carries the label of every toolchain type `rules_rust` defines:

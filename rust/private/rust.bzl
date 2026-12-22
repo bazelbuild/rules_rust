@@ -1038,6 +1038,10 @@ _RUST_TEST_ATTRS = {
     ),
 } | _COVERAGE_ATTRS | _EXPERIMENTAL_USE_CC_COMMON_LINK_ATTRS
 
+RUST_LIBRARY_EXEC_GROUPS = {
+    "cc": exec_group(toolchains = use_cc_toolchain(mandatory = False)),
+}
+
 rust_library = rule(
     implementation = _rust_library_impl,
     provides = COMMON_PROVIDERS,
@@ -1052,9 +1056,10 @@ rust_library = rule(
         ),
     },
     fragments = ["cpp"],
+    exec_groups = RUST_LIBRARY_EXEC_GROUPS,
     toolchains = [
         str(Label("//rust:toolchain_type")),
-    ] + use_cc_toolchain(mandatory = False),
+    ],
     doc = dedent("""\
         Builds a Rust library crate.
 
