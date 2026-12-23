@@ -12,6 +12,7 @@ load(
     "clippy_toml",
     "codegen_units",
     "collect_cfgs",
+    "coverage_collector",
     "default_allocator_library",
     "error_format",
     "experimental_cc_common_supports_path_mapping",
@@ -86,6 +87,8 @@ clippy_toml()
 codegen_units()
 
 collect_cfgs()
+
+coverage_collector()
 
 default_allocator_library()
 
