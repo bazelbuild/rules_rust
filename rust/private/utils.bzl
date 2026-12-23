@@ -15,7 +15,7 @@
 """Utility functions not specific to the rust toolchain."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("@rules_cc//cc:find_cc_toolchain.bzl", find_rules_cc_toolchain = "find_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", find_rules_cc_toolchain = "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(
@@ -69,6 +69,17 @@ def find_toolchain(ctx):
     """
     return ctx.toolchains[Label("//rust:toolchain_type")]
 
+def assert_cc_linker_available(ctx, toolchain, cc_toolchain):
+    """Asserts that a C++ toolchain is available when `linker_preference` is `cc`.
+
+    Args:
+        ctx (ctx): The rule context of a link action or build script.
+        toolchain (rust_toolchain): The resolved Rust toolchain.
+        cc_toolchain (CcToolchainInfo): The resolved C++ toolchain, or None.
+    """
+    if toolchain.linker_preference == "cc" and not cc_toolchain:
+        fail("{} requires a C++ toolchain because `linker_preference` is `cc`.".format(ctx.label))
+
 # A global kill switch to test without a cc toolchain present.
 _FORCE_DISABLE_CC_TOOLCHAIN = False
 
@@ -85,7 +96,11 @@ def find_cc_toolchain(ctx, extra_unsupported_features = tuple()):
     if _FORCE_DISABLE_CC_TOOLCHAIN:
         return None, None
 
-    cc_toolchain = find_rules_cc_toolchain(ctx, mandatory = False)
+    if "cc" in ctx.exec_groups:
+        cc_toolchain = ctx.exec_groups["cc"].toolchains[CC_TOOLCHAIN_TYPE]
+        cc_toolchain = getattr(cc_toolchain, "cc", cc_toolchain)
+    else:
+        cc_toolchain = find_rules_cc_toolchain(ctx, mandatory = False)
     if not cc_toolchain:
         return None, None
 

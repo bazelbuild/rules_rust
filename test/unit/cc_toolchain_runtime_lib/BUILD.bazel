@@ -1,3 +1,6 @@
 load(":cc_toolchain_runtime_lib_test.bzl", "runtime_libs_test")
+load(":rlib_execution_platform_test.bzl", "rlib_execution_platform_test_suite")
 
 runtime_libs_test(name = "runtime_libs_test")
+
+rlib_execution_platform_test_suite(name = "rlib_execution_platform_test_suite")

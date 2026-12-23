@@ -146,11 +146,12 @@ rustdoc_link_args_analysis_test = analysistest.make(
     },
 )
 
-def runtime_libs_test(name):
-    """Produces test shared and static library targets that are set up to use a custom cc_toolchain with custom runtime libs.
+def runtime_libs_cc_toolchain(name, **kwargs):
+    """Declares a C++ toolchain with dummy static and dynamic runtime libraries.
 
     Args:
-      name: The name of the test target.
+        name: The prefix for the generated toolchain targets.
+        **kwargs: Additional arguments for `native.toolchain`.
     """
 
     test_cc_config(
@@ -174,7 +175,16 @@ def runtime_libs_test(name):
         name = "%s/test_cc_toolchain" % name,
         toolchain = ":%s/test_cc_toolchain_impl" % name,
         toolchain_type = "@rules_cc//cc:toolchain_type",
+        **kwargs
     )
+
+def runtime_libs_test(name):
+    """Produces test shared and static library targets that are set up to use a custom cc_toolchain with custom runtime libs.
+
+    Args:
+      name: The name of the test target.
+    """
+    runtime_libs_cc_toolchain(name = name)
 
     rust_shared_library(
         name = "%s/__shared_library" % name,

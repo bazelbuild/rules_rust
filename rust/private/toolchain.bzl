@@ -593,16 +593,10 @@ def _rust_toolchain_impl(ctx):
             linker_preference = value
 
     # Validate linker_preference configuration
-    if linker_preference == "rust":
-        if not ctx.attr.linker:
-            fail("When `rust_toolchain.linker_preference == \"rust\"`, a `rust_toolchain.linker` must be provided. Please update: {}".format(
-                ctx.label,
-            ))
-    elif linker_preference == "cc":
-        if not cc_toolchain:
-            fail("When `rust_toolchain.linker_preference == \"cc\"`, a `cc_toolchain` must be configured. Please update: {}".format(
-                ctx.label,
-            ))
+    if linker_preference == "rust" and not ctx.attr.linker:
+        fail("When `rust_toolchain.linker_preference == \"rust\"`, a `rust_toolchain.linker` must be provided. Please update: {}".format(
+            ctx.label,
+        ))
 
     def make_ccinfo(label, actions, allocator_library, std, link_std_dylib):
         return make_libstd_and_allocator_ccinfo(

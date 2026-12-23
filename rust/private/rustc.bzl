@@ -49,6 +49,7 @@ load(":rustc_resource_set.bzl", "get_rustc_resource_set", "is_codegen_units_enab
 load(":stamp.bzl", "is_stamping_enabled")
 load(
     ":utils.bzl",
+    "assert_cc_linker_available",
     "expand_dict_value_locations",
     "expand_list_element_locations",
     "find_cc_toolchain",
@@ -1719,6 +1720,8 @@ def construct_arguments(
 
     # Link!
     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
+        assert_cc_linker_available(ctx, toolchain, cc_toolchain)
+
         # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
         # linker since it won't understand.
         compilation_mode = ctx.var["COMPILATION_MODE"]
