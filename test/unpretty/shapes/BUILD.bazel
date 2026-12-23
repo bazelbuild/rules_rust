@@ -1,0 +1,150 @@
+"""The shapes of target `rust_unpretty_aspect` runs on.
+
+`//test/unpretty` compares what the aspect writes with what is expected. This
+package builds the aspect over every kind of crate and every kind of compile
+input, which is what applying it to the whole repository would exercise.
+`rust_unpretty` applies it with a transition to the nightly channel, so these
+build in any configuration.
+"""
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//cargo:defs.bzl", "cargo_build_script")
+load(
+    "//rust:defs.bzl",
+    "rust_binary",
+    "rust_library",
+    "rust_proc_macro",
+    "rust_shared_library",
+    "rust_static_library",
+    "rust_test",
+    "rust_unpretty",
+)
+load(":unpretty_shapes_test.bzl", "unpretty_shapes_test_suite")
+
+rust_library(
+    name = "lib",
+    srcs = ["lib.rs"],
+    edition = "2021",
+)
+
+rust_binary(
+    name = "bin",
+    srcs = ["bin.rs"],
+    edition = "2021",
+    deps = [":lib"],
+)
+
+rust_static_library(
+    name = "static_lib",
+    srcs = ["lib.rs"],
+    edition = "2021",
+)
+
+rust_shared_library(
+    name = "shared_lib",
+    srcs = ["lib.rs"],
+    edition = "2021",
+)
+
+rust_proc_macro(
+    name = "proc_macro",
+    srcs = ["proc_macro.rs"],
+    edition = "2021",
+)
+
+# A test which compiles the crate of another target.
+rust_test(
+    name = "crate_test",
+    crate = ":lib",
+)
+
+# A test with sources of its own.
+rust_test(
+    name = "srcs_test",
+    srcs = ["lib.rs"],
+    edition = "2021",
+)
+
+cargo_build_script(
+    name = "build_script",
+    srcs = ["build.rs"],
+    edition = "2021",
+)
+
+# `OUT_DIR`, an environment variable and a `--cfg` of a build script.
+rust_library(
+    name = "with_build_script",
+    srcs = ["with_build_script.rs"],
+    edition = "2021",
+    deps = [":build_script"],
+)
+
+# `compile_data` named by `rustc_env`.
+rust_library(
+    name = "with_compile_data",
+    srcs = ["with_compile_data.rs"],
+    compile_data = ["data.txt"],
+    edition = "2021",
+    rustc_env = {"COMPILE_DATA": "$(execpath data.txt)"},
+)
+
+cc_library(
+    name = "native",
+    srcs = ["native.c"],
+)
+
+rust_library(
+    name = "with_cc_dep",
+    srcs = ["with_cc_dep.rs"],
+    edition = "2021",
+    deps = [":native"],
+)
+
+_SHAPES = [
+    ":bin",
+    ":crate_test",
+    ":lib",
+    ":proc_macro",
+    ":shared_lib",
+    ":srcs_test",
+    ":static_lib",
+    ":with_build_script",
+    ":with_cc_dep",
+    ":with_compile_data",
+]
+
+[
+    rust_unpretty(
+        name = "shapes_unpretty_{}".format(mode.replace(",", "_")),
+        testonly = True,
+        mode = mode,
+        deps = _SHAPES,
+    )
+    for mode in [
+        "expanded",
+        "expanded,hygiene",
+        "normal",
+    ]
+]
+
+build_test(
+    name = "shapes_build_test",
+    targets = [
+        ":shapes_unpretty_expanded",
+        ":shapes_unpretty_expanded_hygiene",
+        ":shapes_unpretty_normal",
+    ],
+)
+
+# A tag which opts a target out of the aspect.
+rust_library(
+    name = "skipped",
+    srcs = ["lib.rs"],
+    edition = "2021",
+    tags = ["no-unpretty"],
+)
+
+unpretty_shapes_test_suite(
+    name = "unpretty_shapes_test_suite",
+)
