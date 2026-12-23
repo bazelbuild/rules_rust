@@ -54,13 +54,20 @@ cover.
 
 ## Execution platforms for Rust libraries
 
-`rust_library` and the Prost aspect resolve the optional C++ toolchain in a
-separate `cc` execution group. This lets Bazel choose the first compatible
-Rust execution platform for an `rlib` while keeping C++ toolchain information
-available for split debug info and MinGW's `dlltool`.
+`rustc` does not invoke a linker when building an `rlib`, so
+[rust_library](./rust_library.md) can use an execution platform without a CC
+toolchain. For example, Bazel can compile Rust libraries for iOS on Linux and
+link them on macOS.
 
-Procedural macros, including those from transitive dependencies, must be
-compatible with the execution platform where `rustc` loads them.
+Declaring the Rust and CC toolchains together in `toolchains` makes Bazel
+prefer an execution platform that provides both, even when the CC toolchain
+is optional. Rules and aspects that build an `rlib` can follow `rust_library`
+and declare `use_cc_toolchain(mandatory = False)` in a separate `cc` execution
+group. This keeps the CC toolchain available for split debug info and
+MinGW's `dlltool` without affecting where `rustc` runs.
+
+Direct and transitive [rust_proc_macro](./rust_proc_macro.md) dependencies
+must be compatible with the execution platform where `rustc` loads them.
 
 ## Rule author helpers
 

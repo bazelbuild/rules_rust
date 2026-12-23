@@ -69,8 +69,8 @@ def find_toolchain(ctx):
     """
     return ctx.toolchains[Label("//rust:toolchain_type")]
 
-def validate_cc_linker(ctx, toolchain, cc_toolchain):
-    """Checks the linker requirement only for actions that need a linker.
+def assert_cc_linker_available(ctx, toolchain, cc_toolchain):
+    """Asserts that a C++ toolchain is available when `linker_preference` is `cc`.
 
     Args:
         ctx (ctx): The rule context of a link action or build script.

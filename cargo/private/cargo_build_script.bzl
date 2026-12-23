@@ -20,12 +20,12 @@ load(
 # buildifier: disable=bzl-visibility
 load(
     "//rust/private:utils.bzl",
+    "assert_cc_linker_available",
     "dedent",
     "deduplicate",
     "expand_dict_value_locations",
     "find_cc_toolchain",
     "find_toolchain",
-    "validate_cc_linker",
     _name_to_crate_name = "name_to_crate_name",
 )
 
@@ -528,7 +528,7 @@ def _cargo_build_script_impl(ctx):
     # We hope that the linker env is sufficient for the whole cc_toolchain.
     if use_cc_toolchain:
         cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
-        validate_cc_linker(ctx, toolchain, cc_toolchain)
+        assert_cc_linker_available(ctx, toolchain, cc_toolchain)
     else:
         cc_toolchain, feature_configuration = None, None
     fallbacks = {}
