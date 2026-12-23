@@ -1,0 +1,30 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "extra_dep",
+    srcs = ["extra_dep.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+)
+
+# Direct depth-1 references to both hubs also ensure `util/repin_all.sh`
+# (`bazel query 'deps(//..., 1)'`) evaluates the extension for both.
+rust_test(
+    name = "annotations_test",
+    srcs = ["annotations_test.rs"],
+    aliases = {
+        "@crate_annotations_globs//test_data_passing_crate": "globs_crate",
+        "@crate_annotations_no_build_script//test_data_passing_crate": "no_build_script_crate",
+    },
+    # `data` (not `deps`) is required for `rustc_env` `$(rlocationpath ...)` expansion; `rust_library` exposes a single file in `DefaultInfo.files`.
+    data = ["@crate_annotations_globs//test_data_passing_crate"],
+    edition = "2021",
+    rustc_env = {
+        "GLOBS_CRATE_RLOCATIONPATH": "$(rlocationpath @crate_annotations_globs//test_data_passing_crate)",
+    },
+    deps = [
+        "@crate_annotations_globs//test_data_passing_crate",
+        "@crate_annotations_no_build_script//test_data_passing_crate",
+        "@rules_rust//rust/runfiles",
+    ],
+)

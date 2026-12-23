@@ -1,0 +1,29 @@
+--- a/build.rs
++++ b/build.rs
+@@ -1,10 +1,3 @@
+ fn main() {
+-    println!(
+-        "cargo:rustc-env=BUILD_SCRIPT_OPT_LEVEL={}",
+-        std::env::var("OPT_LEVEL").unwrap()
+-    );
+-    println!(
+-        "cargo:rustc-env=BUILD_SCRIPT_OUT_DIR={}",
+-        std::env::var("OUT_DIR").unwrap()
+-    );
++    panic!("build script must not run");
+ }
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,7 +1,6 @@
+-pub const fn get_opt_level() -> &'static str {
+-    env!("BUILD_SCRIPT_OPT_LEVEL")
+-}
+-
+-pub const fn get_out_dir() -> &'static str {
+-    env!("BUILD_SCRIPT_OUT_DIR")
++/// Added by `crate.annotation(patches = ...)` to verify `deps = ["//:extra_dep"]`
++/// was linked into `test_data_passing_crate` (replacing `env!("BUILD_SCRIPT_*")`
++/// helpers that require `build.rs` to run).
++pub fn extra_dep_value() -> u32 {
++    extra_dep::VALUE
+ }
