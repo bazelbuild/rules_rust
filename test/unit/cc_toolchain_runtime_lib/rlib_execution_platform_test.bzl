@@ -14,7 +14,7 @@ def _config_settings(with_cc):
         str(Label(":rust_and_cc_toolchain")),
     ]
     if with_cc:
-        toolchains.append(str(Label(":cc_toolchain")))
+        toolchains.append(str(Label(":rust_and_cc/test_cc_toolchain")))
     return {
         "//command_line_option:extra_execution_platforms": [
             str(Label(":rust_only")),
@@ -108,7 +108,7 @@ def _define_toolchains():
             toolchain_type = "//rust:toolchain_type",
         )
     runtime_libs_cc_toolchain(
-        name = "cc_toolchain",
+        name = "rust_and_cc",
         exec_compatible_with = [":rust_and_cc_role"],
         target_compatible_with = [":mock_target_role"],
     )

@@ -150,14 +150,15 @@ def runtime_libs_cc_toolchain(name, **kwargs):
     """Declares a C++ toolchain with dummy static and dynamic runtime libraries.
 
     Args:
-        name: The name of the toolchain target.
+        name: The prefix for the generated toolchain targets.
         **kwargs: Additional arguments for `native.toolchain`.
     """
+
     test_cc_config(
-        name = name + "_config",
+        name = "%s/cc_toolchain_config" % name,
     )
     cc_toolchain(
-        name = name + "_impl",
+        name = "%s/test_cc_toolchain_impl" % name,
         all_files = ":empty",
         compiler_files = ":empty",
         dwp_files = ":empty",
@@ -165,14 +166,14 @@ def runtime_libs_cc_toolchain(name, **kwargs):
         objcopy_files = ":empty",
         strip_files = ":empty",
         supports_param_files = 0,
-        toolchain_config = ":" + name + "_config",
+        toolchain_config = ":%s/cc_toolchain_config" % name,
         toolchain_identifier = "dummy_wasm32_cc",
         static_runtime_lib = ":dummy.a",
         dynamic_runtime_lib = ":dummy.so",
     )
     native.toolchain(
-        name = name,
-        toolchain = ":" + name + "_impl",
+        name = "%s/test_cc_toolchain" % name,
+        toolchain = ":%s/test_cc_toolchain_impl" % name,
         toolchain_type = "@rules_cc//cc:toolchain_type",
         **kwargs
     )
@@ -183,7 +184,7 @@ def runtime_libs_test(name):
     Args:
       name: The name of the test target.
     """
-    runtime_libs_cc_toolchain(name = "%s/test_cc_toolchain" % name)
+    runtime_libs_cc_toolchain(name = name)
 
     rust_shared_library(
         name = "%s/__shared_library" % name,
