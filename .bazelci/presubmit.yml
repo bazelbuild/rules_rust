@@ -107,6 +107,17 @@ rbe_coverage_flags: &rbe_coverage_flags
   - "--instrumentation_filter=^//"
   - "--instrument_test_targets"
 tasks:
+  miri:
+    name: Miri
+    platform: ubuntu2204
+    build_flags:
+      - "--config=miri"
+    test_flags:
+      - "--config=miri"
+    test_targets:
+      - "//test/miri:miri_tests"
+      - "//test/miri:detects_aliasing_test"
+      - "//tools/miri:runner_test"
   ubuntu2204:
     build_targets: *default_linux_targets
     test_targets: *default_linux_targets
