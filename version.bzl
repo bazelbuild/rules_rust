@@ -1,3 +1,3 @@
 """The version of rules_rust."""
 
-VERSION = "0.76.2"
+VERSION = "0.76.3"
