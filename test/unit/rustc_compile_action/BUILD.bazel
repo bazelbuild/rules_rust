@@ -1,0 +1,3 @@
+load(":rustc_compile_action_test.bzl", "rustc_compile_action_test_suite")
+
+rustc_compile_action_test_suite(name = "rustc_compile_action_test_suite")
