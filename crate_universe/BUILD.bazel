@@ -203,16 +203,13 @@ rust_test(
     data = [
         "Cargo.toml",
         "version.bzl",
-        "//rust/private:known_shas.bzl",
     ],
     edition = "2021",
     rustc_env = {
         "CARGO_TOML": "$(rlocationpath :Cargo.toml)",
-        "KNOWN_SHAS_BZL": "$(rlocationpath //rust/private:known_shas.bzl)",
         "VERSION_BZL": "$(rlocationpath :version.bzl)",
     },
     deps = [
-        "//crate_universe/3rdparty/crates:rustc-cfgs",
         "//rust/runfiles",
     ],
 )
