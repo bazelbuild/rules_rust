@@ -393,6 +393,110 @@ def _codegen_units_test_targets():
         "codegen_units_not_filtered_exec",
     ]
 
+def _linker_script_cc_common_link_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    expected_short_path = ctx.file.linker_script.short_path
+
+    cpp_link_actions = [a for a in actions if a.mnemonic == "CppLink"]
+    asserts.equals(env, 1, len(cpp_link_actions), "Expected 1 CppLink action")
+    link_action = cpp_link_actions[0]
+
+    link_script_inputs = [f for f in link_action.inputs.to_list() if f.short_path == expected_short_path]
+    asserts.equals(env, 1, len(link_script_inputs), "Expected linker_script in CppLink inputs")
+    expected_flag = "-Wl,-T," + link_script_inputs[0].path
+    asserts.true(
+        env,
+        expected_flag in link_action.argv,
+        "Expected {} in CppLink argv: {}".format(expected_flag, link_action.argv),
+    )
+
+    rustc_actions = [a for a in actions if a.mnemonic == "Rustc"]
+    asserts.equals(env, 1, len(rustc_actions), "Expected 1 Rustc action")
+    rustc_action = rustc_actions[0]
+    rustc_script_inputs = [f for f in rustc_action.inputs.to_list() if f.short_path == expected_short_path]
+    asserts.equals(env, [], rustc_script_inputs, "Expected no linker_script in Rustc inputs when using cc_common.link")
+    rustc_script_flags = [arg for arg in rustc_action.argv if arg.startswith("--codegen=link-arg=-T")]
+    asserts.equals(env, [], rustc_script_flags, "Expected no -T link-arg in Rustc argv when using cc_common.link")
+
+    return analysistest.end(env)
+
+linker_script_cc_common_link_test = analysistest.make(
+    _linker_script_cc_common_link_test_impl,
+    config_settings = {
+        str(Label("@rules_rust//rust/settings:experimental_use_cc_common_link")): True,
+    },
+    attrs = {
+        "linker_script": attr.label(allow_single_file = True),
+    },
+)
+
+def _linker_script_rustc_link_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    expected_short_path = ctx.file.linker_script.short_path
+
+    cpp_link_actions = [a for a in actions if a.mnemonic == "CppLink"]
+    asserts.equals(env, 0, len(cpp_link_actions), "Expected no CppLink action")
+
+    rustc_actions = [a for a in actions if a.mnemonic == "Rustc"]
+    asserts.equals(env, 1, len(rustc_actions), "Expected 1 Rustc action")
+    rustc_action = rustc_actions[0]
+
+    rustc_script_inputs = [f for f in rustc_action.inputs.to_list() if f.short_path == expected_short_path]
+    asserts.equals(env, 1, len(rustc_script_inputs), "Expected linker_script in Rustc inputs")
+    expected_flag = "--codegen=link-arg=-T" + rustc_script_inputs[0].path
+    asserts.true(
+        env,
+        expected_flag in rustc_action.argv,
+        "Expected {} in Rustc argv: {}".format(expected_flag, rustc_action.argv),
+    )
+
+    return analysistest.end(env)
+
+linker_script_rustc_link_test = analysistest.make(
+    _linker_script_rustc_link_test_impl,
+    config_settings = {
+        str(Label("@rules_rust//rust/settings:experimental_use_cc_common_link")): False,
+    },
+    attrs = {
+        "linker_script": attr.label(allow_single_file = True),
+    },
+)
+
+def _linker_script_test_targets():
+    write_file(
+        name = "test_linker_script",
+        out = "test.ld",
+        content = [],
+        tags = ["manual"],
+    )
+
+    rust_binary(
+        name = "bin_with_linker_script",
+        srcs = ["bin.rs"],
+        edition = "2018",
+        linker_script = ":test_linker_script",
+        tags = ["manual"],
+    )
+
+    linker_script_cc_common_link_test(
+        name = "linker_script_cc_common_link_test",
+        linker_script = ":test_linker_script",
+        target_under_test = ":bin_with_linker_script",
+    )
+
+    linker_script_rustc_link_test(
+        name = "linker_script_rustc_link_test",
+        linker_script = ":test_linker_script",
+        target_under_test = ":bin_with_linker_script",
+    )
+
+    return [
+        "linker_script_cc_common_link_test",
+        "linker_script_rustc_link_test",
+    ]
+
 def cc_common_link_test_suite(name, **kwargs):
     """Entry-point macro called from the BUILD file.
 
@@ -404,6 +508,7 @@ def cc_common_link_test_suite(name, **kwargs):
         name = name,
         tests =
             _cc_common_link_test_targets() +
-            _codegen_units_test_targets(),
+            _codegen_units_test_targets() +
+            _linker_script_test_targets(),
         **kwargs
     )
