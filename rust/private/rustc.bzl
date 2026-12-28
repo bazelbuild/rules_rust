@@ -242,8 +242,15 @@ def collect_deps(
         else:
             crate_deps.append(dep)
 
+    # Keys are expected to be `Target`s. The `type` check only tolerates
+    # protobuf's Rust aspect, which calls this private API
+    # (`rustc_compile_action`) with `struct(label = ...)` keys, where
+    # `Provider in struct` would otherwise be an error. Struct keys are not a
+    # supported interface: callers outside of this repository need a stable
+    # `rust_common` API, which is tracked by
+    # https://github.com/bazelbuild/rules_rust/issues/601
     aliases = {
-        (k[rust_common.crate_info].owner if rust_common.crate_info in k else k.label): v
+        (k[rust_common.crate_info].owner if type(k) == "Target" and rust_common.crate_info in k else k.label): v
         for k, v in aliases.items()
     }
     for dep in crate_deps:
