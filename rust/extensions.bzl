@@ -4,6 +4,7 @@ load("@bazel_features//:features.bzl", "bazel_features")
 load("//rust:defs.bzl", "rust_common")
 load("//rust/platform:triple.bzl", "get_host_triple")
 load("//rust/private:channel_manifest.bzl", "CHANNEL_MANIFEST_FACTS_KEY", "resolve_sha256s", "sha256_request")
+load("//rust/private:platform_constraints_repository.bzl", "PLATFORM_CONSTRAINTS_REPOSITORY_NAME", "platform_constraints_repository")
 load(
     "//rust/private:repositories.bzl",
     "DEFAULT_TOOLCHAIN_TRIPLES",
@@ -11,6 +12,7 @@ load(
     "declare_host_cargo_repositories",
     "host_cargo_aliases",
     "host_cargo_repository_name",
+    "linux_exec_libc_variants",
     "rust_register_toolchains",
     "rust_repository_set",
     "rust_toolchain_tools_repository",
@@ -95,6 +97,18 @@ def _rust_impl(module_ctx):
     channel_facts = _channel_facts(module_ctx)
     channels = {} if channel_facts != None else None
 
+    # The constraints of a triple are one answer for the whole build. They
+    # come with the toolchain tag, which only the root module, or rules_rust
+    # in its place, gets to set.
+    platforms_contrib_constraints = any([
+        toolchain.platforms_contrib_constraints
+        for toolchain in root.tags.toolchain or rules_rust.tags.toolchain
+    ])
+    platform_constraints_repository(
+        name = PLATFORM_CONSTRAINTS_REPOSITORY_NAME,
+        platforms_contrib = platforms_contrib_constraints,
+    )
+
     toolchain_triples = dict(DEFAULT_TOOLCHAIN_TRIPLES)
 
     grouped_repository_sets = {}
@@ -156,6 +170,7 @@ def _rust_impl(module_ctx):
             facts = facts,
         )
         toolchain_infos = rust_repository_set(
+            platforms_contrib_constraints = platforms_contrib_constraints,
             **repository_set
         )
         extra_toolchain_infos.update(**toolchain_infos)
@@ -226,7 +241,12 @@ def _rust_impl(module_ctx):
             # Every platform the registration below downloads for: the exec
             # platforms of the Rust, rustfmt and Cargo toolchains and the
             # extra targets, at every version involved.
-            exec_triples = {triple: True for triple in list(toolchain_triples.keys()) + list(DEFAULT_TOOLCHAIN_TRIPLES.keys()) + list(toolchain.rustfmt_toolchain_triples.keys())}.keys()
+            exec_triples = {triple: True for triple in list(toolchain_triples.keys()) + list(DEFAULT_TOOLCHAIN_TRIPLES.keys()) + list(toolchain.rustfmt_toolchain_triples.keys())}
+
+            # The Linux toolchains provide their tools for the other libc too.
+            for exec_triple in list(exec_triples.keys()):
+                exec_triples.update({variant: True for variant in linux_exec_libc_variants(exec_triple).values()})
+            exec_triples = exec_triples.keys()
             all_triples = {triple: True for triple in list(exec_triples) + list(extra_target_triples)}.keys()
             sha256s = resolve_sha256s(
                 module_ctx,
@@ -434,6 +454,22 @@ _RUST_TOOLCHAIN_TAG = tag_class(
         ),
         "opt_level": attr.string_dict(
             doc = "Rustc optimization levels. For more details see the documentation for `rust_toolchain.opt_level`.",
+        ),
+        "platforms_contrib_constraints": attr.bool(
+            doc = (
+                "Whether Rust triples map to the constraints of " +
+                "[platforms_contrib](https://github.com/bazel-contrib/platforms_contrib) wherever they " +
+                "describe a platform more accurately than `@platforms` alone: a Linux `gnu*` triple " +
+                "then requires `@platforms_contrib//os/linux/libc/glibc:available` and a `musl*` triple " +
+                "`@platforms_contrib//os/linux/libc/musl:available`, so the two stop sharing a " +
+                "constraint set. This applies to the whole build: the " +
+                "`@rules_rust//rust/platform:<triple>` settings and the toolchains of " +
+                "`rust.repository_set` tell the two apart, and every Linux platform, the host platform " +
+                "included, has to declare its libc to match either; Bazel's default host platform " +
+                "declares none, `@platforms_contrib//host:generic` does. The toolchains of this tag " +
+                "are not affected: they match platforms of either libc."
+            ),
+            default = False,
         ),
         "rust_analyzer_version": attr.string(
             doc = (

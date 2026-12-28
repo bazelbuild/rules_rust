@@ -33,8 +33,13 @@ _SUPPORTED_SYSTEMS = [
 ]
 
 # buildifier: disable=unnamed-macro
-def declare_config_settings():
-    """Helper function for declaring `config_setting`s"""
+def declare_config_settings(platforms_contrib = False):
+    """Helper function for declaring `config_setting`s
+
+    Args:
+        platforms_contrib (bool, optional): Whether the settings of triples include the constraints
+            of `platforms_contrib`, see `triple_to_constraint_set`.
+    """
     for cpu_arch in _SUPPORTED_CPU_ARCH:
         native.config_setting(
             name = cpu_arch,
@@ -64,7 +69,7 @@ def declare_config_settings():
     for triple in all_supported_triples:
         native.config_setting(
             name = triple,
-            constraint_values = triple_to_constraint_set(triple),
+            constraint_values = triple_to_constraint_set(triple, platforms_contrib = platforms_contrib),
         )
 
     native.alias(
