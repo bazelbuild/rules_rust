@@ -17,7 +17,7 @@ cargo_toml_env_vars(
 )
 
 rust_library(
-    name = "wasi",
+    name = "rustc_cfgs",
     srcs = glob(
         include = ["**/*.rs"],
         allow_empty = True,
@@ -44,7 +44,7 @@ rust_library(
     ],
     tags = [
         "cargo-bazel",
-        "crate-name=wasi",
+        "crate-name=rustc-cfgs",
         "manual",
         "noclippy",
         "norustfmt",
@@ -107,8 +107,5 @@ rust_library(
         "@rules_rust//rust/platform:x86_64-unknown-uefi": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    version = "0.14.2+wasi-0.2.4",
-    deps = [
-        "@cui__wit-bindgen-rt-0.39.0//:wit_bindgen_rt",
-    ],
+    version = "0.2.0",
 )
