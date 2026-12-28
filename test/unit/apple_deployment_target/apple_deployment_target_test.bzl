@@ -1,13 +1,13 @@
-"""Unittests for the Apple deployment target rustc actions derive from linker args."""
+"""Unittests for the Apple deployment target rustc actions derive from C++ flags."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
-load("//rust:defs.bzl", "rust_binary")
+load("//rust:defs.bzl", "rust_binary", "rust_library")
 
 # buildifier: disable=bzl-visibility
 load("//rust/private:rustc.bzl", "apple_deployment_target_env")
 load("//test/unit:common.bzl", "assert_env_value")
 
-_MACOS_TARGET_LINKOPT = ["-target", "arm64-apple-macosx26.0"]
+_MACOS_TARGET_FLAGS = ["-target", "arm64-apple-macosx26.0"]
 
 # The Apple cc_toolchain appends its own `-target` triple after the user's link
 # flags, so on macOS the last triple in the link args is the toolchain's rather
@@ -21,6 +21,7 @@ NOT_MACOS = select({
 def _with_link_settings_transition_impl(_settings, attr):
     return {
         "//command_line_option:action_env": attr.action_env,
+        "//command_line_option:copt": attr.copts,
         "//command_line_option:linkopt": attr.linkopts,
     }
 
@@ -29,6 +30,7 @@ with_link_settings_transition = transition(
     inputs = [],
     outputs = [
         "//command_line_option:action_env",
+        "//command_line_option:copt",
         "//command_line_option:linkopt",
     ],
 )
@@ -53,6 +55,7 @@ with_link_settings = rule(
     implementation = _with_link_settings_impl,
     attrs = {
         "action_env": attr.string_list(),
+        "copts": attr.string_list(),
         "linkopts": attr.string_list(),
         "target": attr.label(cfg = with_link_settings_transition),
     },
@@ -69,6 +72,11 @@ def _deployment_target_from_linkopt_test_impl(ctx):
     assert_env_value(env, _rustc_action(env), "MACOSX_DEPLOYMENT_TARGET", "26.0")
     return analysistest.end(env)
 
+def _library_deployment_target_from_copt_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    assert_env_value(env, _rustc_action(env), "MACOSX_DEPLOYMENT_TARGET", "26.0")
+    return analysistest.end(env)
+
 def _no_deployment_target_without_apple_target_test_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.false(env, "MACOSX_DEPLOYMENT_TARGET" in _rustc_action(env).env)
@@ -80,6 +88,8 @@ def _user_deployment_target_wins_test_impl(ctx):
     return analysistest.end(env)
 
 deployment_target_from_linkopt_test = analysistest.make(_deployment_target_from_linkopt_test_impl)
+
+library_deployment_target_from_copt_test = analysistest.make(_library_deployment_target_from_copt_test_impl)
 
 no_deployment_target_without_apple_target_test = analysistest.make(_no_deployment_target_without_apple_target_test_impl)
 
@@ -134,9 +144,31 @@ def _define_test_targets():
         tags = ["manual", "nobuild"],
     )
 
+    rust_library(
+        name = "lib",
+        srcs = ["lib.rs"],
+        edition = "2021",
+        tags = ["manual", "nobuild"],
+    )
+
+    with_link_settings(
+        name = "lib_with_macos_target",
+        copts = _MACOS_TARGET_FLAGS,
+        tags = ["manual"],
+        target = ":lib",
+    )
+
+    with_link_settings(
+        name = "lib_with_action_env_and_macos_target",
+        action_env = ["MACOSX_DEPLOYMENT_TARGET=15.0"],
+        copts = _MACOS_TARGET_FLAGS,
+        tags = ["manual"],
+        target = ":lib",
+    )
+
     with_link_settings(
         name = "bin_with_macos_target",
-        linkopts = _MACOS_TARGET_LINKOPT,
+        linkopts = _MACOS_TARGET_FLAGS,
         tags = ["manual"],
         target = ":bin",
     )
@@ -150,7 +182,7 @@ def _define_test_targets():
 
     with_link_settings(
         name = "bin_with_rustc_env_and_macos_target",
-        linkopts = _MACOS_TARGET_LINKOPT,
+        linkopts = _MACOS_TARGET_FLAGS,
         tags = ["manual"],
         target = ":bin_with_rustc_env",
     )
@@ -158,7 +190,7 @@ def _define_test_targets():
     with_link_settings(
         name = "bin_with_action_env_and_macos_target",
         action_env = ["MACOSX_DEPLOYMENT_TARGET=15.0"],
-        linkopts = _MACOS_TARGET_LINKOPT,
+        linkopts = _MACOS_TARGET_FLAGS,
         tags = ["manual"],
         target = ":bin",
     )
@@ -174,6 +206,12 @@ def apple_deployment_target_test_suite(name):
     deployment_target_from_linkopt_test(
         name = "deployment_target_from_linkopt_test",
         target_under_test = ":bin_with_macos_target",
+        target_compatible_with = NOT_MACOS,
+    )
+
+    library_deployment_target_from_copt_test(
+        name = "library_deployment_target_from_copt_test",
+        target_under_test = ":lib_with_macos_target",
         target_compatible_with = NOT_MACOS,
     )
 
@@ -193,6 +231,11 @@ def apple_deployment_target_test_suite(name):
         target_under_test = ":bin_with_action_env_and_macos_target",
     )
 
+    user_deployment_target_wins_test(
+        name = "library_action_env_deployment_target_wins_test",
+        target_under_test = ":lib_with_action_env_and_macos_target",
+    )
+
     apple_deployment_target_env_test(
         name = "apple_deployment_target_env_test",
     )
@@ -201,6 +244,8 @@ def apple_deployment_target_test_suite(name):
         name = name,
         tests = [
             ":deployment_target_from_linkopt_test",
+            ":library_deployment_target_from_copt_test",
+            ":library_action_env_deployment_target_wins_test",
             ":no_deployment_target_without_apple_target_test",
             ":rustc_env_deployment_target_wins_test",
             ":action_env_deployment_target_wins_test",
