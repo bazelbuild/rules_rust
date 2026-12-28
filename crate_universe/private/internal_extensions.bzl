@@ -26,34 +26,6 @@ def _internal_deps_impl(module_ctx):
     direct_deps.extend(crates_vendor_deps())
     direct_deps.extend(cargo_bazel_binaries())
 
-    # We call this, so that crate_universe users get the deps, but we _don't_ add them to direct_deps.
-    # For bzlmod these deps were already added as rules_rust internal deps, and if we add them here we get warnings about duplicates.
-    _cargo_crate_repositories()
-
-    # is_dev_dep is ignored here. It's not relevant for internal_deps, as dev
-    # dependencies are only relevant for module extensions that can be used
-    # by other MODULES.
-    metadata_kwargs = {
-        "root_module_direct_deps": [repo.repo for repo in direct_deps],
-        "root_module_direct_dev_deps": [],
-    }
-
-    if bazel_features.external_deps.extension_metadata_has_reproducible:
-        metadata_kwargs["reproducible"] = True
-
-    return module_ctx.extension_metadata(**metadata_kwargs)
-
-# This is named a single character to reduce the size of path names when running build scripts, to reduce the chance
-# of hitting the 260 character windows path name limit.
-# TODO: https://github.com/bazelbuild/rules_rust/issues/1120
-cu = module_extension(
-    doc = "Dependencies for crate_universe.",
-    implementation = _internal_deps_impl,
-)
-
-def _internal_non_reproducible_deps_impl(module_ctx):
-    direct_deps = []
-
     maybe(
         cargo_bazel_bootstrap_cache_repository,
         name = "cargo_bazel_bootstrap_cache",
@@ -80,20 +52,32 @@ def _internal_non_reproducible_deps_impl(module_ctx):
         is_dev_dep = False,
     ))
 
+    # We call this, so that crate_universe users get the deps, but we _don't_ add them to direct_deps.
+    # For bzlmod these deps were already added as rules_rust internal deps, and if we add them here we get warnings about duplicates.
+    _cargo_crate_repositories()
+
+    # `reproducible` describes this evaluation, which always declares the same
+    # repositories, and says nothing about the repository rules themselves.
+    #
     # is_dev_dep is ignored here. It's not relevant for internal_deps, as dev
     # dependencies are only relevant for module extensions that can be used
     # by other MODULES.
-    return module_ctx.extension_metadata(
-        root_module_direct_deps = [repo.repo for repo in direct_deps],
-        root_module_direct_dev_deps = [],
-    )
+    metadata_kwargs = {
+        "root_module_direct_deps": [repo.repo for repo in direct_deps],
+        "root_module_direct_dev_deps": [],
+    }
+
+    if bazel_features.external_deps.extension_metadata_has_reproducible:
+        metadata_kwargs["reproducible"] = True
+
+    return module_ctx.extension_metadata(**metadata_kwargs)
 
 # This is named a single character to reduce the size of path names when running build scripts, to reduce the chance
 # of hitting the 260 character windows path name limit.
 # TODO: https://github.com/bazelbuild/rules_rust/issues/1120
-cu_nr = module_extension(
-    doc = "Dependencies for crate_universe (non reproducible).",
-    implementation = _internal_non_reproducible_deps_impl,
+cu = module_extension(
+    doc = "Dependencies for crate_universe.",
+    implementation = _internal_deps_impl,
 )
 
 def _internal_dev_deps_impl(module_ctx):
