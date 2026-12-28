@@ -801,4 +801,89 @@ dependencies = ["always", "extra"]
         );
         assert!(node(&metadata, "extra").is_none());
     }
+
+    /// A member depending on two versions of a binary-only package, one of
+    /// them renamed, enables on each only the features it asks of it.
+    #[test]
+    fn dropped_versions_keep_their_own_features() {
+        let lockfile: Lockfile = format!(
+            r#"
+version = 4
+
+[[package]]
+name = "root"
+version = "1.0.0"
+dependencies = ["tool 0.9.0", "tool 1.0.0"]
+
+[[package]]
+name = "tool"
+version = "0.9.0"
+source = "{CRATES_IO}"
+
+[[package]]
+name = "tool"
+version = "1.0.0"
+source = "{CRATES_IO}"
+"#
+        )
+        .parse()
+        .unwrap();
+        let locked: BTreeMap<LockKey, &cargo_lock::Package> = lockfile
+            .packages
+            .iter()
+            .map(|pkg| (LockKey::of_lock(pkg).unwrap(), pkg))
+            .collect();
+
+        let mut old = dependency("tool", false, &["old"]);
+        old["req"] = json!("=0.9.0");
+        old["rename"] = json!("old-tool");
+        let mut new = dependency("tool", false, &["new"]);
+        new["req"] = json!("=1.0.0");
+        let root = package("root", None, json!({"dependencies": [old, new]}));
+        let mut metadata = json!({
+            "packages": [root],
+            "workspace_members": [root["id"]],
+            "workspace_default_members": [root["id"]],
+            "resolve": {
+                "nodes": [{"id": root["id"], "dependencies": [], "deps": [], "features": []}],
+                "root": root["id"],
+            },
+            "target_directory": "/ws/target",
+            "version": 1,
+            "workspace_root": "/ws",
+            "metadata": null,
+        });
+
+        let mut recover = |key: &LockKey| -> Result<Value> {
+            Ok(package(
+                "tool",
+                Some(CRATES_IO),
+                json!({
+                    "version": key.version.to_string(),
+                    "id": format!("{CRATES_IO}#tool@{}", key.version),
+                    "features": {"old": [], "new": []},
+                }),
+            ))
+        };
+        complete(
+            &locked,
+            Path::new("/ws"),
+            false,
+            &mut metadata,
+            &mut recover,
+        )
+        .unwrap();
+
+        let features = |version: &str| {
+            metadata["resolve"]["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|node| text(&node["id"]).ends_with(&format!("#tool@{version}")))
+                .unwrap()["features"]
+                .clone()
+        };
+        assert_eq!(features("0.9.0"), json!(["old"]));
+        assert_eq!(features("1.0.0"), json!(["new"]));
+    }
 }
