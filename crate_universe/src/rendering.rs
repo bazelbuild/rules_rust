@@ -257,7 +257,7 @@ impl Renderer {
                         .iter()
                         .map(|target_triple| {
                             render_platform_constraint_label(
-                                &self.config.platforms_template,
+                                &self.config.per_crate.platforms_template,
                                 target_triple,
                             )
                         })
@@ -476,7 +476,7 @@ impl Renderer {
     /// when license metadata is rendered. `alias_name` is the subpackage's own
     /// alias; a crate named like a metadata target keeps its own alias.
     fn metadata_aliases(&self, krate: &CrateContext, alias_name: &str) -> Vec<Alias> {
-        if !self.config.generate_rules_license_metadata
+        if !self.config.per_crate.generate_rules_license_metadata
             || self.config.vendor_mode == Some(VendorMode::Local)
         {
             return Vec::new();
@@ -693,14 +693,16 @@ impl Renderer {
 
     /// Where the targets of `krate` get Cargo's `CARGO_PKG_*` variables from.
     fn package_env(&self, krate: &CrateContext) -> PackageEnvRendering {
-        if !self.config.generate_cargo_toml_env_vars {
+        if !self.config.per_crate.generate_cargo_toml_env_vars {
             return PackageEnvRendering::None;
         }
         if self.reads_manifest_when_fetched(krate) {
             return PackageEnvRendering::EnvFile(FETCHED_PACKAGE_ENV);
         }
         match &krate.package_env {
-            Some(package_env) if self.config.package_env == PackageEnvSource::Repository => {
+            Some(package_env)
+                if self.config.per_crate.package_env == PackageEnvSource::Repository =>
+            {
                 PackageEnvRendering::Values(
                     package_env.variables(krate.license.as_deref()).to_vec(),
                 )
@@ -718,7 +720,7 @@ impl Renderer {
     /// is enabled); `repo_http.j2` hardcodes `read_manifest = False`. Crates
     /// vendored with their sources are not fetched at all.
     fn reads_manifest_when_fetched(&self, krate: &CrateContext) -> bool {
-        self.config.package_env == PackageEnvSource::Repository
+        self.config.per_crate.package_env == PackageEnvSource::Repository
             && self.config.vendor_mode != Some(VendorMode::Local)
             && matches!(krate.repository, Some(SourceAnnotation::Http { .. }))
     }
@@ -782,7 +784,7 @@ impl Renderer {
             items: BTreeSet::from(["selects".to_owned()]),
         }));
 
-        if self.config.generate_rules_license_metadata {
+        if self.config.per_crate.generate_rules_license_metadata {
             // Every target of the package carries the crate's identity, and its
             // license when it declares one, as `package_metadata`.
             let kind = license_kind(&krate);
@@ -1200,19 +1202,21 @@ impl Renderer {
                 tags.insert(format!("crate-name={}", krate.name));
                 tags
             },
-            target_compatible_with: self.config.generate_target_compatible_with.then(|| {
-                TargetCompatibleWith::new(
-                    self.supported_platform_triples
-                        .iter()
-                        .map(|target_triple| {
-                            render_platform_constraint_label(
-                                &self.config.platforms_template,
-                                target_triple,
-                            )
-                        })
-                        .collect(),
-                )
-            }),
+            target_compatible_with: self.config.per_crate.generate_target_compatible_with.then(
+                || {
+                    TargetCompatibleWith::new(
+                        self.supported_platform_triples
+                            .iter()
+                            .map(|target_triple| {
+                                render_platform_constraint_label(
+                                    &self.config.per_crate.platforms_template,
+                                    target_triple,
+                                )
+                            })
+                            .collect(),
+                    )
+                },
+            ),
             version: krate.version.to_string(),
         })
     }
@@ -1452,7 +1456,7 @@ mod test {
     use camino::Utf8Path;
     use indoc::indoc;
 
-    use crate::config::{Config, CrateId};
+    use crate::config::{Config, CrateId, PerCrateRenderSettings};
     use crate::context::{BuildScriptAttributes, CommonAttributes};
     use crate::metadata::Annotations;
     use crate::test;
@@ -1475,7 +1479,10 @@ mod test {
             vendor_mode,
             // Off here so the many tests about other content stay focused; the
             // `crate_package_metadata*` tests turn it on.
-            generate_rules_license_metadata: false,
+            per_crate: PerCrateRenderSettings {
+                generate_rules_license_metadata: false,
+                ..PerCrateRenderSettings::default()
+            },
             ..RenderConfig::default()
         })
     }
@@ -1594,10 +1601,9 @@ mod test {
     }
 
     fn render_package_env(context: &Context, package_env: PackageEnvSource) -> String {
-        let config = Arc::new(RenderConfig {
-            package_env,
-            ..(*mock_render_config(None)).clone()
-        });
+        let mut config = (*mock_render_config(None)).clone();
+        config.per_crate.package_env = package_env;
+        let config = Arc::new(config);
         let renderer = Renderer::new(config, mock_supported_platform_triples());
         let output = renderer.render(context, None).unwrap();
         output
@@ -1652,11 +1658,10 @@ mod test {
             let krate = context.crates.values_mut().next().unwrap();
             krate.license_ids = BTreeSet::from(["MIT".to_owned()]);
             krate.license_file = Some("LICENSE-MIT".to_owned());
-            let config = Arc::new(RenderConfig {
-                package_env,
-                generate_rules_license_metadata: true,
-                ..(*mock_render_config(None)).clone()
-            });
+            let mut config = (*mock_render_config(None)).clone();
+            config.per_crate.package_env = package_env;
+            config.per_crate.generate_rules_license_metadata = true;
+            let config = Arc::new(config);
             let renderer = Renderer::new(config, mock_supported_platform_triples());
             let output = renderer.render(&context, None).unwrap();
             output
@@ -2795,6 +2800,7 @@ mod test {
         let mut render_config = mock_render_config(None);
         Arc::get_mut(&mut render_config)
             .unwrap()
+            .per_crate
             .generate_rules_license_metadata = true;
         let renderer = Renderer::new(render_config, mock_supported_platform_triples());
         let output = renderer.render(context, None).unwrap();
@@ -2969,6 +2975,7 @@ mod test {
         let mut render_config = mock_render_config(None);
         Arc::get_mut(&mut render_config)
             .unwrap()
+            .per_crate
             .generate_rules_license_metadata = true;
         let renderer = Renderer::new(render_config, mock_supported_platform_triples());
         let output = renderer.render(&context, None).unwrap();
@@ -3107,6 +3114,7 @@ mod test {
         let mut render_config = mock_render_config(None);
         Arc::get_mut(&mut render_config)
             .unwrap()
+            .per_crate
             .generate_rules_license_metadata = true;
         let renderer = Renderer::new(render_config, mock_supported_platform_triples());
         let output = renderer.render(&context, None).unwrap();
@@ -3247,6 +3255,7 @@ mod test {
         let mut render_config = mock_render_config(None);
         Arc::get_mut(&mut render_config)
             .unwrap()
+            .per_crate
             .generate_rules_license_metadata = true;
         let renderer = Renderer::new(render_config, mock_supported_platform_triples());
         let output = renderer.render(&context, None).unwrap();

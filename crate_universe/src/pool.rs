@@ -1,58 +1,58 @@
 //! Sharing crate repositories between hubs.
 //!
-//! Every hub of the `crate` module extension used to get its own repository for
-//! every crate, so two hubs depending on the same `clap` fetched and built it
-//! twice. Each crate is now identified by its closure, a hash of everything that
-//! shapes its BUILD file: the crate's resolved context, the closures of its
-//! dependencies and the render settings which reach crate BUILD files. Crates
-//! with equal closures share one repository named after the crate and its
-//! closure, and hubs hold nothing but aliases into those repositories.
+//! Hubs of the `crate` module extension hold nothing but aliases. The crates
+//! themselves live in repositories shared by every hub, so two hubs depending on
+//! the same `clap` fetch and build it once. Without sharing, each hub would own
+//! a repository for every one of its crates.
+//!
+//! A crate is identified by its closure, a hash of everything that shapes its
+//! BUILD file: the crate's resolved context, the closures of its dependencies
+//! and the render settings which reach crate BUILD files. Crates with equal
+//! closures share one repository named after the crate and its closure.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use anyhow::{bail, Result};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::config::{Config, CrateId};
+use crate::config::{Config, CrateId, PerCrateRenderSettings};
 use crate::context::crate_context::CrateDependency;
 use crate::context::Context;
 use crate::select::Select;
 use crate::utils::sanitize_repository_name;
+use crate::utils::target_triple::TargetTriple;
 
 /// The length of the closure hash kept in repository names: ample for
 /// distinguishing closures of one crate version, short enough to keep paths short.
 const CLOSURE_HASH_LENGTH: usize = 10;
 
-/// The render settings which reach into crate BUILD files, and so are part of
-/// the identity of a crate's closure. Everything else in a hub's render config
-/// only shapes the hub's own files.
+/// The settings of a hub which are part of the identity of a crate's closure.
 #[derive(Serialize)]
-struct RenderSettings<'a> {
-    platforms_template: &'a str,
-    generate_rules_license_metadata: bool,
-    generate_cargo_toml_env_vars: bool,
-    supported_platform_triples: &'a BTreeSet<crate::utils::target_triple::TargetTriple>,
+struct ClosureSettings<'a> {
+    per_crate: &'a PerCrateRenderSettings,
+    supported_platform_triples: &'a BTreeSet<TargetTriple>,
 }
 
 /// Computes the closure hash of every crate in `context`.
 ///
 /// Dev-dependencies are not part of a closure: they are only rendered for
 /// workspace members, which are never shared.
-pub(crate) fn closure_hashes(context: &Context, config: &Config) -> BTreeMap<CrateId, String> {
-    let settings = serde_json::to_value(RenderSettings {
-        platforms_template: &config.rendering.platforms_template,
-        generate_rules_license_metadata: config.rendering.generate_rules_license_metadata,
-        generate_cargo_toml_env_vars: config.rendering.generate_cargo_toml_env_vars,
+pub(crate) fn closure_hashes(
+    context: &Context,
+    config: &Config,
+) -> Result<BTreeMap<CrateId, String>> {
+    let settings = serde_json::to_value(ClosureSettings {
+        per_crate: &config.rendering.per_crate,
         supported_platform_triples: &config.supported_platform_triples,
-    })
-    .expect("render settings are serializable");
+    })?;
 
     let mut hashes = BTreeMap::new();
     let mut in_progress = BTreeSet::new();
     for id in context.crates.keys() {
-        closure_hash(id, context, &settings, &mut hashes, &mut in_progress);
+        closure_hash(id, context, &settings, &mut hashes, &mut in_progress)?;
     }
-    hashes
+    Ok(hashes)
 }
 
 fn closure_hash(
@@ -61,14 +61,13 @@ fn closure_hash(
     settings: &serde_json::Value,
     hashes: &mut BTreeMap<CrateId, String>,
     in_progress: &mut BTreeSet<CrateId>,
-) -> String {
+) -> Result<String> {
     if let Some(hash) = hashes.get(id) {
-        return hash.clone();
+        return Ok(hash.clone());
     }
-    // Cargo's normal and build dependency graphs are acyclic, so this only
-    // guards against malformed input. A cycle is hashed as such.
+    // Cargo's normal and build dependency graphs are acyclic.
     if !in_progress.insert(id.clone()) {
-        return "cycle".to_owned();
+        bail!("`{id}` depends on itself through its normal or build dependencies");
     }
 
     let krate = &context.crates[id];
@@ -77,7 +76,7 @@ fn closure_hash(
         if dependency.id == *id || !context.crates.contains_key(&dependency.id) {
             continue;
         }
-        let hash = closure_hash(&dependency.id, context, settings, hashes, in_progress);
+        let hash = closure_hash(&dependency.id, context, settings, hashes, in_progress)?;
         dependency_hashes.insert(dependency.id.clone(), hash);
     }
 
@@ -91,13 +90,12 @@ fn closure_hash(
         krate,
         dependencies: &dependency_hashes,
         settings,
-    })
-    .expect("crate contexts are serializable");
+    })?;
     let hash = hex::encode(Sha256::digest(payload));
 
     in_progress.remove(id);
     hashes.insert(id.clone(), hash.clone());
-    hash
+    Ok(hash)
 }
 
 /// Every dependency which is rendered into a crate's BUILD file.
@@ -154,8 +152,8 @@ mod test {
         let context = rendered_context(&config);
         let bitflags = CrateId::new("bitflags".to_owned(), Version::new(1, 3, 2));
 
-        let first = closure_hashes(&context, &config);
-        let second = closure_hashes(&context, &config);
+        let first = closure_hashes(&context, &config).unwrap();
+        let second = closure_hashes(&context, &config).unwrap();
         assert_eq!(first, second);
         assert_eq!(first[&bitflags].len(), 64);
 
@@ -169,15 +167,23 @@ mod test {
                 ..CrateAnnotations::default()
             },
         ));
-        let changed = closure_hashes(&rendered_context(&annotated), &annotated);
+        let changed = closure_hashes(&rendered_context(&annotated), &annotated).unwrap();
         assert_ne!(first[&bitflags], changed[&bitflags]);
         let cfg_if = CrateId::new("cfg-if".to_owned(), Version::new(1, 0, 0));
         assert_eq!(first[&cfg_if], changed[&cfg_if]);
 
         // Render settings which reach into crate BUILD files are part of the closure.
         let mut platforms = Config::default();
-        platforms.rendering.platforms_template = "@my//platform:{triple}".to_owned();
-        let changed = closure_hashes(&rendered_context(&platforms), &platforms);
+        platforms.rendering.per_crate.platforms_template = "@my//platform:{triple}".to_owned();
+        let changed = closure_hashes(&rendered_context(&platforms), &platforms).unwrap();
+        assert_ne!(first[&bitflags], changed[&bitflags]);
+
+        let mut compatibility = Config::default();
+        compatibility
+            .rendering
+            .per_crate
+            .generate_target_compatible_with = false;
+        let changed = closure_hashes(&rendered_context(&compatibility), &compatibility).unwrap();
         assert_ne!(first[&bitflags], changed[&bitflags]);
     }
 

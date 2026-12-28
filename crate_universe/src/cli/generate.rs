@@ -287,7 +287,7 @@ pub fn generate(opt: GenerateOptions) -> Result<()> {
             &rustc_cfgs,
             &splicing_manifest,
             (!opt.skip_cargo_lockfile_overwrite).then_some(&cargo_lockfile_to_write),
-            config.rendering.package_env,
+            config.rendering.per_crate.package_env,
         )?;
 
         write_lockfile(lock_content, &lockfile, opt.dry_run)?;

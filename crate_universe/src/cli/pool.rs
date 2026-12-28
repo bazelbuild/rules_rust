@@ -92,7 +92,8 @@ pub fn pool(opt: PoolOptions) -> Result<()> {
             // repositories, so apply it before the closures are hashed.
             .apply_label_injection_mapping(&config.label_injection_mapping)?;
 
-        let hashes = closure_hashes(&context, &config);
+        let hashes = closure_hashes(&context, &config)
+            .with_context(|| format!("Failed to identify the crates of hub `{}`", hub.name))?;
         let pool_repositories: Arc<BTreeMap<CrateId, String>> = Arc::new(
             context
                 .crates
@@ -168,13 +169,9 @@ pub fn pool(opt: PoolOptions) -> Result<()> {
 
         // The hub's templates place its files under a package (`//<hub>:{file}`
         // by default); the hub repository wants them at its root.
-        let module_dir = Renderer::label_to_path(&render_module_label(
-            &config.rendering.crates_module_template,
-            "BUILD.bazel",
-        )?)
-        .parent()
-        .map(PathBuf::from)
-        .unwrap_or_default();
+        let module_label =
+            render_module_label(&config.rendering.crates_module_template, "BUILD.bazel")?;
+        let module_dir = PathBuf::from(module_label.package().unwrap_or_default());
         let mut files = Vec::new();
         for (path, content) in rendered.files {
             let relative = path
