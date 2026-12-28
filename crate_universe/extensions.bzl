@@ -145,6 +145,22 @@ A `from_specs` repository with neither `lockfile` nor `cargo_lockfile` has every
 fetching the module's archive. This suits modules which exist to provide crates. Pin exact
 versions in such specs, as the consumer resolves the rest.
 
+What decides the versions of a dependency module's repository, first match wins:
+
+| The module ships | Source of truth |
+| --- | --- |
+| A `lockfile` this version of rules_rust can read | The `lockfile`, as shipped. It is not compared with the module's manifests, specs or `Cargo.lock`, so one which is out of date with them is still what gets built. Updating it is up to the module. |
+| A `cargo_lockfile`, and no `lockfile` or one which cannot be read | The `Cargo.lock`. The consumer resolves from it and keeps the result in its own facts. |
+| Neither | The newest versions satisfying the module's requirements when the consumer resolves, kept in the consumer's facts. A warning says so, as two consumers may resolve different versions. |
+
+The root module's annotations still apply to a repository whichever row it falls in, as
+annotations are not part of a lockfile.
+
+Crates are shared between repositories after each one is resolved, see
+[Architecture](#architecture), and sharing never changes a version. Where a dependency
+module's source of truth pins a different version of a crate than another module resolved,
+or the same version with different features, both are built.
+
 ### Direct Dependencies
 
 In cases where Rust targets have heavy interactions with other Bazel targets ([Cc](https://docs.bazel.build/versions/main/be/c-cpp.html), [Proto](https://rules-proto-grpc.com/en/4.5.0/lang/rust.html),
