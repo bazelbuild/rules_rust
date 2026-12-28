@@ -1,0 +1,3 @@
+load(":lint_config_test.bzl", "lint_config_test_suite")
+
+lint_config_test_suite(name = "lint_config_test_suite")

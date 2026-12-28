@@ -16,6 +16,7 @@ def rust_wasm_bindgen_test(
         edition = None,
         env = {},
         env_inherit = [],
+        lint_config = None,
         proc_macro_deps = [],
         rustc_env = {},
         rustc_env_files = [],
@@ -36,6 +37,7 @@ def rust_wasm_bindgen_test(
         edition (str, optional): The rust edition to use for this crate. Defaults to the edition specified in the rust_toolchain.
         env (dict, optional): Specifies additional environment variables to set when the test is executed by bazel test.
         env_inherit (list, optional): Specifies additional environment variables to inherit from the external environment when the test is executed by bazel test.
+        lint_config (Label, optional): Set of lints to apply when building this crate.
         proc_macro_deps (list, optional): List of `rust_proc_macro` targets used to help build this library target.
         rustc_env (dict, optional): Dictionary of additional `"key": "value"` environment variables to set for rustc.
         rustc_env_files (list, optional): Files containing additional environment variables to set for rustc.
@@ -61,6 +63,7 @@ def rust_wasm_bindgen_test(
         edition = edition,
         env = env,
         env_inherit = env_inherit,
+        lint_config = lint_config,
         proc_macro_deps = proc_macro_deps,
         rustc_env = rustc_env,
         rustc_env_files = rustc_env_files,
