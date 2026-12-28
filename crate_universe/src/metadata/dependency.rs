@@ -571,13 +571,13 @@ mod test {
     fn bench_name_alias_dep() {
         let metadata = metadata::alias();
 
-        let node = find_metadata_node("surrealdb-core", &metadata);
+        let node = find_metadata_node("bench_alias_dep", &metadata);
         let dependencies = DependencySet::new_for_node(node, &metadata, None);
 
         let bindings = dependencies.normal_deps.items();
 
         // It's critical that the dep be found with the correct name and not the
-        // alias that the `aliases` package is using that coincidentally matches the
+        // alias that the `bench_alias_dep` package is using that coincidentally matches the
         // `bench` target `executor` in the `async-executor` package.
         let async_executor = bindings
             .iter()
