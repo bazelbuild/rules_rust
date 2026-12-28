@@ -65,7 +65,13 @@ def _wrapper_used_test_impl(ctx):
     asserts.equals(env, 1, len(wrappers), "The linker wrapper must be an input of the Rustc action")
     if wrappers:
         linker_args = [arg for arg in action.argv if arg.startswith("--codegen=linker=")]
-        asserts.equals(env, ["--codegen=linker=" + wrappers[0].path], linker_args)
+        mapped_path = "bazel-out/cfg/bin/" + wrappers[0].short_path
+        asserts.true(
+            env,
+            # `--experimental_output_paths=strip` maps the path.
+            linker_args in [["--codegen=linker=" + path] for path in [wrappers[0].path, mapped_path]],
+            "Expected {} as the only linker, got {}".format(wrappers[0].path, linker_args),
+        )
 
         # The wrapper's name tells rustc nothing, so it gets the flavor of the wrapped `rust-lld`.
         flavors = [arg for arg in action.argv if arg.startswith("--codegen=linker-flavor=")]
