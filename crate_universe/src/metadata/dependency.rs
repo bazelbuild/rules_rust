@@ -640,9 +640,10 @@ mod test {
 
         assert_eq!(
             BTreeSet::from([
-                "registry+https://github.com/rust-lang/crates.io-index#cc@1.0.72".to_owned(),
-                "registry+https://github.com/rust-lang/crates.io-index#pkg-config@0.3.24"
+                "registry+https://github.com/rust-lang/crates.io-index#cc@1.15.0".to_owned(),
+                "registry+https://github.com/rust-lang/crates.io-index#pkg-config@0.3.34"
                     .to_owned(),
+                "registry+https://github.com/rust-lang/crates.io-index#semver@1.0.28".to_owned(),
                 "registry+https://github.com/rust-lang/crates.io-index#vcpkg@0.2.15".to_owned()
             ]),
             build_deps,
@@ -658,9 +659,9 @@ mod test {
 
         assert_eq!(
             BTreeSet::from([
-                "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.112".to_owned(),
-                "registry+https://github.com/rust-lang/crates.io-index#libz-sys@1.1.8".to_owned(),
-                "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.87"
+                "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.191".to_owned(),
+                "registry+https://github.com/rust-lang/crates.io-index#libz-sys@1.1.33".to_owned(),
+                "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.119"
                     .to_owned(),
             ]),
             normal_deps,
@@ -813,8 +814,8 @@ mod test {
             CargoTreeEntry {
                 features: BTreeSet::new(),
                 deps: BTreeSet::from([
-                    CrateId::new("is-terminal".to_owned(), Version::new(0, 4, 5)),
-                    CrateId::new("termcolor".to_owned(), Version::new(1, 2, 0)),
+                    CrateId::new("is-terminal".to_owned(), Version::new(0, 4, 17)),
+                    CrateId::new("termcolor".to_owned(), Version::new(1, 4, 1)),
                 ]),
             },
             None,
@@ -847,13 +848,13 @@ mod test {
             .iter()
             .any(|(configuration, dep)| configuration.is_none() && dep.target_name == "mio"));
 
-        // mio is a dependency on linux
+        // mio is a dependency on linux (and android in notify 9)
         assert!(notify_depset
             .normal_deps
             .items()
             .iter()
             .any(|(configuration, dep)| configuration.as_deref()
-                == Some("cfg(target_os = \"linux\")")
+                == Some("cfg(any(target_os = \"linux\", target_os = \"android\"))")
                 && dep.target_name == "mio"));
 
         // mio is marked optional=true on macos
