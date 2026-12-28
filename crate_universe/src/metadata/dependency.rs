@@ -924,12 +924,11 @@ mod test {
         select.insert(
             CargoTreeEntry {
                 deps: BTreeSet::from([
-                    CrateId::new("libc".to_owned(), Version::new(0, 2, 153)),
-                    CrateId::new("mio".to_owned(), Version::new(0, 8, 11)),
-                    CrateId::new("socket2".to_owned(), Version::new(0, 5, 6)),
+                    CrateId::new("libc".to_owned(), Version::new(0, 2, 191)),
+                    CrateId::new("mio".to_owned(), Version::new(1, 2, 6)),
+                    CrateId::new("socket2".to_owned(), Version::new(0, 6, 7)),
                 ]),
                 features: BTreeSet::from([
-                    "io-std".to_owned(),
                     "libc".to_owned(),
                     "mio".to_owned(),
                     "net".to_owned(),
@@ -944,8 +943,8 @@ mod test {
         select.insert(
             CargoTreeEntry {
                 deps: BTreeSet::from([
-                    CrateId::new("bytes".to_owned(), Version::new(1, 6, 0)),
-                    CrateId::new("pin-project-lite".to_owned(), Version::new(0, 2, 14)),
+                    CrateId::new("bytes".to_owned(), Version::new(1, 12, 2)),
+                    CrateId::new("pin-project-lite".to_owned(), Version::new(0, 2, 19)),
                 ]),
                 features: BTreeSet::from([
                     "bytes".to_owned(),
@@ -956,7 +955,7 @@ mod test {
             None,
         );
 
-        let crate_id = CrateId::new("tokio".to_owned(), Version::new(1, 37, 0));
+        let crate_id = CrateId::new("tokio".to_owned(), Version::new(1, 54, 2));
         let resolver_data = TreeResolverMetadata::from([(crate_id.clone(), select)]);
 
         let tokio_node = find_metadata_node("tokio", &metadata);
