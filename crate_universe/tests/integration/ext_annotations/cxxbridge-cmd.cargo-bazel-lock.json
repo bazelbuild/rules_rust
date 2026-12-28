@@ -1,5 +1,5 @@
 {
-  "checksum": "1830fc1843dbc798358d9c29b5028fdb145ba57faf977af4a97a643ae0c355f4",
+  "checksum": "5734332f5f364a617dfd825950d8d3ae61ac2bc240ebb28c836c5036883a6b23",
   "crates": {
     "anstyle 1.0.1": {
       "common_attrs": {
@@ -532,8 +532,8 @@
     "manifests": "sha256:da18c8a9cdcfac1b74a68df29a25c304227c626ff63d7503a41e0309b51ec0ea",
     "resolution": "sha256:553fb497fcb4eb621fceba996108b6721109779323170735cbcd9702a5946ff6",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
-    "rustc_release": "1.100.1",
+    "rustc_cfgs": "sha256:4c28c0afa408073835eabc9fdf74a9216cf900d976377749ca61986294c51bdc",
+    "rustc_release": "1.101.0",
     "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"cxxbridge-cmd 1.0.194": ""}

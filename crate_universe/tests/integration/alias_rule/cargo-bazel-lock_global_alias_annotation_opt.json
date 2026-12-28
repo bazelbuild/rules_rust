@@ -1,5 +1,5 @@
 {
-  "checksum": "35578259db1648625b6b602ab943cad02fc67609a5d06eaa56b8d512b47d33dd",
+  "checksum": "804c489a2f25bf27b2f57ee93567522786b065c7fec4a3ea8622ed0367e617cf",
   "crates": {
     "direct-cargo-bazel-deps 0.0.1": {
       "common_attrs": {
@@ -48,8 +48,8 @@
     "manifests": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     "resolution": "sha256:d136f89bcc5fb4abf9acd954b7f83ddc3c81ffb2bcf3d151c8d09abbfd4fb80e",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
-    "rustc_release": "1.100.1",
+    "rustc_cfgs": "sha256:4c28c0afa408073835eabc9fdf74a9216cf900d976377749ca61986294c51bdc",
+    "rustc_release": "1.101.0",
     "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"direct-cargo-bazel-deps 0.0.1": ""}

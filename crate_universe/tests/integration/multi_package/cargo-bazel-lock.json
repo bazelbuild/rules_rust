@@ -1,5 +1,5 @@
 {
-  "checksum": "61b9163efebbaa14d30fc23e3a7f650ddeae94401f1d2529342a1daad36c5d29",
+  "checksum": "4aa24cc3664b7f6646e8a052dbf24beaa83c7d6d86568dedab98caf6ce262bab",
   "crates": {
     "aho-corasick 0.7.20": {
       "common_attrs": {
@@ -6433,8 +6433,8 @@
     "manifests": "sha256:21eb91bfe3d1269ad99424eace013e19d240f0d98d4be0ca03328c0ab87f66ae",
     "resolution": "sha256:7ac0dc7d5dfc8e0f7e1f82418c7d698fc674b028da1d72e089de1ee4313ef91e",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
-    "rustc_release": "1.100.1",
+    "rustc_cfgs": "sha256:4c28c0afa408073835eabc9fdf74a9216cf900d976377749ca61986294c51bdc",
+    "rustc_release": "1.101.0",
     "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"pkg_a 0.1.0": "pkg_a", "pkg_b 0.1.0": "sub_pkgs/pkg_b", "pkg_c 0.1.0": "sub_pkgs/pkg_c"}
