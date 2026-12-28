@@ -1,60 +1,34 @@
 """Analysis tests for `rust_toolchain.dlltool`."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:truth.bzl", "matching")
+load("@rules_testing//lib:util.bzl", "util")
 load("//rust:defs.bzl", "rust_library")
 load("//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain")
 
-def _rustc_action(env):
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "Rustc"]
-    asserts.equals(env, 1, len(actions))
-    return actions[0]
+def _dlltool_used_test_impl(env, target):
+    action = env.expect.that_target(target).action_named("Rustc")
 
-def _dlltool_flags(action):
-    return [arg for arg in action.argv if arg.startswith("--codegen=dlltool=")]
-
-def _dlltool_used_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    action = _rustc_action(env)
-
-    dlltools = [f for f in action.inputs.to_list() if f.basename == "mock_dlltool.exe"]
-    asserts.equals(env, 1, len(dlltools), "rust_toolchain.dlltool must be an input of the Rustc action")
+    dlltools = [f for f in action.actual.inputs.to_list() if f.basename == "mock_dlltool.exe"]
+    env.expect.where(
+        detail = "rust_toolchain.dlltool must be an input of the Rustc action",
+    ).that_collection(dlltools).has_size(1)
     if dlltools:
-        flags = _dlltool_flags(action)
-        asserts.equals(env, 1, len(flags))
-        asserts.true(
-            env,
-            flags[0].startswith("--codegen=dlltool=bazel-out/") and flags[0].endswith(dlltools[0].short_path),
-            "Expected `--codegen=dlltool=bazel-out/<...>/{}` in {}".format(dlltools[0].short_path, flags),
-        )
+        flags = [arg for arg in action.actual.argv if arg.startswith("--codegen=dlltool=")]
+        env.expect.that_collection(flags).contains_exactly_predicates([
+            matching.all(
+                matching.str_startswith("--codegen=dlltool=bazel-out/"),
+                matching.str_endswith(dlltools[0].short_path),
+            ),
+        ])
 
-    return analysistest.end(env)
+def _dlltool_not_used_test_impl(env, target):
+    env.expect.that_target(target).action_named("Rustc").argv().not_contains_predicate(
+        matching.str_startswith("--codegen=dlltool="),
+    )
 
-def _dlltool_not_used_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    action = _rustc_action(env)
-
-    asserts.equals(env, [], _dlltool_flags(action))
-
-    return analysistest.end(env)
-
-dlltool_used_test = analysistest.make(
-    _dlltool_used_test_impl,
-    config_settings = {
-        "//command_line_option:extra_toolchains": [str(Label(":windows_gnu_toolchain"))],
-        "//command_line_option:platforms": str(Label(":windows_gnu")),
-    },
-)
-
-dlltool_not_used_msvc_test = analysistest.make(
-    _dlltool_not_used_test_impl,
-    config_settings = {
-        "//command_line_option:extra_toolchains": [str(Label(":windows_msvc_toolchain"))],
-        "//command_line_option:platforms": str(Label(":windows_msvc")),
-    },
-)
-
-def _define_targets():
+def _define_shared_targets():
     native.constraint_setting(name = "abi")
 
     for abi in ["gnu", "msvc"]:
@@ -72,7 +46,8 @@ def _define_targets():
             ],
         )
 
-        rust_toolchain(
+        util.helper_target(
+            rust_toolchain,
             name = "windows_{}_rust_toolchain".format(abi),
             binary_ext = ".exe",
             dlltool = ":mock_dlltool",
@@ -93,24 +68,53 @@ def _define_targets():
             toolchain_type = "@rules_rust//rust:toolchain",
         )
 
-    rust_stdlib_filegroup(
+    util.helper_target(
+        rust_stdlib_filegroup,
         name = "std_libs",
         srcs = [],
     )
 
     for tool in ["mock_dlltool", "mock_rustc", "mock_rustdoc"]:
-        write_file(
+        util.helper_target(
+            write_file,
             name = tool,
             out = tool + ".exe",
             content = [],
             is_executable = True,
         )
 
-    rust_library(
-        name = "lib",
+def _dlltool_used_test(name):
+    util.helper_target(
+        rust_library,
+        name = name + "_lib",
         srcs = ["lib.rs"],
         edition = "2021",
-        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _dlltool_used_test_impl,
+        target = ":" + name + "_lib",
+        config_settings = {
+            "//command_line_option:extra_toolchains": [str(Label(":windows_gnu_toolchain"))],
+            "//command_line_option:platforms": str(Label(":windows_gnu")),
+        },
+    )
+
+def _dlltool_not_used_msvc_test(name):
+    util.helper_target(
+        rust_library,
+        name = name + "_lib",
+        srcs = ["lib.rs"],
+        edition = "2021",
+    )
+    analysis_test(
+        name = name,
+        impl = _dlltool_not_used_test_impl,
+        target = ":" + name + "_lib",
+        config_settings = {
+            "//command_line_option:extra_toolchains": [str(Label(":windows_msvc_toolchain"))],
+            "//command_line_option:platforms": str(Label(":windows_msvc")),
+        },
     )
 
 def dlltool_test_suite(name):
@@ -119,21 +123,12 @@ def dlltool_test_suite(name):
     Args:
         name: test suite name
     """
-    _define_targets()
+    _define_shared_targets()
 
-    dlltool_used_test(
-        name = "dlltool_used_test",
-        target_under_test = ":lib",
-    )
-    dlltool_not_used_msvc_test(
-        name = "dlltool_not_used_msvc_test",
-        target_under_test = ":lib",
-    )
-
-    native.test_suite(
+    test_suite(
         name = name,
         tests = [
-            ":dlltool_not_used_msvc_test",
-            ":dlltool_used_test",
+            _dlltool_not_used_msvc_test,
+            _dlltool_used_test,
         ],
     )
