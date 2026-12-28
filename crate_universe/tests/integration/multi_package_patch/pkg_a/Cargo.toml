@@ -1,0 +1,11 @@
+[package]
+name = "pkg_a"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Does not expose `PATCHED` until `patch_test.sh` appends a local git override below.
+test_data_passing_crate = "=0.1.0"
+
+[patch.crates-io]
