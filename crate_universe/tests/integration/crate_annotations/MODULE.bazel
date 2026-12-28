@@ -1,0 +1,67 @@
+module(
+    name = "cu_test_crate_annotations",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "rules_rust", version = "0.0.0")
+local_path_override(
+    module_name = "rules_rust",
+    path = "../../../..",
+)
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+
+# Shared across both hubs (identical resolution inputs; annotations apply at
+# render time, so both hubs also share Cargo.Bazel.lock and
+# cargo-bazel-lock.json).
+crate.spec(
+    package = "test_data_passing_crate",
+    version = "=0.1.0",
+)
+
+# Disables `test_data_passing_crate`'s build script (patched to panic if
+# executed) and links `//:extra_dep` (referenced by the patched
+# `extra_dep_value` function).
+crate.annotation(
+    crate = "test_data_passing_crate",
+    gen_build_script = "off",
+    patch_args = ["-p1"],
+    patches = ["//:test_data_passing_crate_test.patch"],
+    repositories = ["crate_annotations_no_build_script"],
+    deps = ["//:extra_dep"],
+)
+crate.from_specs(
+    name = "crate_annotations_no_build_script",
+    cargo_lockfile = "//:Cargo.Bazel.lock",
+    lockfile = "//:cargo-bazel-lock.json",
+)
+
+# Tested in a separate hub because `gen_build_script = "off"` drops
+# `build_script_attrs` before `build_script_data_glob` overrides are applied;
+# this also confirms `crate_annotations_no_build_script`'s
+# `gen_build_script = "off"` and `patches` do not leak into
+# `crate_annotations_globs`.
+# `build_script_data_glob` is kept to verify the public attribute is accepted
+# without failing rendering (`BuildScriptAttributes::default()` already includes
+# `["**"]`, so it does not change the build script's input set at runtime).
+crate.annotation(
+    build_script_data_glob = ["custom_build_data/**"],
+    crate = "test_data_passing_crate",
+    data_glob = ["Cargo.toml*"],
+    repositories = ["crate_annotations_globs"],
+)
+crate.from_specs(
+    name = "crate_annotations_globs",
+    cargo_lockfile = "//:Cargo.Bazel.lock",
+    lockfile = "//:cargo-bazel-lock.json",
+)
+use_repo(
+    crate,
+    "crate_annotations_globs",
+    "crate_annotations_no_build_script",
+)
