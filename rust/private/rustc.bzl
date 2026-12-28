@@ -705,7 +705,7 @@ def _has_generated_path(ctx, values):
 
     Args:
         ctx (ctx): The current target's context object
-        values (list): Strings from `cc_common`: the linker, `dlltool`, the link arguments or the link environment.
+        values (list): Strings from `cc_common`: the linker, `dlltool`, the link arguments or the link environment, or the `linkopts` of native deps.
 
     Returns:
         bool: True if any value names a generated file.
@@ -1825,6 +1825,14 @@ def construct_arguments(
             ld_is_direct_driver,
             include_link_flags = include_link_flags,
         )
+
+        # The `linkopts` of native deps are strings, which Bazel never path maps.
+        if _has_generated_path(ctx, [
+            flag
+            for linker_input in dep_info.transitive_noncrates.to_list()
+            for flag in linker_input.user_link_flags
+        ]):
+            has_unmapped_link_paths = True
 
         # On macOS, set the dylib install name to @rpath/<basename> so that
         # consumers find it via RPATH rather than the exec-root build path.

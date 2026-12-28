@@ -1,4 +1,4 @@
-"""Tests which Rustc actions are path mapped, depending on what the C++ toolchain adds to them."""
+"""Tests which Rustc actions are path mapped, depending on what the C++ toolchain and native deps add to them."""
 
 load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
@@ -7,6 +7,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "action_config", "env_entry", "env_set", "feature", "flag_group", "flag_set", "tool")
 load("@rules_cc//cc:defs.bzl", "cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//rust:toolchain.bzl", "rust_stdlib_filegroup", "rust_toolchain")
@@ -88,6 +89,22 @@ _cc_toolchain_config = rule(
         ),
     },
     provides = [CcToolchainConfigInfo],
+)
+
+def _generated_linkopts_impl(ctx):
+    script = ctx.actions.declare_file(ctx.label.name + "/linker.ld")
+    ctx.actions.write(script, "SECTIONS {}")
+    return [CcInfo(linking_context = cc_common.create_linking_context(
+        linker_inputs = depset([cc_common.create_linker_input(
+            owner = ctx.label,
+            user_link_flags = ["-Wl,-T," + script.path],
+            additional_inputs = depset([script]),
+        )]),
+    ))]
+
+_generated_linkopts = rule(
+    doc = "A native dependency with the path of a generated linker script in its `linkopts`.",
+    implementation = _generated_linkopts_impl,
 )
 
 def _subject_transition_impl(settings, attr):
@@ -305,6 +322,17 @@ def cc_toolchain_path_mapping_test_suite(name):
         edition = "2021",
         tags = ["manual", "nobuild"],
     )
+    _generated_linkopts(
+        name = "generated_linkopts",
+        tags = ["manual"],
+    )
+    rust_binary(
+        name = "binary_with_generated_linkopts",
+        srcs = ["main.rs"],
+        edition = "2021",
+        tags = ["manual", "nobuild"],
+        deps = [":generated_linkopts"],
+    )
     rust_library(
         name = "library",
         srcs = ["main.rs"],
@@ -319,6 +347,12 @@ def cc_toolchain_path_mapping_test_suite(name):
             target = ":binary",
             tags = ["manual"],
         )
+    _subject(
+        name = "generated_linkopts_subject",
+        extra_toolchains = ["//{}:source_cc_toolchain".format(package)],
+        target = ":binary_with_generated_linkopts",
+        tags = ["manual"],
+    )
     _subject(
         name = "windows_gnu_subject",
         extra_toolchains = [
@@ -398,6 +432,20 @@ def cc_toolchain_path_mapping_test_suite(name):
         target_under_test = ":windows_gnu_subject",
     )
 
+    # The `linkopts` of a native dependency don't come from `cc_common`, so
+    # `experimental_cc_common_supports_path_mapping` doesn't change them.
+    for test_name, test_rule in {
+        "generated_linkopts_mapped_cc_common_test": _cc_linker_mapped_cc_common_test,
+        "generated_linkopts_test": _cc_linker_test,
+    }.items():
+        test_rule(
+            name = test_name,
+            mapped = False,
+            strip = strip,
+            target_under_test = ":generated_linkopts_subject",
+            unmapped_args = {"--codegen=link-arg=-Wl,-T,": "/generated_linkopts/linker.ld"},
+        )
+
     # Nothing from the C++ toolchain is generated, so the action stays mapped.
     _cc_linker_test(
         name = "source_linker_test",
@@ -431,6 +479,8 @@ def cc_toolchain_path_mapping_test_suite(name):
             ":generated_flag_test",
             ":generated_linker_mapped_cc_common_test",
             ":generated_linker_test",
+            ":generated_linkopts_mapped_cc_common_test",
+            ":generated_linkopts_test",
             ":rust_linker_test",
             ":source_linker_test",
         ],
