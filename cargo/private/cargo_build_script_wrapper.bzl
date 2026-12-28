@@ -227,6 +227,7 @@ def cargo_build_script(
         edition = edition,
         tags = binary_tags,
         aliases = aliases,
+        version = version,
         **script_kwargs
     )
 
