@@ -1,6 +1,8 @@
 """Unittest to verify properties of clippy rules"""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//rust:defs.bzl", "rust_clippy_aspect")
 load("//test/unit:common.bzl", "assert_argv_contains", "assert_argv_contains_prefix_suffix")
 
@@ -112,6 +114,26 @@ def _clippy_aspect_uses_dep_metadata_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _clippy_aspect_generated_config_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+
+    clippy_action = _find_clippy_action(target.actions)
+    argv = clippy_action.argv
+
+    # The config is in the same output directory as the marker file, whether or
+    # not Bazel maps the paths of the action.
+    marker = argv[argv.index("--touch-file") + 1]
+    bin_dir = "/".join(marker.split("/")[:3])
+    assert_argv_contains(
+        env,
+        clippy_action,
+        "clippy_conf_dir={}/{}/generated_config".format(bin_dir, ctx.label.package),
+    )
+    asserts.equals(env, "${pwd}/${clippy_conf_dir}", clippy_action.env["CLIPPY_CONF_DIR"])
+
+    return analysistest.end(env)
+
 def make_clippy_aspect_unittest(impl, **kwargs):
     return analysistest.make(
         impl,
@@ -172,6 +194,16 @@ clippy_aspect_with_output_diagnostics_test = make_clippy_aspect_unittest(
     },
 )
 
+# Where analysis tests can set the flag, check the action with mapped paths.
+clippy_aspect_generated_config_test = make_clippy_aspect_unittest(
+    _clippy_aspect_generated_config_test_impl,
+    config_settings = {
+        str(Label("//rust/settings:clippy.toml")): str(Label("//test/unit/clippy:generated_config")),
+    } | ({
+        "//command_line_option:experimental_output_paths": "strip",
+    } if bazel_features.rules.analysis_tests_can_transition_on_experimental_incompatible_flags else {}),
+)
+
 def clippy_test_suite(name):
     """Entry-point macro called from the BUILD file.
 
@@ -224,6 +256,16 @@ def clippy_test_suite(name):
         target_under_test = Label("//test/clippy:ok_binary_with_dep"),
     )
 
+    write_file(
+        name = "generated_config",
+        out = "generated_config/clippy.toml",
+        content = ["too-many-arguments-threshold = 2"],
+    )
+    clippy_aspect_generated_config_test(
+        name = "clippy_aspect_generated_config_test",
+        target_under_test = Label("//test/clippy:ok_library"),
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -237,5 +279,6 @@ def clippy_test_suite(name):
             ":clippy_aspect_with_clippy_error_format_test",
             ":clippy_aspect_with_output_diagnostics_test",
             ":clippy_aspect_uses_dep_metadata_test",
+            ":clippy_aspect_generated_config_test",
         ],
     )

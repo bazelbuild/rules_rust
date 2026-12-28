@@ -75,6 +75,9 @@ clippy_flags = rule(
     build_setting = config.string_list(flag = True),
 )
 
+def _get_dirname(file):
+    return file.dirname
+
 def get_clippy_ready_crate_info(target, aspect_ctx = None):
     """Check that a target is suitable for clippy and extract the `CrateInfo` provider from it.
 
@@ -274,7 +277,16 @@ def rust_clippy_action(
     valid_config_file_names = [".clippy.toml", "clippy.toml"]
     if config.basename not in valid_config_file_names:
         fail("The clippy config file must be named one of: {}".format(valid_config_file_names))
-    env["CLIPPY_CONF_DIR"] = "${{pwd}}/{}".format(config.dirname)
+
+    # Path mapping rewrites `Args` but not `env`, so the directory of a generated
+    # config reaches the environment through a process wrapper substitution.
+    args.process_wrapper_flags.add_all(
+        [config],
+        before_each = "--subst",
+        format_each = "clippy_conf_dir=%s",
+        map_each = _get_dirname,
+    )
+    env["CLIPPY_CONF_DIR"] = "${pwd}/${clippy_conf_dir}"
     compile_inputs = depset([config], transitive = [compile_inputs])
 
     ctx.actions.run(
