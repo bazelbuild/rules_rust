@@ -104,6 +104,28 @@ fn dir_contains_files(path: &Path) -> bool {
     false
 }
 
+/// Adds `src` to `files`, or every file in it when it is a directory.
+///
+/// A source directory is one input. Build scripts expect real directories, because a walk
+/// that does not follow symlinks would skip a linked one.
+fn insert_files(src: PathBuf, dest: RlocationPath, files: &mut BTreeMap<PathBuf, RlocationPath>) {
+    if !src.is_dir() {
+        files.insert(src, dest);
+        return;
+    }
+    let entries = std::fs::read_dir(&src)
+        .unwrap_or_else(|e| panic!("Failed to read directory: {} with {:?}", src.display(), e));
+    for entry in entries {
+        let name = entry
+            .unwrap_or_else(|e| panic!("Failed to read directory: {} with {:?}", src.display(), e))
+            .file_name();
+        let name = name
+            .to_str()
+            .unwrap_or_else(|| panic!("Not UTF-8 in {}: {:?}", src.display(), name));
+        insert_files(src.join(name), format!("{}/{}", dest, name), files);
+    }
+}
+
 /// A struct for generating runfiles directories to use when running Cargo build scripts.
 pub struct RunfilesMaker {
     /// The output where a runfiles-like directory should be written.
@@ -142,19 +164,18 @@ impl RunfilesMaker {
             .filter(|s| !s.is_empty())
             .map(|s| s.to_owned())
             .collect::<BTreeSet<String>>();
-        let runfiles = args
-            .map(|s| {
-                let s = if s.starts_with('\'') && s.ends_with('\'') {
-                    s.trim_matches('\'')
-                } else {
-                    s
-                };
-                let (src, dest) = s
-                    .split_once('=')
-                    .unwrap_or_else(|| panic!("Unexpected runfiles argument: {}", s));
-                (PathBuf::from(src), RlocationPath::from(dest))
-            })
-            .collect::<BTreeMap<_, _>>();
+        let mut runfiles = BTreeMap::new();
+        for s in args {
+            let s = if s.starts_with('\'') && s.ends_with('\'') {
+                s.trim_matches('\'')
+            } else {
+                s
+            };
+            let (src, dest) = s
+                .split_once('=')
+                .unwrap_or_else(|| panic!("Unexpected runfiles argument: {}", s));
+            insert_files(PathBuf::from(src), RlocationPath::from(dest), &mut runfiles);
+        }
 
         assert!(!runfiles.is_empty(), "No runfiles found");
 
@@ -596,6 +617,46 @@ mod tests {
         .unwrap();
 
         out_dir
+    }
+
+    #[test]
+    fn source_directory_becomes_real_directories() {
+        let test_tmp =
+            PathBuf::from(std::env::var("TEST_TMPDIR").unwrap()).join("source_directory");
+        let src = test_tmp.join("crate/src");
+        fs::create_dir_all(src.join("nested")).unwrap();
+        fs::write(src.join("a.c"), "a").unwrap();
+        fs::write(src.join("nested/b.c"), "b").unwrap();
+        let output_dir = test_tmp.join("out.crf");
+        let params = test_tmp.join("params");
+        fs::write(
+            &params,
+            format!("{}\n\n{}=m/src\n", output_dir.display(), src.display()),
+        )
+        .unwrap();
+
+        let maker = RunfilesMaker::from_param_file(&format!("@{}", params.display()));
+        maker.create_runfiles_dir().unwrap();
+
+        let nested = output_dir.join("m/src/nested");
+        assert!(!output_dir.join("m/src").is_symlink());
+        assert!(!nested.is_symlink());
+        assert_eq!(fs::read_to_string(nested.join("b.c")).unwrap(), "b");
+        assert_eq!(
+            fs::read_to_string(output_dir.join("m/src/a.c")).unwrap(),
+            "a"
+        );
+
+        let out_dir = test_tmp.join("out_dir");
+        fs::create_dir(&out_dir).unwrap();
+        maker.drain_runfiles_dir(&out_dir).unwrap();
+
+        // Without symlinks, Windows has copies, and draining keeps those (#4266).
+        if system_supports_symlinks(&test_tmp).unwrap() {
+            assert!(!output_dir.join("m/src/a.c").exists());
+            assert!(!nested.join("b.c").exists());
+        }
+        assert_eq!(fs::read_to_string(src.join("nested/b.c")).unwrap(), "b");
     }
 
     #[cfg(any(target_family = "windows", target_family = "unix"))]
