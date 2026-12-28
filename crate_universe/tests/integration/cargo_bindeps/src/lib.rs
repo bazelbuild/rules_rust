@@ -15,6 +15,6 @@ mod test {
 
     #[test]
     fn test_version() {
-        assert_eq!(version(), "hyperfine 1.17.0\n");
+        assert_eq!(version(), "hyperfine 1.21.0\n");
     }
 }
