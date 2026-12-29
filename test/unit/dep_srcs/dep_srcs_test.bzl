@@ -1,6 +1,8 @@
 """Unittests for the transitive sources passed to rustc actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+
+# buildifier: disable=bzl-visibility
 load("//cargo/private:cargo_dep_env.bzl", "cargo_dep_env")
 load("//rust:defs.bzl", "rust_clippy_aspect", "rust_common", "rust_library", "rust_proc_macro")
 
