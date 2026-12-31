@@ -112,6 +112,21 @@ def _clippy_aspect_uses_dep_metadata_test_impl(ctx):
 
     return analysistest.end(env)
 
+def _clippy_aspect_has_no_linker_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+
+    clippy_action = _find_clippy_action(target.actions)
+    native_dep = ctx.attr.native_dep.label
+    staged = [f.path for f in clippy_action.inputs.to_list() if f.owner == native_dep]
+    asserts.equals(env, [], staged, "Expected no linker inputs of {} in the clippy inputs".format(native_dep))
+
+    rustc_action = [a for a in target.actions if a.mnemonic == "Rustc"][0]
+    linked = [f.path for f in rustc_action.inputs.to_list() if f.owner == native_dep]
+    asserts.true(env, len(linked) > 0, "Expected the Rustc action to link {}".format(native_dep))
+
+    return analysistest.end(env)
+
 def make_clippy_aspect_unittest(impl, **kwargs):
     return analysistest.make(
         impl,
@@ -135,6 +150,12 @@ clippy_aspect_uses_dep_metadata_test = make_clippy_aspect_unittest(
     config_settings = {
         str(Label("//rust/settings:pipelined_compilation")): True,
     },
+)
+
+clippy_aspect_has_no_linker_inputs_test = analysistest.make(
+    _clippy_aspect_has_no_linker_inputs_test_impl,
+    attrs = {"native_dep": attr.label(doc = "A native library the binary under test links.")},
+    extra_target_under_test_aspects = [rust_clippy_aspect],
 )
 
 clippy_aspect_without_clippy_error_format_test = make_clippy_aspect_unittest(
@@ -224,6 +245,12 @@ def clippy_test_suite(name):
         target_under_test = Label("//test/clippy:ok_binary_with_dep"),
     )
 
+    clippy_aspect_has_no_linker_inputs_test(
+        name = "clippy_aspect_has_no_linker_inputs_test",
+        native_dep = Label("//test/clippy:native_dep"),
+        target_under_test = Label("//test/clippy:ok_binary_with_native_dep"),
+    )
+
     native.test_suite(
         name = name,
         tests = [
@@ -237,5 +264,6 @@ def clippy_test_suite(name):
             ":clippy_aspect_with_clippy_error_format_test",
             ":clippy_aspect_with_output_diagnostics_test",
             ":clippy_aspect_uses_dep_metadata_test",
+            ":clippy_aspect_has_no_linker_inputs_test",
         ],
     )

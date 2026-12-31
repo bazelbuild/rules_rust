@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(
     "@rules_rust//rust:defs.bzl",
     "rust_binary",
@@ -25,6 +26,18 @@ rust_binary(
     srcs = ["src/main.rs"],
     edition = "2018",
     deps = [":ok_library"],
+)
+
+rust_binary(
+    name = "ok_binary_with_native_dep",
+    srcs = ["src/native_main.rs"],
+    edition = "2018",
+    deps = [":native_dep"],
+)
+
+cc_library(
+    name = "native_dep",
+    srcs = ["native_dep.cc"],
 )
 
 rust_library(
