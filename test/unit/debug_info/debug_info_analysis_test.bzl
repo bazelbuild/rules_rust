@@ -150,6 +150,9 @@ def _fission_test_impl(ctx):
     assert_argv_contains(env, action, "--codegen=debuginfo=full")
     assert_argv_contains_prefix(env, action, "-Zsplit-dwarf-out-dir=")
 
+    # Stripping debuginfo would leave the binary unable to find its .dwo files.
+    assert_argv_contains(env, action, "--codegen=strip=none")
+
     # Verify that the fission directory is in the action outputs.
     outputs = action.outputs.to_list()
     fission_dir_prefix = target.label.name + "_fission"
