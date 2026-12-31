@@ -316,6 +316,7 @@ def _rust_library_common(ctx, crate_type):
             deps = deps,
             proc_macro_deps = proc_macro_deps,
             aliases = ctx.attr.aliases,
+            exports_macros = getattr(ctx.attr, "exports_macros", True) or bool(proc_macro_deps),
             output = rust_lib,
             rustc_output = generate_output_diagnostics(ctx, rust_lib),
             metadata = rust_metadata,
@@ -1048,6 +1049,15 @@ rust_library = rule(
                 Disables pipelining for this rule if it is globally enabled.
                 This will cause this rule to not produce a `.rmeta` file and all the dependent
                 crates will instead use the `.rlib` file.
+            """),
+        ),
+        "exports_macros": attr.bool(
+            default = True,
+            doc = dedent("""\
+                Whether the crate's `srcs` define `#[macro_export]` or `macro` 2.0 macros.
+                With `@rules_rust//rust/settings:transitive_srcs_in_inputs`, dependents take the
+                `srcs` of crates that export macros as inputs. Set this to `False` for a crate
+                that exports none. A crate with `proc_macro_deps` always counts as exporting.
             """),
         ),
     },
