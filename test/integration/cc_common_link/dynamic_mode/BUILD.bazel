@@ -1,0 +1,20 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
+load(":defs.bzl", "dynamic_mode_fully_test")
+
+cc_library(
+    name = "greeter",
+    srcs = ["greeter.cc"],
+)
+
+rust_binary(
+    name = "main",
+    srcs = ["main.rs"],
+    edition = "2021",
+    deps = [":greeter"],
+)
+
+dynamic_mode_fully_test(
+    name = "dynamic_mode_fully_test",
+    binary = ":main",
+)
