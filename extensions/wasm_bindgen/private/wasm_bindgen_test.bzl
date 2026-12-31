@@ -4,6 +4,9 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_rust//rust:defs.bzl", "rust_common")
 
 # buildifier: disable=bzl-visibility
+load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
+
+# buildifier: disable=bzl-visibility
 load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS", "get_rust_test_flags")
 
 # buildifier: disable=bzl-visibility
@@ -214,6 +217,10 @@ rust_wasm_bindgen_test_binary = rule(
         "env_inherit": attr.string_list(
             doc = "Specifies additional environment variables to inherit from the external environment when the test is executed by bazel test.",
         ),
+        "lint_config": attr.label(
+            doc = "Set of lints to apply when building this crate.",
+            providers = [LintsInfo],
+        ),
         "proc_macro_deps": attr.label_list(
             doc = """\
                 List of `rust_proc_macro` targets used to help build this library target.
@@ -273,6 +280,7 @@ rust_wasm_bindgen_test_binary = rule(
         ),
     } | RUSTC_ATTRS,
     fragments = ["cpp"],
+    provides = [rust_common.crate_info],
     toolchains = [
         str(Label("//:toolchain_type")),
         "@rules_rust//rust:toolchain_type",
