@@ -1012,19 +1012,6 @@ tasks:
       - "//..."
     test_targets:
       - "//..."
-  cross_compile_nix:
-    name: Cross compile example with Nix
-    platform: ubuntu2204
-    working_directory: examples/cross_compile_nix
-    setup:
-      - curl -L https://nixos.org/nix/install | bash
-      - sudo cp ~/.nix-profile/bin/nix* /usr/local/bin/
-    build_targets:
-      # Root `build_test` target is called directly to catch missing platforms
-      # that would otherwise be quietly skipped due to `target_compatible_with`.
-      - "//:nix_cross_compiling"
-    test_targets:
-      - "//..."
   cross_compile_llvm_linux:
     name: Cross compile example with LLVM on Linux
     platform: ubuntu2204

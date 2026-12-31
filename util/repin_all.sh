@@ -44,6 +44,3 @@ do
   [[ "${d}" == */vendor ]] && continue
   (cd "${d}" && CARGO_BAZEL_REPIN=true bazel query 'deps(//..., 1)' >/dev/null)
 done
-
-# `nix_cross_compiling` special cased as `//...` will invoke Nix.
-(cd examples/cross_compile_nix && CARGO_BAZEL_REPIN=true bazel query @crate_index//... >/dev/null)
