@@ -1,0 +1,3 @@
+load(":use_default_shell_env_test.bzl", "use_default_shell_env_test_suite")
+
+use_default_shell_env_test_suite(name = "use_default_shell_env_test_suite")
