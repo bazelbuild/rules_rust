@@ -1,0 +1,5 @@
+load(":rustc_output_diagnostics_test.bzl", "rustc_output_diagnostics_test_suite")
+
+rustc_output_diagnostics_test_suite(
+    name = "rustc_output_diagnostics_test_suite",
+)
