@@ -68,6 +68,12 @@ def _crate_archive_impl(repository_ctx):
     workspace_and_buildfile(repository_ctx)
     patch(repository_ctx, auth = auth)
 
+    # A crate's own lockfile is never read when resolving dependencies, and
+    # left on disk it makes vulnerability scanners report the versions pinned
+    # in it as if they were built. After the patches, so a patch may still
+    # edit it, and any lockfile added by a patch is removed too.
+    repository_ctx.delete("Cargo.lock")
+
     # After the patches, so the manifest read is the one the crate builds with.
     if repository_ctx.attr.read_manifest:
         _read_manifest(repository_ctx)
@@ -81,10 +87,17 @@ crate_archive = repository_rule(
 This is a private implementation detail of crate_universe, and should not be relied on in manually written code.
 
 Downloads a crate from a registry as `http_archive` does, with the attributes of `http_archive` that
-crate_universe uses, and then reads the crate's manifest when `read_manifest` is `True` (the
-default), with the `cargo-bazel` binary the `crate` extension already runs. Two things come out of
-it, into the `//cargo_manifest` package of the repository, and neither has to be recorded in a
-lockfile:
+crate_universe uses, deletes the `Cargo.lock` at the root of the crate once it is patched, and then
+reads the crate's manifest when `read_manifest` is `True` (the default), with the `cargo-bazel`
+binary the `crate` extension already runs.
+
+The `Cargo.lock` a crate is published with pins the dependencies of the crate built on its own. A
+crate built as a dependency uses the versions its dependent resolved, so the file is never read
+when resolving dependencies, and left in the repository it makes vulnerability scanners report the
+versions it pins.
+
+Two things come out of reading the manifest, into the `//cargo_manifest` package of the
+repository, and neither has to be recorded in a lockfile:
 
 * `//cargo_manifest:env`, the `CARGO_PKG_*` variables Cargo sets from the `[package]` table when it
   compiles a crate. They are the same in every configuration, so they are written once here rather
