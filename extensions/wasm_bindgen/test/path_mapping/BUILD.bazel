@@ -1,0 +1,3 @@
+load(":path_mapping_test.bzl", "path_mapping_test_suite")
+
+path_mapping_test_suite(name = "path_mapping_test_suite")

@@ -7,6 +7,9 @@ load("@rules_rust//rust/private:providers.bzl", "ClippyInfo", "RustAnalyzerGroup
 load("//:providers.bzl", "RustWasmBindgenInfo")
 load(":transitions.bzl", "wasm_bindgen_transition")
 
+def _dirname(file):
+    return file.dirname
+
 def rust_wasm_bindgen_action(*, ctx, toolchain, wasm_file, target_output, flags = []):
     """Spawn a `RustWasmBindgen` action.
 
@@ -75,11 +78,11 @@ def rust_wasm_bindgen_action(*, ctx, toolchain, wasm_file, target_output, flags 
     outputs = [bindgen_wasm_module, snippets] + js_out + ts_out
 
     args = ctx.actions.args()
-    args.add(bindgen_bin.path)
-    args.add(snippets.path)
+    args.add(bindgen_bin)
+    args.add_all([snippets], expand_directories = False)
     args.add("--")
     args.add("--target", target_output)
-    args.add("--out-dir", bindgen_wasm_module.dirname)
+    args.add_all("--out-dir", [bindgen_wasm_module], map_each = _dirname)
     args.add("--out-name", out_name)
     args.add_all(flags)
     args.add(input_file)
@@ -92,6 +95,7 @@ def rust_wasm_bindgen_action(*, ctx, toolchain, wasm_file, target_output, flags 
         mnemonic = "RustWasmBindgen",
         progress_message = "Generating WebAssembly bindings for %{label} (RustWasmBindgen)",
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": ""},
         toolchain = str(Label("//:toolchain_type")),
     )
 
