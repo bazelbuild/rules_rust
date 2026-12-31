@@ -424,6 +424,10 @@ def _msvc_libpath(arg):
         return "-LIBPATH:" + arg[9:]
     return None
 
+def _is_clang_cl_for_msvc(toolchain, ld):
+    """Whether `ld` is clang-cl linking an MSVC target, which rejects the link.exe arguments rustc passes."""
+    return toolchain.target_abi == "msvc" and paths.basename(ld).lower().removesuffix(".exe") == "clang-cl"
+
 _LinkerConfigInfo = provider(
     doc = """\
 What is needed to expand the linker, its arguments and its environment.
@@ -499,7 +503,9 @@ def _get_linker_config(ctx, crate_type, toolchain, cc_toolchain, feature_configu
             action_name = action_name,
         )
 
-    use_rust_linker = not cc_linker or toolchain.linker_preference == "rust"
+    use_rust_linker = not cc_linker or toolchain.linker_preference == "rust" or (
+        toolchain.linker_preference == None and toolchain.linker and _is_clang_cl_for_msvc(toolchain, cc_linker)
+    )
     if use_rust_linker and not toolchain.linker:
         fail("No linker available for rustc. Either `rust_toolchain.linker` must be set or a `cc_toolchain` configured for the current configuration.")
 
