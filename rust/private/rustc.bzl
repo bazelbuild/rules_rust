@@ -3050,7 +3050,7 @@ def _collect_nonstatic_linker_inputs(cc_info, include_final_link_requirements):
             nonstatic_linker_inputs.append(cc_common.create_linker_input(
                 owner = linker_input.owner,
                 libraries = depset(dylibs),
-                user_link_flags = depset(user_link_flags),
+                user_link_flags = user_link_flags,
                 additional_inputs = depset(additional_inputs),
             ))
     return nonstatic_linker_inputs
@@ -3118,6 +3118,7 @@ def establish_cc_info(ctx, attr, crate_info, toolchain, cc_toolchain, feature_co
 
     dot_a = None
     library_to_link = None
+    runtime_libraries = []
 
     if crate_info.type == "staticlib":
         if cc_toolchain:
@@ -3134,6 +3135,16 @@ def establish_cc_info(ctx, attr, crate_info, toolchain, cc_toolchain, feature_co
                 alwayslink = getattr(attr, "alwayslink", False),
                 **kwargs
             )
+
+            # rustc leaves profiler_builtins out of static libraries, and link.exe has
+            # no driver that adds a profiler runtime for the instrumented code.
+            if toolchain.target_abi == "msvc" and toolchain.coverage_supported and ctx.configuration.coverage_enabled:
+                runtime_libraries.append(cc_common.create_library_to_link(
+                    actions = ctx.actions,
+                    feature_configuration = feature_configuration,
+                    cc_toolchain = cc_toolchain,
+                    static_library = toolchain._profiler_builtins,
+                ))
     elif crate_info.type in ("rlib", "lib"):
         # bazel hard-codes a check for endswith((".a", ".pic.a",
         # ".lib")) in create_library_to_link, so we work around that
@@ -3175,7 +3186,7 @@ def establish_cc_info(ctx, attr, crate_info, toolchain, cc_toolchain, feature_co
 
     link_input = cc_common.create_linker_input(
         owner = crate_info.owner or ctx.label,
-        libraries = depset([library_to_link]) if library_to_link else depset(),
+        libraries = depset([library_to_link] + runtime_libraries) if library_to_link else depset(),
     )
 
     linking_context = cc_common.create_linking_context(
@@ -3203,7 +3214,9 @@ def establish_cc_info(ctx, attr, crate_info, toolchain, cc_toolchain, feature_co
                 )
                 if nonstatic_linker_inputs:
                     linking_context = cc_common.create_linking_context(
-                        linker_inputs = depset(nonstatic_linker_inputs),
+                        # cc_common merges linker inputs in topological order,
+                        # which reverses a nested depset of the default order.
+                        linker_inputs = depset(nonstatic_linker_inputs, order = "topological"),
                     )
                     cc_infos.append(CcInfo(linking_context = linking_context))
             else:
