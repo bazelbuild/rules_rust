@@ -123,6 +123,22 @@ fn stage_wasm_runfiles(runfiles: &Runfiles, manifest: &Path, output: &Path) {
     }
 }
 
+/// Joins arguments for `GECKODRIVER_ARGS`, which `wasm-bindgen-test-runner` splits like a shell.
+/// Versions before 0.2.102 keep both `\` of an escaped one, which Windows accepts in a drive path.
+fn escape_args(args: &[String]) -> String {
+    let escape = |arg: &String| {
+        let mut escaped = String::new();
+        for c in arg.chars() {
+            if c.is_whitespace() || matches!(c, '\\' | '\'' | '"') {
+                escaped.push('\\');
+            }
+            escaped.push(c);
+        }
+        escaped
+    };
+    args.iter().map(escape).collect::<Vec<_>>().join(" ")
+}
+
 fn main() {
     let runfiles = Runfiles::create().expect("Failed to locate runfiles");
 
@@ -248,10 +264,7 @@ fn main() {
 
             // Some arguments must be passed to geckodriver directly to ensure it's
             // launched in an expected manner
-            env.insert(
-                "GECKODRIVER_ARGS".to_string(),
-                args.join(" ").trim().to_string(),
-            );
+            env.insert("GECKODRIVER_ARGS".to_string(), escape_args(&args));
         }
         "safari" => {
             write_webdriver_for_browser(
@@ -294,5 +307,23 @@ fn main() {
                 .code()
                 .expect("Completed processes will always have exit codes."),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_what_a_shell_would_change() {
+        let args = [
+            "--profile-root=/tmp/profile_root".to_string(),
+            r"--profile-root=C:\tmp\profile root".to_string(),
+            "--binary=/it's/firefox".to_string(),
+        ];
+        assert_eq!(
+            escape_args(&args),
+            r"--profile-root=/tmp/profile_root --profile-root=C:\\tmp\\profile\ root --binary=/it\'s/firefox"
+        );
     }
 }
