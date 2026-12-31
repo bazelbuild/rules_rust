@@ -167,7 +167,15 @@ fn main() {
     env.insert("TEMP".to_string(), env["TEST_TMPDIR"].clone());
     env.insert("TMPDIR".to_string(), env["TEST_TMPDIR"].clone());
     env.insert("HOME".to_string(), env["TEST_TMPDIR"].clone());
-    env.insert("USERPROFILE".to_string(), env["TEST_TMPDIR"].clone());
+
+    // Firefox on Windows rejects a home directory with a `/`, which Bazel puts in `TEST_TMPDIR`.
+    // Collecting the components joins them with the separator of the platform.
+    let home = Path::new(&env["TEST_TMPDIR"])
+        .components()
+        .collect::<PathBuf>()
+        .to_string_lossy()
+        .to_string();
+    env.insert("USERPROFILE".to_string(), home);
 
     let webdriver_args =
         env::var("WEBDRIVER_ARGS").expect("Failed to find WEBDRIVER_ARGS env var.");
@@ -220,6 +228,9 @@ fn main() {
             // Sandboxing is always disabled as by default tests run in sandboxes anyway
             // and creating an additional one would result in errors.
             env.insert("MOZ_DISABLE_CONTENT_SANDBOX".to_string(), "1".to_string());
+
+            // Firefox on macOS ignores `HOME` when it looks up the directories of the user.
+            env.insert("CFFIXED_USER_HOME".to_string(), env["TEST_TMPDIR"].clone());
 
             let mut args = Vec::new();
 
