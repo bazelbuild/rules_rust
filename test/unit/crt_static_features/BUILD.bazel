@@ -1,0 +1,3 @@
+load(":crt_static_features_test.bzl", "crt_static_features_test_suite")
+
+crt_static_features_test_suite(name = "crt_static_features_test_suite")
