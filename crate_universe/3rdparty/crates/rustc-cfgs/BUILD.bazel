@@ -10,6 +10,6 @@ package(default_visibility = ["//visibility:public"])
 
 alias(
     name = "rustc-cfgs",
-    actual = "@cui__rustc-cfgs-0.1.0//:rustc_cfgs",
+    actual = "@cui__rustc-cfgs-0.2.0//:rustc_cfgs",
     tags = ["manual"],
 )

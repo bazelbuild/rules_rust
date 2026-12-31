@@ -40,8 +40,9 @@ impl RustcCfgSource {
     }
 
     /// The tables for the rustc of `version`, as `rustc --version` or
-    /// `cargo -vV` report it. A pre-release reads the newest stable release
-    /// below it, which differs from it only in unstable cfgs.
+    /// `cargo -vV` report it. Which tables answer for a version without its
+    /// own, such as a pre-release or a release newer than the crate, is up to
+    /// [rustc_cfgs::release_for].
     pub(crate) fn for_version(version: &str) -> Result<Self> {
         match rustc_cfgs::release_for(version) {
             Some(release) => Ok(Self::Release(release)),

@@ -1,5 +1,5 @@
 {
-  "checksum": "a197dd89fbd0de5366e85476ec6864434b165d460e96f933c0fd5824ed0e5ebe",
+  "checksum": "b06b40480c77555f7f106f845b0f68082c810b5bcaf702d07866b5a2fe6e99af",
   "crates": {
     "ansi_term 0.12.1": {
       "common_attrs": {
@@ -875,8 +875,8 @@
     "manifests": "sha256:eb9b0525b866ce32870c8def393d6917cde2839cfdb1a9ca8a9db9a955c64f2e",
     "resolution": "sha256:40f3dc35e22c899e5a5c6813720d6d3541be0efeb69793d80afe3dd00fe91d7c",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
-    "rustc_release": "1.100.1",
+    "rustc_cfgs": "sha256:4c28c0afa408073835eabc9fdf74a9216cf900d976377749ca61986294c51bdc",
+    "rustc_release": "1.101.0",
     "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"num_printer 0.1.0": "num_printer", "printer 0.1.0": "printer", "rng 0.1.0": "rng"}

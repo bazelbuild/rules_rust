@@ -1,5 +1,5 @@
 {
-  "checksum": "d784bcffd5aa3b6549690ebad25caecdbc9cada544cfd20229cba65f91c12fa1",
+  "checksum": "d06c19620cbb9d14d0fb24ef23b7a738ad4bb1d9c8a7f225fcef09b1ce06b950",
   "crates": {
     "aho-corasick 0.7.20": {
       "common_attrs": {
@@ -1388,8 +1388,8 @@
     "manifests": "sha256:65f74e0ec523351dba5fe0e04b6b6230610fd746d22715c8af23f6af638dcce0",
     "resolution": "sha256:e31c9f755d714bcabcf3a26186018e5049e9e400ba09b4895178f3c8ad612385",
     "resolver_version": "2",
-    "rustc_cfgs": "sha256:956e1dcbff0ede81a69d0ef23db2edbfb34a6cba8cdc0413ba232f34bc1a64f3",
-    "rustc_release": "1.100.1",
+    "rustc_cfgs": "sha256:4c28c0afa408073835eabc9fdf74a9216cf900d976377749ca61986294c51bdc",
+    "rustc_release": "1.101.0",
     "supported_platform_triples": "sha256:048da302d3a7d2a6340881ed5b0a446b1e9074fc6ce66f8df427e7463262a047"
   },
   "workspace_members": {"aliases 0.1.0": ""}
