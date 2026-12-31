@@ -8,6 +8,16 @@ exports_files([
 
 crates_vendor(
     name = "crates_vendor",
+    annotations = {
+        # ring's build.rs replaces any compiler that is not `clang` with a bare
+        # `clang` on aarch64-pc-windows-msvc, including clang-cl from the cc
+        # toolchain. Fixed upstream in briansmith/ring#2803, not yet released.
+        "ring": [crate.annotation(
+            patch_args = ["-p1"],
+            patches = ["@rules_rust_wasm_bindgen//3rdparty/patches:ring-0.17.14.patch"],
+            version = "0.17.14",
+        )],
+    },
     cargo_lockfile = "Cargo.Bazel.lock",
     generate_binaries = True,
     mode = "remote",
