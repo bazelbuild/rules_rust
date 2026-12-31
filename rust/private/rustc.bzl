@@ -21,6 +21,7 @@ load(
     "CPP_LINK_DYNAMIC_LIBRARY_ACTION_NAME",
     "CPP_LINK_EXECUTABLE_ACTION_NAME",
     "CPP_LINK_STATIC_LIBRARY_ACTION_NAME",
+    "C_COMPILE_ACTION_NAME",
     "LINKSTAMP_COMPILE_ACTION_NAME",
 )
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -1830,6 +1831,26 @@ def construct_arguments(
         # consumers find it via RPATH rather than the exec-root build path.
         if crate_info.type == "dylib" and toolchain.target_os in ["macos", "darwin"]:
             rustc_flags.add("--codegen=link-arg=-Wl,-install_name,@rpath/" + crate_info.output.basename)
+
+    elif cc_toolchain:
+        # rustc records the deployment target in the objects of a crate it doesn't
+        # link too. Without a link command, take it from the C compile command, so
+        # that they match the C++ objects of the same build. Only expand it when the
+        # target or an explicit --copt selects an Apple deployment target.
+        user_compile_flags = ctx.fragments.cpp.copts + ctx.fragments.cpp.conlyopts
+        if toolchain.target_os in _APPLE_DEPLOYMENT_TARGET_ENV or apple_deployment_target_env(user_compile_flags):
+            compile_args = cc_common.get_memory_inefficient_command_line(
+                feature_configuration = feature_configuration,
+                action_name = C_COMPILE_ACTION_NAME,
+                variables = cc_common.create_compile_variables(
+                    feature_configuration = feature_configuration,
+                    cc_toolchain = cc_toolchain,
+                    user_compile_flags = user_compile_flags,
+                ),
+            )
+            for key, value in apple_deployment_target_env(compile_args).items():
+                if key not in ctx.configuration.default_shell_env:
+                    env[key] = value
 
     use_metadata = _depend_on_metadata(crate_info, depend_on_metadata)
 
