@@ -70,9 +70,9 @@ def rust_wasm_bindgen_test(
         tags = depset(tags + ["manual"]).to_list(),
         visibility = ["//visibility:private"],
         target_compatible_with = select({
-            "@platforms//cpu:wasm32": [],
-            "@platforms//cpu:wasm64": [],
-            "//conditions:default": ["@platforms//:incompatible"],
+            Label("@platforms//cpu:wasm32"): [],
+            Label("@platforms//cpu:wasm64"): [],
+            "//conditions:default": [Label("@platforms//:incompatible")],
         }),
         **kwargs
     )
