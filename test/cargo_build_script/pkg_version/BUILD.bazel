@@ -1,0 +1,16 @@
+load("//cargo:defs.bzl", "cargo_build_script")
+load("//rust:defs.bzl", "rust_test")
+
+cargo_build_script(
+    name = "build_script",
+    srcs = ["build.rs"],
+    edition = "2021",
+    version = "1.2.3",
+)
+
+rust_test(
+    name = "pkg_version_test",
+    srcs = ["pkg_version_test.rs"],
+    edition = "2021",
+    deps = [":build_script"],
+)
