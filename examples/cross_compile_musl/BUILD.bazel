@@ -1,7 +1,12 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":musl_utils.bzl", "platform_transition_binary")
+load(":musl_utils.bzl", "musl_toolchain_test", "platform_transition_binary")
+
+musl_toolchain_test(
+    name = "host_first_musl_toolchain_test",
+    target_under_test = "@rules_rust//rust/toolchain:current_rust_toolchain",
+)
 
 rust_binary(
     name = "hello",

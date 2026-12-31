@@ -1,5 +1,7 @@
 """Utility rules"""
 
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+
 def _transition_platform_impl(_, attr):
     return {"//command_line_option:platforms": str(attr.platform)}
 
@@ -47,4 +49,18 @@ platform_transition_binary = rule(
         ),
     },
     executable = True,
+)
+
+def _musl_toolchain_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    toolchain = analysistest.target_under_test(env)[platform_common.ToolchainInfo]
+    asserts.equals(env, "x86_64-unknown-linux-musl", toolchain.target_triple.str)
+    return analysistest.end(env)
+
+musl_toolchain_test = analysistest.make(
+    _musl_toolchain_test_impl,
+    config_settings = {
+        "//command_line_option:extra_execution_platforms": [str(Label("//platforms:linux_x86_64"))],
+        "//command_line_option:platforms": str(Label("//platforms:linux_x86_64_musl")),
+    },
 )
