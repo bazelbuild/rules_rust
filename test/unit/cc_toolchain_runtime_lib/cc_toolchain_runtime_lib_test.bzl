@@ -7,6 +7,7 @@ load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "feature")
 load("@rules_cc//cc:defs.bzl", "cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
+load("//cargo:defs.bzl", "cargo_build_script")
 load("//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_shared_library", "rust_static_library")
 
 def _test_cc_config_impl(ctx):
@@ -143,6 +144,21 @@ rustdoc_link_args_analysis_test = analysistest.make(
     """,
     attrs = {
         "expected_any_of": attr.string_list(),
+    },
+)
+
+def _build_script_cxxstdlib_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    tut = analysistest.target_under_test(env)
+    action = [action for action in tut[DepActionsInfo].actions if action.mnemonic == "CargoBuildScriptRun"][0]
+    asserts.equals(env, ctx.attr.expected_cxxstdlib, action.env.get("CXXSTDLIB", ""))
+    return analysistest.end(env)
+
+build_script_cxxstdlib_test = analysistest.make(
+    impl = _build_script_cxxstdlib_test_impl,
+    doc = """An analysistest to examine the C++ standard library a build script is told to link.""",
+    attrs = {
+        "expected_cxxstdlib": attr.string(),
     },
 )
 
@@ -287,3 +303,49 @@ def runtime_libs_test(name):
             "-Clink-arg=dummy",
         ],
     )
+
+    cc_toolchain(
+        name = "%s/libcxx_cc_toolchain_impl" % name,
+        all_files = ":empty",
+        compiler_files = ":empty",
+        dwp_files = ":empty",
+        linker_files = ":empty",
+        objcopy_files = ":empty",
+        strip_files = ":empty",
+        supports_param_files = 0,
+        toolchain_config = ":%s/cc_toolchain_config" % name,
+        toolchain_identifier = "dummy_wasm32_cc",
+        static_runtime_lib = ":libc++.a",
+        dynamic_runtime_lib = ":dummy.so",
+    )
+    native.toolchain(
+        name = "%s/libcxx_cc_toolchain" % name,
+        toolchain = ":%s/libcxx_cc_toolchain_impl" % name,
+        toolchain_type = "@rules_cc//cc:toolchain_type",
+    )
+
+    for case, toolchain, build_script_env, expected_cxxstdlib in [
+        ("libcxx", "libcxx_cc_toolchain", {}, "c++"),
+        ("libcxx_override", "libcxx_cc_toolchain", {"CXXSTDLIB": "custom"}, "custom"),
+        ("other_runtime", "test_cc_toolchain", {}, ""),
+    ]:
+        cargo_build_script(
+            name = "%s/__build_script_%s" % (name, case),
+            edition = "2018",
+            srcs = ["lib.rs"],
+            build_script_env = build_script_env,
+            tags = ["manual", "nobuild"],
+        )
+
+        with_extra_toolchain(
+            name = "%s/_build_script_%s" % (name, case),
+            extra_toolchain = ":%s/%s" % (name, toolchain),
+            target = "%s/__build_script_%s" % (name, case),
+            tags = ["manual"],
+        )
+
+        build_script_cxxstdlib_test(
+            name = "%s/build_script_%s" % (name, case),
+            target_under_test = "%s/_build_script_%s" % (name, case),
+            expected_cxxstdlib = expected_cxxstdlib,
+        )
