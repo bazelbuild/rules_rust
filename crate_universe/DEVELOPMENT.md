@@ -1,5 +1,9 @@
 # Developing crate_universe
 
+The "Architecture" section of the module docs in `extensions.bzl` is the map of
+what gets rendered. Keep it in step with changes to the renderer or the
+extension.
+
 ## Bootstrapping
 
 Crate Universe repository rules are backed by a binary called `cargo-bazel`.

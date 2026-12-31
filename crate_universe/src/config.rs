@@ -88,34 +88,16 @@ pub(crate) struct RenderConfig {
     /// In general, this should be be unset to allow the macros to do auto-detection in the analysis phase.
     pub(crate) default_package_name: Option<String>,
 
-    /// Whether to generate `target_compatible_with` annotations on the generated BUILD files.  This
-    /// catches a `target_triple`being targeted that isn't declared in `supported_platform_triples`.
-    #[serde(default = "default_generate_target_compatible_with")]
-    pub(crate) generate_target_compatible_with: bool,
-
-    /// The pattern to use for platform constraints.
-    /// Eg. `@rules_rust//rust/platform:{triple}`.
-    #[serde(default = "default_platforms_template")]
-    pub(crate) platforms_template: String,
-
     /// The command to use for regenerating generated files.
     pub(crate) regen_command: String,
 
     /// An optional configuration for rendering content to be rendered into repositories.
     pub(crate) vendor_mode: Option<VendorMode>,
 
-    /// Whether to generate package metadata
-    #[serde(default = "default_generate_rules_license_metadata")]
-    pub(crate) generate_rules_license_metadata: bool,
-
-    /// Whether to generate cargo_toml_env_vars targets.
-    /// This is expected to always be true except for bootstrapping.
-    pub(crate) generate_cargo_toml_env_vars: bool,
-
-    /// Where a crate's `CARGO_PKG_*` variables come from when
-    /// `generate_cargo_toml_env_vars` is set.
-    #[serde(default)]
-    pub(crate) package_env: PackageEnvSource,
+    /// The settings which reach into crate BUILD files. They are flattened, so
+    /// they are written next to the other settings.
+    #[serde(flatten)]
+    pub(crate) per_crate: PerCrateRenderSettings,
 
     /// Incompatibility flag. Suppresses the top-level `alias()` rules in the
     /// hub repository's root `BUILD.bazel` (e.g. `@crate_index//:clap`).
@@ -153,15 +135,53 @@ impl Default for RenderConfig {
             crate_repository_template: default_crate_repository_template(),
             default_alias_rule: AliasRule::default(),
             default_package_name: Option::default(),
-            generate_cargo_toml_env_vars: default_generate_cargo_toml_env_vars(),
-            package_env: PackageEnvSource::default(),
-            generate_target_compatible_with: default_generate_target_compatible_with(),
-            platforms_template: default_platforms_template(),
             regen_command: String::default(),
             vendor_mode: Option::default(),
-            generate_rules_license_metadata: default_generate_rules_license_metadata(),
+            per_crate: PerCrateRenderSettings::default(),
             incompatible_no_root_alias_targets: false,
             crates_vendor_synthesizes_subpackages: false,
+        }
+    }
+}
+
+/// The render settings which reach into crate BUILD files. A crate repository
+/// shared between hubs is identified by them (see [`crate::pool`]); everything
+/// else in a [`RenderConfig`] only shapes the files of a hub.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub(crate) struct PerCrateRenderSettings {
+    /// Whether to generate `target_compatible_with` annotations on the generated BUILD files.  This
+    /// catches a `target_triple`being targeted that isn't declared in `supported_platform_triples`.
+    #[serde(default = "default_generate_target_compatible_with")]
+    pub(crate) generate_target_compatible_with: bool,
+
+    /// The pattern to use for platform constraints.
+    /// Eg. `@rules_rust//rust/platform:{triple}`.
+    #[serde(default = "default_platforms_template")]
+    pub(crate) platforms_template: String,
+
+    /// Whether to generate package metadata
+    #[serde(default = "default_generate_rules_license_metadata")]
+    pub(crate) generate_rules_license_metadata: bool,
+
+    /// Whether to generate cargo_toml_env_vars targets.
+    /// This is expected to always be true except for bootstrapping.
+    pub(crate) generate_cargo_toml_env_vars: bool,
+
+    /// Where a crate's `CARGO_PKG_*` variables come from when
+    /// `generate_cargo_toml_env_vars` is set.
+    #[serde(default)]
+    pub(crate) package_env: PackageEnvSource,
+}
+
+// Manually implemented for the same reason as `RenderConfig`'s.
+impl Default for PerCrateRenderSettings {
+    fn default() -> Self {
+        PerCrateRenderSettings {
+            generate_target_compatible_with: default_generate_target_compatible_with(),
+            platforms_template: default_platforms_template(),
+            generate_rules_license_metadata: default_generate_rules_license_metadata(),
+            generate_cargo_toml_env_vars: default_generate_cargo_toml_env_vars(),
+            package_env: PackageEnvSource::default(),
         }
     }
 }
@@ -1245,8 +1265,32 @@ mod test {
 
         // Render Config
         assert_eq!(
-            config.rendering.platforms_template,
+            config.rendering.per_crate.platforms_template,
             "//custom/platform:{triple}"
         );
+    }
+
+    #[test]
+    fn per_crate_render_settings_are_written_flat() {
+        let serialized = serde_json::to_value(RenderConfig::default()).unwrap();
+        assert!(serialized.get("per_crate").is_none());
+        assert_eq!(
+            serialized["platforms_template"],
+            serde_json::json!(default_platforms_template())
+        );
+
+        let mut custom = serialized.clone();
+        custom["platforms_template"] = serde_json::json!("//custom/platform:{triple}");
+        let config: RenderConfig = serde_json::from_value(custom).unwrap();
+        assert_eq!(
+            config.per_crate.platforms_template,
+            "//custom/platform:{triple}"
+        );
+
+        // Flattening must not cost the rejection of unknown settings.
+        let mut unknown = serialized;
+        unknown["no_such_setting"] = serde_json::json!(true);
+        let error = serde_json::from_value::<RenderConfig>(unknown).unwrap_err();
+        assert!(error.to_string().contains("no_such_setting"), "{error}");
     }
 }

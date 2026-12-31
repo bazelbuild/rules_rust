@@ -2,6 +2,7 @@
 
 mod crate_info;
 mod generate;
+mod pool;
 mod query;
 mod render;
 mod splice;
@@ -19,6 +20,7 @@ pub use tracing::Level as LogLevel;
 
 pub use self::crate_info::CrateInfoOptions;
 pub use self::generate::GenerateOptions;
+pub use self::pool::PoolOptions;
 pub use self::query::QueryOptions;
 pub use self::render::RenderOptions;
 pub use self::splice::SpliceOptions;
@@ -27,6 +29,7 @@ pub use self::vendor::VendorOptions;
 // Entrypoints
 pub use crate_info::crate_info;
 pub use generate::generate;
+pub use pool::pool;
 pub use query::query;
 pub use render::render;
 
@@ -60,6 +63,9 @@ pub enum Options {
 
     /// Write what Bazel needs from the manifest of a fetched crate.
     CrateInfo(CrateInfoOptions),
+
+    /// Render the shared crate repositories and hub alias layers of several hubs.
+    Pool(PoolOptions),
 }
 
 // Convenience wrappers to avoid dependencies in the binary
@@ -69,13 +75,14 @@ pub fn parse_args() -> Options {
     Options::parse()
 }
 
-const EXPECTED_LOGGER_NAMES: [&str; 6] = [
+const EXPECTED_LOGGER_NAMES: [&str; 7] = [
     "Generate",
     "Splice",
     "Query",
     "Vendor",
     "Render",
     "CrateInfo",
+    "Pool",
 ];
 
 /// A wrapper for the tracing-subscriber default [FormatEvent]

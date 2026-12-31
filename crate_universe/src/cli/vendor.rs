@@ -405,7 +405,7 @@ pub fn vendor(opt: VendorOptions) -> anyhow::Result<()> {
             &cargo.cfg_source()?,
             &splicing_manifest,
             Some(&cargo_lockfile),
-            config.rendering.package_env,
+            config.rendering.per_crate.package_env,
         )?;
 
         write_lockfile(lock_content, &lockfile, opt.dry_run)?;
