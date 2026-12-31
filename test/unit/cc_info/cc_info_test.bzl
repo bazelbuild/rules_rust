@@ -135,6 +135,23 @@ def _staticlib_keeps_link_flags_as_written_test_impl(ctx):
     )
     return analysistest.end(env)
 
+def _staticlib_coverage_runtime_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    tut = analysistest.target_under_test(env)
+    runtimes = [
+        library.static_library.basename
+        for linker_input in tut[CcInfo].linking_context.linker_inputs.to_list()
+        for library in linker_input.libraries
+        if library.static_library and "profiler_builtins" in library.static_library.basename
+    ]
+    asserts.equals(
+        env,
+        1 if ctx.attr.expect_runtime else 0,
+        len(runtimes),
+        "unexpected profiler runtimes in the CcInfo: {}".format(runtimes),
+    )
+    return analysistest.end(env)
+
 rlib_provides_cc_info_test = analysistest.make(
     _rlib_provides_cc_info_test_impl,
     attrs = {
@@ -150,6 +167,11 @@ rlib_with_dep_only_has_stdlib_linkflags_once_test = analysistest.make(
 bin_does_not_provide_cc_info_test = analysistest.make(_bin_does_not_provide_cc_info_test_impl)
 staticlib_provides_cc_info_test = analysistest.make(_staticlib_provides_cc_info_test_impl)
 staticlib_keeps_link_flags_as_written_test = analysistest.make(_staticlib_keeps_link_flags_as_written_test_impl)
+staticlib_coverage_runtime_test = analysistest.make(
+    _staticlib_coverage_runtime_test_impl,
+    attrs = {"expect_runtime": attr.bool()},
+    config_settings = {"//command_line_option:collect_code_coverage": True},
+)
 cdylib_provides_cc_info_test = analysistest.make(_cdylib_provides_cc_info_test_impl, attrs = {
     "_windows": attr.label(default = Label("@platforms//os:windows")),
 })
@@ -388,6 +410,15 @@ def _cc_info_test():
         name = "staticlib_keeps_link_flags_as_written_test",
         target_under_test = ":staticlib_with_linkopts",
     )
+    staticlib_coverage_runtime_test(
+        name = "staticlib_coverage_runtime_test",
+        expect_runtime = select({
+            "//rust/platform:aarch64-pc-windows-msvc": True,
+            "//rust/platform:x86_64-pc-windows-msvc": True,
+            "//conditions:default": False,
+        }),
+        target_under_test = ":staticlib",
+    )
     proc_macro_does_not_provide_cc_info_test(
         name = "proc_macro_does_not_provide_cc_info_test",
         target_under_test = ":proc_macro",
@@ -545,6 +576,7 @@ def cc_info_test_suite(name):
             ":rlib_with_dep_only_has_stdlib_linkflags_once_test",
             ":staticlib_provides_cc_info_test",
             ":staticlib_keeps_link_flags_as_written_test",
+            ":staticlib_coverage_runtime_test",
             ":cdylib_provides_cc_info_test",
             ":proc_macro_does_not_provide_cc_info_test",
             ":bin_does_not_provide_cc_info_test",

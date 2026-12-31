@@ -645,6 +645,12 @@ def _rust_toolchain_impl(ctx):
 
     xcode = xcode_action_requirements(ctx.attr.xcode_config, exec_triple, target_triple)
 
+    profiler_builtins = [
+        file
+        for file in ctx.attr.rust_std[rust_common.stdlib_info].dot_a_files
+        if "profiler_builtins" in file.basename
+    ]
+
     toolchain = platform_common.ToolchainInfo(
         all_files = depset(transitive = [sysroot.tree_files, support_files]),
         support_files = support_files,
@@ -710,6 +716,7 @@ def _rust_toolchain_impl(ctx):
         _third_party_dir = third_party_dir,
         _pipelined_compilation = pipelined_compilation,
         _link_std_dylib = _resolve_link_std_dylib(ctx),
+        _profiler_builtins = profiler_builtins[0] if profiler_builtins else None,
         _experimental_use_cc_common_link = _experimental_use_cc_common_link(ctx),
         _experimental_use_global_allocator = experimental_use_global_allocator,
         _experimental_compile_rustdoc_tests = ctx.attr._experimental_compile_rustdoc_tests[BuildSettingInfo].value,
