@@ -1913,12 +1913,7 @@ def construct_arguments(
     if toolchain._rename_first_party_crates:
         env["RULES_RUST_THIRD_PARTY_DIR"] = toolchain._third_party_dir
 
-    # extra_rustc_env applies to the target configuration, not the exec configuration.
-    if hasattr(ctx.attr, "_extra_rustc_env") and not is_exec_configuration(ctx):
-        env.update(ctx.attr._extra_rustc_env[ExtraRustcEnvInfo].extra_rustc_env)
-
-    if hasattr(ctx.attr, "_extra_exec_rustc_env") and is_exec_configuration(ctx):
-        env.update(ctx.attr._extra_exec_rustc_env[ExtraExecRustcEnvInfo].extra_exec_rustc_env)
+    env.update(collect_configuration_rustc_env(ctx))
 
     # Strip any `-Zallow-features=` entries out of the toolchain's extra
     # rustc flags into `all_allowed_unstable_features` and, when
@@ -2119,6 +2114,23 @@ def collect_configuration_rustc_flags(ctx, toolchain):
         flags.extend(ctx.attr._extra_exec_rustc_flag[ExtraExecRustcFlagsInfo].extra_exec_rustc_flags)
 
     return flags
+
+def collect_configuration_rustc_env(ctx):
+    """Gather the environment variables that the build settings add to rustc.
+
+    Args:
+        ctx (ctx): The current rule's context object.
+
+    Returns:
+        Dict[str, str]: The variables for the current configuration.
+    """
+    if is_exec_configuration(ctx):
+        if hasattr(ctx.attr, "_extra_exec_rustc_env"):
+            return ctx.attr._extra_exec_rustc_env[ExtraExecRustcEnvInfo].extra_exec_rustc_env
+    elif hasattr(ctx.attr, "_extra_rustc_env"):
+        return ctx.attr._extra_rustc_env[ExtraRustcEnvInfo].extra_rustc_env
+
+    return {}
 
 def collect_cfg_query_rustc_flags(ctx, toolchain):
     """Prepare configuration-wide flags for rustc's source-free cfg query.

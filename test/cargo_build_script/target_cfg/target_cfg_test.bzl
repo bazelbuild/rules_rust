@@ -36,23 +36,26 @@ def _query_toolchain_impl(ctx):
 query_toolchain = rule(
     implementation = _query_toolchain_impl,
     attrs = {
-        "windows": attr.bool(default = True),
-        "extra_rustc_flags": attr.string_list(),
-        "explicit_sysroot": attr.bool(),
         "base": attr.label(
             default = "//rust/toolchain:current_rust_toolchain",
             cfg = "exec",
         ),
+        "explicit_sysroot": attr.bool(),
+        "extra_rustc_flags": attr.string_list(),
+        "windows": attr.bool(default = True),
     },
 )
 
 def _query_configuration_impl(settings, attr):
     return {
-        "//command_line_option:platforms": str(Label(":windows_query" if attr.windows else ":native_query")),
         "//command_line_option:extra_toolchains": [str(attr.toolchain)] + settings["//command_line_option:extra_toolchains"],
-        "//rust/settings:toolchain_generated_sysroot": attr.generated_sysroot,
+        "//command_line_option:platforms": str(Label(":windows_query" if attr.windows else ":native_query")),
         "//rust/settings:error_format": attr.error_format,
+        "//rust/settings:extra_rustc_env": ["RUSTC_BOOTSTRAP=1"] if attr.windows else [],
+        "//rust/settings:extra_rustc_flag": ["-Ctarget-feature=+sha"] if attr.windows else [],
+        "//rust/settings:extra_rustc_flags": ["-Ctarget-feature=+aes", "-Zshare-generics=y"] if attr.windows else [],
         "//rust/settings:rustc_output_diagnostics": attr.capture_diagnostics,
+        "//rust/settings:toolchain_generated_sysroot": attr.generated_sysroot,
     }
 
 _query_configuration = transition(
@@ -63,6 +66,9 @@ _query_configuration = transition(
         "//command_line_option:extra_toolchains",
         "//rust/settings:toolchain_generated_sysroot",
         "//rust/settings:error_format",
+        "//rust/settings:extra_rustc_env",
+        "//rust/settings:extra_rustc_flag",
+        "//rust/settings:extra_rustc_flags",
         "//rust/settings:rustc_output_diagnostics",
     ],
 )
@@ -73,12 +79,12 @@ def _configured_build_script_impl(ctx):
 configured_build_script = rule(
     implementation = _configured_build_script_impl,
     attrs = {
-        "script": attr.label(cfg = _query_configuration),
-        "windows": attr.bool(default = True),
-        "toolchain": attr.label(default = ":query_toolchain"),
-        "generated_sysroot": attr.bool(default = True),
-        "error_format": attr.string(default = "human"),
         "capture_diagnostics": attr.bool(),
+        "error_format": attr.string(default = "human"),
+        "generated_sysroot": attr.bool(default = True),
+        "script": attr.label(cfg = _query_configuration),
+        "toolchain": attr.label(default = ":query_toolchain"),
+        "windows": attr.bool(default = True),
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
         ),

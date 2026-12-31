@@ -14,6 +14,7 @@ load("//rust:rust_common.bzl", "BuildInfo", "DepInfo")
 load(
     "//rust/private:rustc.bzl",
     "collect_cfg_query_rustc_flags",
+    "collect_configuration_rustc_env",
     "get_compilation_mode_opts",
     "get_linker_and_args",
 )
@@ -679,6 +680,10 @@ def _cargo_build_script_impl(ctx):
             format_each = "--target_rustc_flag=--sysroot=%s",
         )
     args.add_all(collect_cfg_query_rustc_flags(ctx, toolchain), format_each = "--target_rustc_flag=%s")
+    args.add_all(
+        ["{}={}".format(key, value) for key, value in collect_configuration_rustc_env(ctx).items()],
+        format_each = "--target_rustc_env=%s",
+    )
     args.add(script, format = "--script=%s")
     args.add(links, format = "--links=%s")
     args.add_all([out_dir], format_each = "--out_dir=%s", expand_directories = False)
@@ -965,6 +970,24 @@ cargo_build_script = rule(
         ),
         "_experimental_symlink_execroot": attr.label(
             default = Label("//cargo/settings:experimental_symlink_execroot"),
+        ),
+        "_extra_exec_rustc_env": attr.label(
+            default = Label("//rust/settings:extra_exec_rustc_env"),
+        ),
+        "_extra_exec_rustc_flag": attr.label(
+            default = Label("//rust/settings:extra_exec_rustc_flag"),
+        ),
+        "_extra_exec_rustc_flags": attr.label(
+            default = Label("//rust/settings:extra_exec_rustc_flags"),
+        ),
+        "_extra_rustc_env": attr.label(
+            default = Label("//rust/settings:extra_rustc_env"),
+        ),
+        "_extra_rustc_flag": attr.label(
+            default = Label("//rust/settings:extra_rustc_flag"),
+        ),
+        "_extra_rustc_flags": attr.label(
+            default = Label("//rust/settings:extra_rustc_flags"),
         ),
         "_fallback_ar": attr.label(
             cfg = "exec",

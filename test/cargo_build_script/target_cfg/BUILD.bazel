@@ -50,7 +50,7 @@ cargo_build_script(
     name = "build_script",
     srcs = ["build.rs"],
     compile_data = ["script_flags"],
-    rustc_flags = ["@$(location script_flags)"],
+    rustc_flags = ["@$(execpath script_flags)"],
     tags = ["manual"],
     use_cc_toolchain = 0,
 )
