@@ -1,0 +1,114 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("//cargo:defs.bzl", "cargo_build_script")
+load("//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
+load("//rust:miri.bzl", "miri_test")
+
+package(default_testonly = True)
+
+bool_flag(
+    name = "enabled",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "miri_enabled",
+    flag_values = {":enabled": "true"},
+)
+
+MIRI_COMPATIBLE = select({
+    ":miri_enabled": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+cargo_build_script(
+    name = "build_script",
+    srcs = ["build.rs"],
+    edition = "2021",
+)
+
+rust_proc_macro(
+    name = "answer_macro",
+    srcs = ["answer_macro.rs"],
+    edition = "2021",
+    deps = [":macro_support"],
+)
+
+rust_library(
+    name = "macro_support",
+    srcs = ["macro_support.rs"],
+    compile_data = ["macro_value.txt"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "dependency",
+    srcs = ["dependency.rs"],
+    edition = "2021",
+    proc_macro_deps = [":answer_macro"],
+    deps = [":build_script"],
+)
+
+rust_library(
+    name = "library",
+    srcs = ["library.rs"],
+    aliases = {":dependency": "renamed_dependency"},
+    edition = "2021",
+    rustc_env = {"MIRI_SOURCE_ENV": "source environment"},
+    rustc_env_files = ["source.env"],
+    deps = [
+        ":build_script",
+        ":dependency",
+    ],
+)
+
+rust_test(
+    name = "tests",
+    crate = ":library",
+    crate_features = ["test_feature"],
+    tags = ["manual"],
+)
+
+miri_test(
+    name = "miri_tests",
+    crate = ":tests",
+    tags = ["manual"],
+    target_compatible_with = MIRI_COMPATIBLE,
+)
+
+rust_test(
+    name = "aliasing_test",
+    srcs = ["aliasing.rs"],
+    edition = "2021",
+    tags = ["manual"],
+)
+
+miri_test(
+    name = "aliasing_miri",
+    crate = ":aliasing_test",
+    tags = ["manual"],
+    target_compatible_with = MIRI_COMPATIBLE,
+)
+
+filegroup(
+    name = "aliasing_manifest",
+    srcs = [":aliasing_miri"],
+    output_group = "miri_manifest",
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "detects_aliasing_test",
+    srcs = ["detects_aliasing.rs"],
+    data = [
+        ":aliasing_manifest",
+        ":aliasing_miri",
+    ],
+    edition = "2021",
+    rustc_env = {
+        "MIRI_BIN": "$(rlocationpath :aliasing_miri)",
+        "MIRI_MANIFEST": "$(rlocationpath :aliasing_manifest)",
+    },
+    tags = ["manual"],
+    target_compatible_with = MIRI_COMPATIBLE,
+    deps = ["//rust/runfiles"],
+)
