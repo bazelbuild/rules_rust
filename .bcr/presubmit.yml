@@ -17,20 +17,15 @@ bcr_test_module:
         - "@rules_rust//tools/rust_analyzer:gen_rust_project"
       test_targets:
         - "//..."
-# Windows is run separately because currently gen_rust_project doesn't run on windows, although it does build
-bcr_test_module_windows:
-  module_path: ""
-  matrix:
-    bazel: ["7.x", "8.x", "9.x"]
-  tasks:
-    run_tests:
+    # Windows is run separately because currently gen_rust_project doesn't run on windows, although it does build
+    run_tests_windows:
       working_directory: examples/hello_world
       name: "Run test module"
       platform: windows
       bazel: ${{ bazel }}
-      shell_commands:
-        # Remove the lockfile because we generate on Bazel 7, but test on Bazel 6 which may not be able to parse a future-generated lockfile.
-        - "rm MODULE.bazel.lock || true"
+      batch_commands:
+        # `shell_commands` are not run on Windows.
+        - "del MODULE.bazel.lock"
       run_targets:
         - "//third-party-in-workspace:vendor"
       build_targets:
