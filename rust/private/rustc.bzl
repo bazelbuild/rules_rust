@@ -3050,7 +3050,7 @@ def _collect_nonstatic_linker_inputs(cc_info, include_final_link_requirements):
             nonstatic_linker_inputs.append(cc_common.create_linker_input(
                 owner = linker_input.owner,
                 libraries = depset(dylibs),
-                user_link_flags = depset(user_link_flags),
+                user_link_flags = user_link_flags,
                 additional_inputs = depset(additional_inputs),
             ))
     return nonstatic_linker_inputs
@@ -3203,7 +3203,9 @@ def establish_cc_info(ctx, attr, crate_info, toolchain, cc_toolchain, feature_co
                 )
                 if nonstatic_linker_inputs:
                     linking_context = cc_common.create_linking_context(
-                        linker_inputs = depset(nonstatic_linker_inputs),
+                        # cc_common merges linker inputs in topological order,
+                        # which reverses a nested depset of the default order.
+                        linker_inputs = depset(nonstatic_linker_inputs, order = "topological"),
                     )
                     cc_infos.append(CcInfo(linking_context = linking_context))
             else:

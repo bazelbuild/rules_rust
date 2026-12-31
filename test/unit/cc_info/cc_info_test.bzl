@@ -117,6 +117,24 @@ def _crate_group_info_provides_cc_info_test_impl(ctx):
     )
     return analysistest.end(env)
 
+def _staticlib_keeps_link_flags_as_written_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    tut = analysistest.target_under_test(env)
+    cc_deps = [Label(":cc_lib_with_linkopts"), Label(":cc_lib_with_linkopts_dep")]
+    asserts.equals(
+        env,
+        [
+            ("cc_lib_with_linkopts", ["-framework", "Security", "-framework", "CoreFoundation"]),
+            ("cc_lib_with_linkopts_dep", ["-framework", "SystemConfiguration"]),
+        ],
+        [
+            (linker_input.owner.name, list(linker_input.user_link_flags))
+            for linker_input in tut[CcInfo].linking_context.linker_inputs.to_list()
+            if linker_input.owner in cc_deps
+        ],
+    )
+    return analysistest.end(env)
+
 rlib_provides_cc_info_test = analysistest.make(
     _rlib_provides_cc_info_test_impl,
     attrs = {
@@ -131,6 +149,7 @@ rlib_with_dep_only_has_stdlib_linkflags_once_test = analysistest.make(
 )
 bin_does_not_provide_cc_info_test = analysistest.make(_bin_does_not_provide_cc_info_test_impl)
 staticlib_provides_cc_info_test = analysistest.make(_staticlib_provides_cc_info_test_impl)
+staticlib_keeps_link_flags_as_written_test = analysistest.make(_staticlib_keeps_link_flags_as_written_test_impl)
 cdylib_provides_cc_info_test = analysistest.make(_cdylib_provides_cc_info_test_impl, attrs = {
     "_windows": attr.label(default = Label("@platforms//os:windows")),
 })
@@ -264,6 +283,29 @@ def _cc_info_test():
         edition = "2018",
     )
 
+    cc_library(
+        name = "cc_lib_with_linkopts_dep",
+        srcs = ["foo.cc"],
+        linkopts = ["-framework", "SystemConfiguration"],
+        tags = ["manual"],
+    )
+
+    cc_library(
+        name = "cc_lib_with_linkopts",
+        srcs = ["foo.cc"],
+        linkopts = ["-framework", "Security", "-framework", "CoreFoundation"],
+        tags = ["manual"],
+        deps = [":cc_lib_with_linkopts_dep"],
+    )
+
+    rust_static_library(
+        name = "staticlib_with_linkopts",
+        srcs = ["foo.rs"],
+        edition = "2018",
+        tags = ["manual"],
+        deps = [":cc_lib_with_linkopts"],
+    )
+
     rust_shared_library(
         name = "cdylib",
         srcs = ["foo.rs"],
@@ -341,6 +383,10 @@ def _cc_info_test():
     staticlib_provides_cc_info_test(
         name = "staticlib_provides_cc_info_test",
         target_under_test = ":staticlib",
+    )
+    staticlib_keeps_link_flags_as_written_test(
+        name = "staticlib_keeps_link_flags_as_written_test",
+        target_under_test = ":staticlib_with_linkopts",
     )
     proc_macro_does_not_provide_cc_info_test(
         name = "proc_macro_does_not_provide_cc_info_test",
@@ -498,6 +544,7 @@ def cc_info_test_suite(name):
             ":rlib_provides_cc_info_test",
             ":rlib_with_dep_only_has_stdlib_linkflags_once_test",
             ":staticlib_provides_cc_info_test",
+            ":staticlib_keeps_link_flags_as_written_test",
             ":cdylib_provides_cc_info_test",
             ":proc_macro_does_not_provide_cc_info_test",
             ":bin_does_not_provide_cc_info_test",

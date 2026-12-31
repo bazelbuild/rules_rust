@@ -522,7 +522,7 @@ def _rust_toolchain_impl(ctx):
         linker_inputs = depset([
             cc_common.create_linker_input(
                 owner = ctx.label,
-                user_link_flags = depset(expanded_stdlib_linkflags),
+                user_link_flags = expanded_stdlib_linkflags,
             ),
         ]),
     )
