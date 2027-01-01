@@ -1,6 +1,5 @@
 """Rules for building protos in Rust with Prost and Tonic."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_proto//proto:defs.bzl", "ProtoInfo", "proto_common")
 load("@rules_proto//proto:proto_common.bzl", proto_toolchains = "toolchains")
@@ -10,7 +9,7 @@ load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "RustAnalyzerGroupInfo")
 
 # buildifier: disable=bzl-visibility
-load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS")
+load("@rules_rust//rust/private:rust.bzl", "RUSTC_ATTRS", "RUST_LIBRARY_EXEC_GROUPS")
 
 # buildifier: disable=bzl-visibility
 load("@rules_rust//rust/private:rustc.bzl", "rustc_compile_action")
@@ -369,9 +368,9 @@ rust_prost_aspect = aspect(
         ),
     },
     fragments = ["cpp"],
+    exec_groups = RUST_LIBRARY_EXEC_GROUPS,
     toolchains = [
         TOOLCHAIN_TYPE,
-    ] + use_cc_toolchain(mandatory = False) + [
         "@rules_rust//rust:toolchain_type",
         "@rules_rust//rust/rustfmt:toolchain_type",
     ],
