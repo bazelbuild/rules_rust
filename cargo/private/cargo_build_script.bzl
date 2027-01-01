@@ -327,6 +327,38 @@ def _pwd_flags(args):
 
     return [clang_cl_prefix + arg if clang_cl_wrapped[i] else arg for i, arg in enumerate(args)]
 
+def _quote_ldflag(arg):
+    """Quote a linker argument containing whitespace so it survives joining into `LDFLAGS`.
+
+    Consumers such as CMake splice `LDFLAGS` verbatim into a command line, so an
+    unquoted `-LIBPATH:C:\\Program Files\\...` reaches `link.exe` as two
+    arguments (`LNK1104: cannot open file 'Files.obj'`). The quoting is valid
+    for both POSIX shells and the Windows command line: embedded quotes are
+    escaped and backslashes preceding a quote are doubled.
+
+    Args:
+        arg (str): A single linker argument.
+
+    Returns:
+        str: The argument, quoted if it contains whitespace.
+    """
+    if " " not in arg and "\t" not in arg:
+        return arg
+
+    quoted = ""
+    backslashes = 0
+    for char in arg.elems():
+        if char == "\\":
+            backslashes += 1
+            continue
+        if char == "\"":
+            quoted += "\\" * (2 * backslashes + 1) + char
+        else:
+            quoted += "\\" * backslashes + char
+        backslashes = 0
+
+    return "\"{}{}\"".format(quoted, "\\" * (2 * backslashes))
+
 def _feature_enabled(ctx, feature_name, default = False):
     """Check if a feature is enabled.
 
@@ -534,7 +566,7 @@ def _cargo_build_script_impl(ctx):
         linker, _, link_args, linker_env = get_linker_and_args(ctx, "bin", toolchain, cc_toolchain, feature_configuration, None)
         env.update(**linker_env)
         env["LD"] = linker
-        env["LDFLAGS"] = " ".join(_pwd_flags(link_args))
+        env["LDFLAGS"] = " ".join([_quote_ldflag(arg) for arg in _pwd_flags(link_args)])
     else:
         # Neither a C/C++ toolchain nor the Rust toolchain provides a linker.
         env["LDFLAGS"] = ""
