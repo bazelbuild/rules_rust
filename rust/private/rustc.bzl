@@ -14,6 +14,7 @@
 
 """Functionality for constructing actions that invoke the Rust compiler"""
 
+load("@bazel_features//:features.bzl", "bazel_features")
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(
@@ -2945,7 +2946,9 @@ def _establish_debug_package_info(
         feature_configuration,
         ctx.fragments.cpp,
     )
-    debug_package_kwargs = {"dwo_files": dwo_files} if dwo_files != None else {}
+
+    # Before Bazel 9, DebugPackageInfo is the native provider, which has no `dwo_files`.
+    debug_package_kwargs = {"dwo_files": dwo_files} if dwo_files != None and bazel_features.cc.cc_common_is_in_rules_cc else {}
 
     return [
         DebugPackageInfo(

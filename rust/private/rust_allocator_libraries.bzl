@@ -103,6 +103,10 @@ def make_libstd_and_allocator_ccinfo(
                 feature_configuration = feature_configuration,
                 cc_toolchain = cc_toolchain,
                 compilation_outputs = compilation_outputs,
+                disallow_dynamic_library = not cc_common.is_enabled(
+                    feature_configuration = feature_configuration,
+                    feature_name = "supports_dynamic_linker",
+                ),
                 additional_inputs = additional_inputs,
             )
 
